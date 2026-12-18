@@ -1,0 +1,7 @@
+.ai-dates{border:1px solid #a7d8c3;background:#edf8f1;border-radius:12px;padding:.85rem;color:#164c38;min-width:0}
+.form-grid .ai-dates{grid-column:1/-1}
+.ai-dates>b{display:flex;align-items:center;gap:.4rem}
+.ai-dates dl{display:grid;gap:.4rem;margin:.6rem 0}
+.ai-dates dl div{display:flex;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.ai-dates dd{font-weight:700;margin:0;font-variant-numeric:tabular-nums}
+.ai-dates small{display:block;color:#426453}

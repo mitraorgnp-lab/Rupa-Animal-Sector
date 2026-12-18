@@ -40,6 +40,10 @@ create table public.service_logs (
  technician_id uuid not null references public.profiles(id),
  service_type public.service_type not null, service_date date not null,
  details jsonb not null default '{}'::jsonb check(jsonb_typeof(details)='object'),
+ -- Calendar estimates for completed AI services. Species is recorded in details.
+ non_return_check_date date generated always as (case when service_type='ai' and details->>'species' in ('cow','buffalo') and coalesce(details->>'feedback','completed')='completed' then service_date+21 end) stored,
+ non_return_review_date date generated always as (case when service_type='ai' and details->>'species' in ('cow','buffalo') and coalesce(details->>'feedback','completed')='completed' then service_date+56 end) stored,
+ expected_calving_date date generated always as (case when service_type='ai' and coalesce(details->>'feedback','completed')='completed' then case details->>'species' when 'cow' then service_date+283 when 'buffalo' then service_date+310 end end) stored,
  gps_lat double precision, gps_lng double precision, gps_accuracy_m double precision,
  photo_url text, status public.log_status not null default 'pending',
  applied_rate numeric(10,2) not null default 0, admin_remarks text,
