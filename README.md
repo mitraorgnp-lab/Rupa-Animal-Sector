@@ -39,6 +39,14 @@ The logo and service illustrations are original app artwork. The logo is a propo
 
 Edit the logo in `public/icon.svg` and run `node scripts/render-brand.mjs` to regenerate the PWA icons. Technician profiles include an editable inseminator licence number. The draft database adds a unique `license_number` field. Demo licence identifiers are fictional and have not been verified with a licensing authority.
 
+## Workspace onboarding
+
+The opening page lets users create a local demo profile or open an existing one. Farmer profiles can link to an existing farmer record and include a ward, address and animal tags. Technician profiles include a license number and assigned wards. The administration workspace shows the review queue, directory and reports.
+
+Profile creation and follow-up responses are stored in the current browser. These demo profiles do not provide real sign-in or server-side data separation. Production account management and shared records remain unconnected. Use fictional data only.
+
+Run the local checks with `node --test scripts/*.test.mjs` and `npm run build`.
+
 ## Vercel
 
 Import this repository into Vercel. The included `vercel.json` sets the build and output directories. The preview is a browser-local demonstration. Keep real personal data out of it.

@@ -16,7 +16,7 @@ export function FollowUpInbox({farmerId}:{farmerId:string}){
  }))
  const read=(eventId:string)=>setState(s=>({...s,readFollowUps:[...new Set([...(s.readFollowUps||[]),eventId])]}))
  const unread=events.filter(e=>!state.readFollowUps?.includes(e.id)).length
- return <section className="panel follow-up-panel"><h2><Bell size={20}/> {l===0?'सूचना सूची':'Notifications'} {unread>0&&<span className="follow-up-count">{unread}</span>}</h2>
+ return <section id="farmer-notifications" className="panel follow-up-panel"><h2><Bell size={20}/> {l===0?'सूचना सूची':'Notifications'} {unread>0&&<span className="follow-up-count">{unread}</span>}</h2>
  {!events.length&&<p>{l===0?'अहिलेसम्म कुनै सूचना छैन।':'No notifications yet.'}</p>}
  <div className="follow-up-list">{events.map(event=>{
   const responses=state.followUpResponses?.filter(r=>r.eventId===event.id)||[]
