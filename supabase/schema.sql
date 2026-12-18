@@ -41,6 +41,8 @@ create table public.service_logs (
  technician_id uuid not null references public.profiles(id),
  service_type public.service_type not null, service_date date not null,
  details jsonb not null default '{}'::jsonb check(jsonb_typeof(details)='object'),
+ is_historical boolean not null default false, historical_reference text,
+ historical_source_date_bs text, recorded_outcome text, outcome_date date,
  -- Calendar estimates for completed AI services. Species is recorded in details.
  non_return_check_date date generated always as (case when service_type='ai' and details->>'species' in ('cow','buffalo') and coalesce(details->>'feedback','completed')='completed' then service_date+21 end) stored,
  non_return_review_date date generated always as (case when service_type='ai' and details->>'species' in ('cow','buffalo') and coalesce(details->>'feedback','completed')='completed' then service_date+56 end) stored,
@@ -53,12 +55,17 @@ create table public.service_logs (
  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
  foreign key(animal_id,farmer_id) references public.animals(id,farmer_id),
  check(service_type <> 'ai' or animal_id is not null),
+ check(not is_historical or (service_type='ai' and nullif(trim(historical_reference),'') is not null and recorded_outcome is not null and recorded_outcome in ('unknown','pregnant','not_pregnant','calved'))),
+ check(not is_historical or recorded_outcome='unknown' or outcome_date is not null),
+ check(outcome_date is null or outcome_date >= service_date),
+ check(not is_historical or applied_rate=0),
  check(gps_accuracy_m is null or gps_accuracy_m >= 0),
  check(gps_lat is null or gps_lat between -90 and 90),
  check(gps_lng is null or gps_lng between -180 and 180)
 );
 create index service_logs_tech_status_date_idx on public.service_logs(technician_id,status,service_date);
 create index service_logs_farmer_date_idx on public.service_logs(farmer_id,service_date desc);
+create unique index service_logs_historical_reference_idx on public.service_logs(lower(trim(historical_reference))) where is_historical;
 create index service_logs_details_idx on public.service_logs using gin(details);
 create table public.follow_up_responses (
  id uuid primary key default gen_random_uuid(),
@@ -102,6 +109,10 @@ create trigger service_logs_touch before update on public.service_logs for each 
 create function public.apply_service_rate() returns trigger language plpgsql as $$
 declare selected_rate numeric(10,2);
 begin
+ if new.is_historical then
+  new.applied_rate := 0;
+  return new;
+ end if;
  select r.rate_npr into selected_rate
  from public.service_rates r
  where r.service_type = new.service_type and r.is_active

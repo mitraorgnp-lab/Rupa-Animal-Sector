@@ -8,7 +8,7 @@ import {FarmerScreen} from './ui/FarmerScreen'
 import {WorkspaceStart} from './ui/WorkspaceStart'
 import type {WorkspaceRole} from './lib/workspaceProfiles'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
-type FieldPage='home'|'log'|'logs'|'profile'
+type FieldPage='home'|'log'|'logs'|'profile'|'history'
 type AdminPage='overview'|'queue'|'users'|'directory'|'reports'
 const fieldNav=[['home',Home],['log',ClipboardPlus],['logs',FileText],['profile',UserRound]] as const
 const adminNav=[['overview',LayoutDashboard],['queue',ClipboardCheck],['users',Users],['directory',Contact],['reports',ChartNoAxesCombined]] as const
@@ -19,7 +19,7 @@ function Shell(){
  const admin=path.startsWith('/admin')
  const farmer=path.startsWith('/farmer')
  const segment=path.split('/')[2]||''
- const fieldPage:FieldPage=fieldNav.some(([k])=>k===segment)?segment as FieldPage:'home'
+ const fieldPage:FieldPage=segment==='history'?'history':fieldNav.some(([k])=>k===segment)?segment as FieldPage:'home'
  const adminPage:AdminPage=adminNav.some(([k])=>k===segment)?segment as AdminPage:'overview'
  const navigate=(p:string)=>{history.pushState({},'',p);setPath(p);setDrawer(false);window.scrollTo(0,0)}
  const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}

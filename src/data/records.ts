@@ -11,5 +11,7 @@ export function feedbackLabel(value:string,lang:'ne'|'en'){
 }
 export interface User {id:string;name:string;nameNe:string;phone:string;email:string;role:'admin'|'technician'|'farmer';wards:number[];active:boolean;farmerId?:string;licenseNumber?:string}
 export interface Farmer {id:string;name:string;nameNe:string;phone:string;ward:number;tole:string;animals:string[]}
-export interface Log {id:string;farmerId:string;userId:string;type:ServiceType;date:string;species:string;breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string;lat:number|null;lng:number|null;accuracy:number|null;photo:string|null;status:LogStatus;reason:string;rate:number;feedback?:string;animalTag?:string;nonReturnCheckDate?:string;nonReturnReviewDate?:string;expectedCalvingDate?:string}
+export type HistoricalOutcome='unknown'|'pregnant'|'not_pregnant'|'calved'
+export interface HistoricalAi {reference:string;sourceDateBs?:string;outcome:HistoricalOutcome;outcomeDate?:string}
+export interface Log {id:string;farmerId:string;userId:string;type:ServiceType;date:string;species:string;breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string;lat:number|null;lng:number|null;accuracy:number|null;photo:string|null;status:LogStatus;reason:string;rate:number;feedback?:string;animalTag?:string;nonReturnCheckDate?:string;nonReturnReviewDate?:string;expectedCalvingDate?:string;historical?:HistoricalAi}
 export const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}

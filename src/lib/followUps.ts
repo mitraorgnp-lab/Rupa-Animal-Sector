@@ -14,6 +14,7 @@ export function addCalendarDays(date:string,days:number):string {
 export function dueFollowUps(logs:Log[],today:string,responses:FollowUpResponse[]=[]):FollowUpEvent[]{
  const events:FollowUpEvent[]=[]
  for(const log of logs){
+  if(log.historical)continue // Backfilled records must not send retrospective reminders.
   const dates=estimateAiDates(log.type,log.species,log.date,log.feedback)
   if(log.status==='rejected'||!dates)continue
   const stop=responses.filter(r=>r.logId===log.id&&(r.choice==='heat_seen'||r.choice==='calved')).map(r=>r.respondedOn).sort()[0]

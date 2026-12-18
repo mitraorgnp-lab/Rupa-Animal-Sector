@@ -18,6 +18,14 @@ Use Node.js 22.12 or newer, then run `npm ci`, `npm run dev` and `npm run build`
 
 The PWA supports installation on compatible browsers. GPS and service workers require HTTPS or localhost. The illustrated landscape and optional 3D scene are original proposed artwork. The logo has not been approved as the municipality's official seal.
 
+## Historical AI entry
+
+From the technician workspace, open **Enter historical AI services**. Enter one record at a time or download the CSV template and reference IDs for a batch. The template accepts AD dates or BS dates in `YYYY-MM-DD` format, including Nepali digits. If both dates are present they must agree. The FY 2083/84 entry window starts on 17 July 2026 and ends today.
+
+Each record needs a unique source reference, an existing farmer ID, animal tag and species. Technician ID defaults to the current local profile. Record pregnancy or calving outcomes only when documented, with the outcome date. Unknown is the default. Imports are previewed and rejected as a batch when rows have errors or duplicate references or events. Historical records enter the review queue without creating retrospective reminders or payments. Technicians can edit their local records and export CSV. Administration reports include approved historical counts by ward and species.
+
+These features still use browser-local storage. The SQL model is a draft and has not been applied to a live database. Do not enter real personal data until shared storage is operational.
+
 ## Deployment
 
 Vercel builds the Vite app using `vercel.json`. The optional Supabase connection check uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Successful deployment alone does not establish database synchronization.
