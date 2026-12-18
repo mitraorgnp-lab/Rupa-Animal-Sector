@@ -1,8 +1,9 @@
 import React,{createContext,useContext,useState,useEffect} from 'react'
 import {mockUsers,mockFarmers,mockLogs,mockRates,type User,type Farmer,type Log,type ServiceType} from '../data/mockData'
 import {words,type Word} from './strings'
+import type {FollowUpResponse} from '../lib/followUps'
 export type Language='ne'|'en'
-interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number>}
+interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[]}
 const initial=():State=>({users:mockUsers,farmers:mockFarmers,logs:mockLogs,rates:mockRates})
 function load():State{try{const raw=localStorage.getItem('rupa-demo-v2');return raw?JSON.parse(raw):initial()}catch{return initial()}}
 function useStoreValue(){

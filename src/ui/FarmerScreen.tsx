@@ -2,11 +2,12 @@ import {Heading,Status,Empty} from './common'
 import {useApp,displayName} from './store'
 import {ProfileAvatar} from './ProfileAvatar'
 import {AiDateSummary} from './AiDateSummary'
+import {FollowUpInbox} from './FollowUpInbox'
 export function FarmerScreen(){
  const {state,activeUserId,demoUsers,t,lang}=useApp()
  const user=demoUsers.find(u=>u.id===activeUserId)
  const farmerId=user&&'farmerId' in user?user.farmerId:undefined
  const farmer=state.farmers.find(f=>f.id===farmerId)
  const logs=state.logs.filter(l=>l.farmerId===farmerId)
- return <><Heading title="farmer"/><section className="panel profile-panel"><ProfileAvatar role="farmer" size={88}/><h2>{displayName(farmer,lang)}</h2><p>{t('ward')} · {farmer?.ward||'—'}</p><p>{t('animals')} · {farmer?.animals.join(', ')||'—'}</p></section><h2>{t('logs')}</h2><div className="log-list">{logs.map(l=><article className="log-card" key={l.id}><div className="row-between"><b>{t(l.type)}</b><Status status={l.status}/></div><p>{l.date}</p><AiDateSummary log={l} lang={lang}/>{l.reason&&<p>{l.reason}</p>}</article>)}{!logs.length&&<Empty/>}</div><p className="chart-caption">{lang==='ne'?'यो नमुना खाता दृश्य हो।':'This is a demo account view.'}</p></>
+ return <><Heading title="farmer"/><section className="panel profile-panel"><ProfileAvatar role="farmer" size={88}/><h2>{displayName(farmer,lang)}</h2><p>ID · {farmer?.id||'—'}</p><p>{t('phone')} · {farmer?.phone||'—'}</p><p>{t('ward')} · {farmer?.ward||'—'} · {farmer?.tole}</p><p>{t('animals')} · {farmer?.animals.join(', ')||'—'}</p></section>{farmerId&&<FollowUpInbox farmerId={farmerId}/>}<h2>{t('logs')}</h2><div className="log-list">{logs.map(l=><article className="log-card" key={l.id}><div className="row-between"><b>{t(l.type)}</b><Status status={l.status}/></div><p>{l.date}</p><AiDateSummary log={l} lang={lang}/>{l.reason&&<p>{l.reason}</p>}</article>)}{!logs.length&&<Empty/>}</div><p className="chart-caption">{lang==='ne'?'यो नमुना खाता दृश्य हो।':'This is a demo account view.'}</p></>
 }
