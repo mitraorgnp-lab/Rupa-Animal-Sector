@@ -70,6 +70,20 @@ create table public.follow_up_responses (
 );
 create unique index follow_up_heat_choice_idx on public.follow_up_responses(service_log_id,event_kind)
  where response in ('heat_seen','heat_not_seen');
+-- Administrative reviews of registry details, independent of account sign-in.
+create table public.registry_reviews (
+ id uuid primary key default gen_random_uuid(),
+ technician_profile_id uuid references public.profiles(id),
+ farmer_id uuid references public.farmers(id),
+ reviewer_id uuid not null references public.profiles(id),
+ result text not null check(result in ('verified','needs_correction')),
+ note text not null default '', record_snapshot jsonb not null,
+ reviewed_at timestamptz not null default now(),
+ check((technician_profile_id is null) <> (farmer_id is null)),
+ check(result <> 'needs_correction' or length(trim(note)) > 0)
+);
+create index registry_reviews_farmer_idx on public.registry_reviews(farmer_id,reviewed_at desc);
+create index registry_reviews_technician_idx on public.registry_reviews(technician_profile_id,reviewed_at desc);
 create table public.payment_batches (
  id uuid primary key default gen_random_uuid(), technician_id uuid not null references public.profiles(id),
  period_label text, start_date date, end_date date, total_approved_count integer,

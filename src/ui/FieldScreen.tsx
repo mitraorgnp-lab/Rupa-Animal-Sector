@@ -11,6 +11,7 @@ import {ConnectionCheck} from './ConnectionCheck'
 import {motion} from 'motion/react'
 import {useVisitTracker} from './LiveVisits'
 import {ProfileAvatar} from './ProfileAvatar'
+import {RecordReviewPanel} from './RecordReviewPanel'
 import {AiDateSummary} from './AiDateSummary'
 import {estimateAiDates} from '../lib/aiDates'
 import {FollowUpResponses} from './FollowUpInbox'
@@ -29,7 +30,7 @@ export function FieldScreen({page,navigate,onLogout,install}:{page:Page;navigate
  if(page==='profile')return <><Heading title="profile"/><section className="panel profile-panel"><ProfileAvatar role={user?.role||"technician"} size={88}/><h2>{displayName(user,lang)}</h2><p>{t('wards')} · {user?.wards.join(', ')}</p><p>{user?.email}</p><p><b>{t("license")}</b> · {user?.licenseNumber||t("licenseMissing")}</p><LanguageSwitch/><ConnectionCheck/><button className="secondary" onClick={()=>void install()}><Download size={18}/>{t('install')}</button><button className="secondary" onClick={()=>notify(t('syncInfo'))}>{t('sync')}</button><button className="secondary" onClick={onLogout}><LogOut size={18}/>{t('logout')}</button></section></>
  const approved=own.filter(l=>l.status==='approved')
  const kpis=[{label:'visits',value:own.filter(l=>l.date===localDate()).length,Icon:CalendarDays},{label:'pending',value:own.filter(l=>l.status==='pending').length,Icon:Clock},{label:'approved',value:approved.length,Icon:CheckCircle},{label:'allowance',value:'रु. '+approved.reduce((n,l)=>n+l.rate,0),Icon:Wallet}] as const
- return <><Heading title="home"/><AgriHero/><div className="kpi-grid">{kpis.map(({label,value,Icon})=><article className="kpi" key={label}><Icon size={23}/><small>{t(label)}</small><strong>{typeof value==='number'?<AnimatedNumber value={value}/>:value}</strong></article>)}</div><button className="primary full" onClick={()=>openLog()}><ClipboardPlus size={21}/>{t('newLog')}</button><FollowUpResponses technicianId={activeUserId}/><section className="install-banner"><Download size={22}/><div><b>{t('install')}</b><p>{t('installGuide')}</p></div><button className="secondary" onClick={()=>void install()}>{t('install')}</button></section></>
+ return <><Heading title="home"/><AgriHero/><div className="kpi-grid">{kpis.map(({label,value,Icon})=><article className="kpi" key={label}><Icon size={23}/><small>{t(label)}</small><strong>{typeof value==='number'?<AnimatedNumber value={value}/>:value}</strong></article>)}</div><button className="primary full" onClick={()=>openLog()}><ClipboardPlus size={21}/>{t('newLog')}</button><FollowUpResponses technicianId={activeUserId}/><RecordReviewPanel kind="farmer_record"/><section className="install-banner"><Download size={22}/><div><b>{t('install')}</b><p>{t('installGuide')}</p></div><button className="secondary" onClick={()=>void install()}>{t('install')}</button></section></>
 }
 function LogForm({existing,onSaved}:{existing?:Log;onSaved:()=>void}){
  const {state,setState,t,lang,notify,activeUserId}=useApp()

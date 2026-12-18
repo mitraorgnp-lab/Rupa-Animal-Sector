@@ -2,8 +2,9 @@ import React,{createContext,useContext,useState,useEffect} from 'react'
 import {type User,type Farmer,type Log,type ServiceType} from '../data/records'
 import {words,type Word} from './strings'
 import type {FollowUpResponse} from '../lib/followUps'
+import type {RecordReview} from '../lib/recordReviews'
 export type Language='ne'|'en'
-interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[]}
+interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[]}
 const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null}})
 function load():State{try{const raw=localStorage.getItem('rupa-workspace-v3');return raw?JSON.parse(raw):initial()}catch{return initial()}}
 function useStoreValue(){
