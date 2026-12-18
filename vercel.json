@@ -1,0 +1,9 @@
+{
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "installCommand": "npm ci",
+  "rewrites": [
+    { "source": "/((?!assets/|icon.svg|sw.js|workbox-|manifest.webmanifest).*)", "destination": "/index.html" }
+  ]
+}
