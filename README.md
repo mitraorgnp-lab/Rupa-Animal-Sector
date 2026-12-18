@@ -13,6 +13,14 @@ The field workspace is at `/field` and the admin workspace at `/admin`. The head
 
 The install button opens the native prompt where supported. On iOS, use Share → Add to Home Screen. Service workers and GPS require HTTPS or localhost. Map tiles require internet access.
 
+## Emerald AgriTech visuals
+
+The home and overview screens include an illustrated landscape, selectable ward summaries, animated counters and interactive charts. Motion handles navigation, selection and drawer transitions. The optional 3D landscape loads when selected and renders on demand. The illustration remains available when WebGL is unavailable or reduced motion is enabled. The PWA caches the illustration and caches the 3D scene after use.
+
+## Supabase connection check
+
+The profile screen includes an optional connection check. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for a configured project to use it. The check only tests access to the `service_rates` table. The app continues to use local mock data. It does not synchronize live records.
+
 ## Vercel
 
 Import this repository into Vercel. The included `vercel.json` sets the build and output directories. The preview is a browser-local demonstration. Keep real personal data out of it.

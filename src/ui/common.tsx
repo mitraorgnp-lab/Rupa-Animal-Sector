@@ -3,10 +3,11 @@ import {X,Wifi,WifiOff} from 'lucide-react'
 import {useApp} from './store'
 import type {LogStatus} from '../data/mockData'
 import type {Word} from './strings'
-export function Modal({title,children,onClose}:{title:string;children:React.ReactNode;onClose:()=>void}){
+import {motion} from 'motion/react'
+export function Modal({title,children,onClose,drawer=false}:{title:string;children:React.ReactNode;onClose:()=>void;drawer?:boolean}){
  const {t}=useApp()
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[onClose])
- return <div className="backdrop" onMouseDown={onClose}><section className="modal" role="dialog" aria-modal="true" aria-label={title} onMouseDown={e=>e.stopPropagation()}><div className="modal-head"><h2>{title}</h2><button className="icon-button" aria-label={t('close')} onClick={onClose}><X/></button></div>{children}</section></div>
+ return <motion.div className={'backdrop '+(drawer?'drawer-backdrop':'')} initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.18}} onMouseDown={onClose}><motion.section className={'modal '+(drawer?'review-drawer':'')} initial={drawer?{x:70,opacity:0}:{y:10,opacity:0}} animate={{x:0,y:0,opacity:1}} transition={{duration:.23,ease:'easeOut'}} role="dialog" aria-modal="true" aria-label={title} onMouseDown={e=>e.stopPropagation()}><div className="modal-head"><h2>{title}</h2><button className="icon-button" aria-label={t('close')} onClick={onClose}><X/></button></div>{children}</motion.section></motion.div>
 }
 export function Status({status}:{status:LogStatus}){const {t}=useApp();return <span className={'status '+status}>{t(status)}</span>}
 export function SyncBar(){const {online,t,notify}=useApp();return <div className="sync-bar"><span className={'connection-pill '+(online?'connected':'disconnected')}>{online?<Wifi size={16}/>:<WifiOff size={16}/>} {t(online?'online':'offline')}</span><span>0 {t('waiting')}</span><button className="text-button" onClick={()=>notify(t('syncInfo'))}>{t('sync')}</button></div>}

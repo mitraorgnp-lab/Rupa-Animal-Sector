@@ -7,5 +7,6 @@ import '@fontsource/noto-sans-devanagari/devanagari-400.css'
 import '@fontsource/noto-sans-devanagari/devanagari-700.css'
 import App from './App'
 import './ui/app.css'
+import './ui/agri-theme.css'
 registerSW({immediate:true})
 createRoot(document.getElementById('root')!).render(<App/>)
