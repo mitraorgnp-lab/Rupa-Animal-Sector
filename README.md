@@ -33,6 +33,12 @@ Reports include date and ward filters, distinct farmer counts, service totals, a
 
 Ward numbers follow the [municipal ward directory](https://rupamun.gov.np/list-all-ward/). Names are shown only where the directory lists them.
 
+## Branding and profiles
+
+The logo and service illustrations are original app artwork. The logo is a proposed brand mark and has not been approved as the municipality's official seal. The illustrated avatars are role placeholders.
+
+Edit the logo in `public/icon.svg` and run `node scripts/render-brand.mjs` to regenerate the PWA icons. Technician profiles include an editable inseminator licence number. The draft database adds a unique `license_number` field. Demo licence identifiers are fictional and have not been verified with a licensing authority.
+
 ## Vercel
 
 Import this repository into Vercel. The included `vercel.json` sets the build and output directories. The preview is a browser-local demonstration. Keep real personal data out of it.

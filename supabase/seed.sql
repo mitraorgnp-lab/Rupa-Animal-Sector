@@ -5,6 +5,10 @@ insert into public.profiles(id,full_name,full_name_ne,role,assigned_wards) value
  ('00000000-0000-4000-8000-000000000002','Technician 1','प्राविधिक १','technician','{1,2}'),
  ('00000000-0000-4000-8000-000000000003','Technician 2','प्राविधिक २','technician','{3,4}'),
  ('00000000-0000-4000-8000-000000000004','Technician 3','प्राविधिक ३','technician','{5,6,7}');
+-- Illustrative identifiers only. Replace with verified licence numbers in real records.
+update public.profiles set license_number='DEMO-AI-001' where id='00000000-0000-4000-8000-000000000002';
+update public.profiles set license_number='DEMO-AI-002' where id='00000000-0000-4000-8000-000000000003';
+update public.profiles set license_number='DEMO-AI-003' where id='00000000-0000-4000-8000-000000000004';
 insert into public.farmers(id,farmer_code,full_name,full_name_ne,ward_no,tole)
  select md5('farmer-'||n)::uuid,'RUP-'||lpad(n::text,4,'0'),'Sample Farmer '||n,'नमुना किसान '||n,(n-1)%7+1,'Sample tole' from generate_series(1,10) n;
 insert into public.animals(id,farmer_id,tag_no,species,breed)
