@@ -22,14 +22,15 @@ create index farmers_name_idx on public.farmers(full_name);
 -- Optional link between a farmer profile and its registry entry.
 alter table public.profiles add column farmer_id uuid unique references public.farmers(id);
 create table public.animals (
- id uuid primary key default gen_random_uuid(), farmer_id uuid references public.farmers(id) on delete cascade,
+ id uuid primary key default gen_random_uuid(), farmer_id uuid not null references public.farmers(id) on delete cascade,
  tag_no text unique, species public.animal_species not null, breed text,
- age_months integer check(age_months >= 0), created_at timestamptz not null default now()
+ age_months integer check(age_months >= 0), created_at timestamptz not null default now(),
+ unique(id,farmer_id)
 );
 create index animals_farmer_idx on public.animals(farmer_id);
 create table public.service_rates (
  id uuid primary key default gen_random_uuid(), service_type public.service_type not null,
- species public.animal_species, rate_npr numeric(10,2) not null default 0 check(rate_npr >= 0),
+ species public.animal_species, rate_npr numeric(10,2) not null check(rate_npr >= 0),
  effective_from date not null, is_active boolean not null default true,
  created_at timestamptz not null default now()
 );
@@ -49,10 +50,26 @@ create table public.service_logs (
  applied_rate numeric(10,2) not null default 0, admin_remarks text,
  verified_by uuid references public.profiles(id), verified_at timestamptz,
  synced_from_offline boolean not null default false,
- created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+ foreign key(animal_id,farmer_id) references public.animals(id,farmer_id),
+ check(service_type <> 'ai' or animal_id is not null),
+ check(gps_accuracy_m is null or gps_accuracy_m >= 0),
+ check(gps_lat is null or gps_lat between -90 and 90),
+ check(gps_lng is null or gps_lng between -180 and 180)
 );
 create index service_logs_tech_status_date_idx on public.service_logs(technician_id,status,service_date);
+create index service_logs_farmer_date_idx on public.service_logs(farmer_id,service_date desc);
 create index service_logs_details_idx on public.service_logs using gin(details);
+create table public.follow_up_responses (
+ id uuid primary key default gen_random_uuid(),
+ service_log_id uuid not null references public.service_logs(id),
+ event_kind text not null check(event_kind in ('service','heat_watch','heat_check','non_return','calving_14','calving_3')),
+ response text not null check(response in ('heat_seen','heat_not_seen','request_technician','calved')),
+ responded_at timestamptz not null default now(),
+ unique(service_log_id,event_kind,response)
+);
+create unique index follow_up_heat_choice_idx on public.follow_up_responses(service_log_id,event_kind)
+ where response in ('heat_seen','heat_not_seen');
 create table public.payment_batches (
  id uuid primary key default gen_random_uuid(), technician_id uuid not null references public.profiles(id),
  period_label text, start_date date, end_date date, total_approved_count integer,

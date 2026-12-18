@@ -13,7 +13,7 @@ type AdminPage='overview'|'queue'|'users'|'directory'|'reports'
 const fieldNav=[['home',Home],['log',ClipboardPlus],['logs',FileText],['profile',UserRound]] as const
 const adminNav=[['overview',LayoutDashboard],['queue',ClipboardCheck],['users',Users],['directory',Contact],['reports',ChartNoAxesCombined]] as const
 function Shell(){
- const {t,lang,install,setActiveUserId}=useApp()
+ const {t,lang,install,activeUserId,setActiveUserId}=useApp()
  const [path,setPath]=useState(location.pathname)
  const [drawer,setDrawer]=useState(false),[collapsed,setCollapsed]=useState(false)
  const admin=path.startsWith('/admin')
@@ -24,7 +24,7 @@ function Shell(){
  const navigate=(p:string)=>{history.pushState({},'',p);setPath(p);setDrawer(false);window.scrollTo(0,0)}
  const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
  useEffect(()=>{const pop=()=>setPath(location.pathname);window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[])
- if(path==='/start'||(path==='/'&&!sessionStorage.getItem('rupa-workspace-opened')))return <WorkspaceStart onOpen={openWorkspace}/>
+ if(path==='/start'||!activeUserId||(path==='/'&&!sessionStorage.getItem('rupa-workspace-opened')))return <WorkspaceStart onOpen={openWorkspace}/>
  return <div className={'app '+(admin?'admin-app':'field-app')}>
  <header className="topbar"><div className="brand-lockup">{admin&&<button className="icon-button menu-toggle" aria-label={t('menu')} onClick={()=>{if(window.innerWidth<900)setDrawer(!drawer);else setCollapsed(!collapsed)}}><Menu/></button>}<img src="/icon.svg" alt=""/><div><strong>{t('brand')}</strong><small>{t('subtitle')}</small></div></div><div className="header-actions"><LanguageSwitch/><button className="secondary compact" onClick={()=>navigate('/start')}><UserRound size={17}/>{lang==='ne'?'कार्य क्षेत्र बदल्नुहोस्':'Change workspace'}</button></div></header>
  <SyncBar/>

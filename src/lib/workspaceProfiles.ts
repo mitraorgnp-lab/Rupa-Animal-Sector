@@ -1,4 +1,4 @@
-import type {Farmer,User} from '../data/mockData'
+import type {Farmer,User} from '../data/records'
 
 export type WorkspaceRole=User['role']
 export interface ProfileDraft {role:WorkspaceRole;name:string;phone:string;ward:number;tole:string;license:string;wards:number[];tags:string;farmerId?:string}

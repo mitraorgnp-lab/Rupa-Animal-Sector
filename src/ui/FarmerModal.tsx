@@ -1,7 +1,7 @@
 import React from 'react'
 import {Modal} from './common'
 import {useApp,id} from './store'
-import {wardLabel} from '../data/mockData'
+import {wardLabel} from '../data/records'
 export function FarmerModal({onClose,onAdded}:{onClose:()=>void;onAdded?:(id:string)=>void}){
  const {setState,t,notify,lang}=useApp()
  function save(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);const farmer={id:id(),name:String(f.get('name')),nameNe:String(f.get('nameNe')),phone:String(f.get('phone')),ward:Number(f.get('ward')),tole:String(f.get('tole')),animals:Array.from(new Set(String(f.get('animals')||'').split(',').map(s=>s.trim()).filter(Boolean)))};setState(s=>({...s,farmers:[farmer,...s.farmers]}));onAdded?.(farmer.id);notify(t('saved'));onClose()}

@@ -1,7 +1,7 @@
 import {CalendarDays} from 'lucide-react'
 import './ai-dates.css'
 import {estimateAiDates} from '../lib/aiDates'
-import type {Log} from '../data/mockData'
+import type {Log} from '../data/records'
 
 export function AiDateSummary({log,lang}:{log:Pick<Log,'type'|'species'|'date'|'feedback'>;lang:'ne'|'en'}){
  const dates=estimateAiDates(log.type,log.species,log.date,log.feedback)

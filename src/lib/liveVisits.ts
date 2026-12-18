@@ -1,4 +1,4 @@
-import type {ServiceType} from '../data/mockData'
+import type {ServiceType} from '../data/records'
 export interface LiveVisit {id:string;farmerId:string;userId:string;type:ServiceType;feedback?:string;lat:number|null;lng:number|null;accuracy:number|null;updated:number}
 const prefix='rupa-live-visit:'
 export function publishVisit(visit:LiveVisit){localStorage.setItem(prefix+visit.id,JSON.stringify(visit));window.dispatchEvent(new Event('rupa-live-update'))}

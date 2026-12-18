@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {FileSpreadsheet} from 'lucide-react'
 import {useApp} from './store'
-import {localDate,serviceTypes,type Log} from '../data/mockData'
+import {localDate,serviceTypes,type Log} from '../data/records'
 export function ServiceAnalytics(){
  const {state,t,lang}=useApp()
  const today=localDate()

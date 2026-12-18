@@ -3,7 +3,7 @@ import {Plus,MapPin,Camera,Download,LogOut,ClipboardPlus,UserRound,CheckCircle,C
 import {useApp,displayName,id} from './store'
 import {Heading,Status,Empty,Modal,LanguageSwitch} from './common'
 import {FarmerModal} from './FarmerModal'
-import {serviceTypes,localDate,wardLabel,type Log,type ServiceType} from '../data/mockData'
+import {serviceTypes,localDate,wardLabel,type Log,type ServiceType} from '../data/records'
 import {compressImage} from '../lib/imageCompress'
 import {AgriHero} from './AgriHero'
 import {AnimatedNumber} from './AnimatedNumber'
@@ -45,9 +45,10 @@ function LogForm({existing,onSaved}:{existing?:Log;onSaved:()=>void}){
  function capture(){if(!navigator.geolocation){notify(t('error'));return}setLocating(true);navigator.geolocation.getCurrentPosition(p=>{setLocating(false);setGps({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy})},()=>{setLocating(false);notify(t('error'))},{enableHighAccuracy:true,timeout:15000})}
  function save(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);const val=(k:string)=>String(f.get(k)||'')
  const location=tracker.sharing?tracker.point:gps
+ if(state.rates[type]===null){notify(lang==='ne'?'पहिले यस सेवाको दर तोक्नुहोस्।':'Set a rate for this service first.');return}
  const animalTag=val('animalTag').trim()
  const dates=estimateAiDates(type,val('species'),val('date'),feedback)
- const log:Log={...dates,animalTag:animalTag||undefined,id:existing?.id||id(),farmerId:farmer,userId:activeUserId,type,date:val('date'),species:val('species'),breed:val('breed'),bull:val('bull'),symptoms:val('symptoms'),medicine:val('medicine'),vaccine:val('vaccine'),dose:val('dose'),notes:val('notes'),lat:location?.lat??null,lng:location?.lng??null,accuracy:location?.accuracy??null,photo,status:'pending',reason:'',rate:state.rates[type],feedback}
+ const log:Log={...dates,animalTag:animalTag||undefined,id:existing?.id||id(),farmerId:farmer,userId:activeUserId,type,date:val('date'),species:val('species'),breed:val('breed'),bull:val('bull'),symptoms:val('symptoms'),medicine:val('medicine'),vaccine:val('vaccine'),dose:val('dose'),notes:val('notes'),lat:location?.lat??null,lng:location?.lng??null,accuracy:location?.accuracy??null,photo,status:'pending',reason:'',rate:state.rates[type]??0,feedback}
  setState(s=>({...s,farmers:s.farmers.map(f=>f.id===farmer&&animalTag&&!f.animals.includes(animalTag)?{...f,animals:[...f.animals,animalTag]}:f),logs:existing?s.logs.map(l=>l.id===existing.id?log:l):[log,...s.logs]}));notify(t('local'));onSaved()}
  const input=(key:'breed'|'bull'|'symptoms'|'medicine'|'vaccine'|'dose'|'notes',required=false)=><label>{t(key)}<input name={key} list={'choices-'+key} required={required} defaultValue={existing?.[key]||''}/><datalist id={'choices-'+key}>{Array.from(new Set(state.logs.map(l=>l[key]).filter(Boolean))).map(v=><option key={v} value={v}/>)}</datalist></label>
  const options=state.farmers.filter(f=>((ward==='all'||f.ward===Number(ward))&&[f.name,f.nameNe,f.phone,f.ward].join(' ').toLowerCase().includes(search.toLowerCase()))||f.id===farmer)

@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {Download} from 'lucide-react'
-import {localDate,type ServiceType} from '../data/mockData'
+import {localDate,type ServiceType} from '../data/records'
 import {useApp} from './store'
 
 export function LoadRates(){

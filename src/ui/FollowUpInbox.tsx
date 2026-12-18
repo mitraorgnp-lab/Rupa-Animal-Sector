@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 import {Bell,Check,MessageCircle} from 'lucide-react'
-import {localDate} from '../data/mockData'
+import {localDate} from '../data/records'
 import {dueFollowUps,followUpMessages,followUpChoices,type FollowUpChoice} from '../lib/followUps'
 import {useApp,displayName} from './store'
 

@@ -1,4 +1,4 @@
-import type {User} from '../data/mockData'
+import type {User} from '../data/records'
 export function ProfileAvatar({role,size=64}:{role:User['role'];size?:number}){
  const colors=role==='admin'?['#dce9f4','#456484','#23394d']:role==='farmer'?['#f1dfaf','#a47a3e','#674b2e']:['#d2ecd9','#3a916b','#155b44']
  return <svg className="profile-avatar" width={size} height={size} viewBox="0 0 80 80" role="img" aria-label={role+' illustration'}>

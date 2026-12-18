@@ -1,5 +1,5 @@
 import {estimateAiDates} from './aiDates.ts'
-import type {Log} from '../data/mockData'
+import type {Log} from '../data/records'
 
 export type FollowUpKind='service'|'heat_watch'|'heat_check'|'non_return'|'calving_14'|'calving_3'
 export type FollowUpChoice='heat_seen'|'heat_not_seen'|'request_technician'|'calved'
