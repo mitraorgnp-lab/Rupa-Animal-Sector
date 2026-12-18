@@ -1,0 +1,19 @@
+.easy-wizard{display:grid;gap:1rem;max-width:760px;margin:0 auto}
+.easy-wizard h2{font-size:clamp(1.3rem,4vw,1.8rem);font-weight:750;margin:.1rem 0}
+.wizard-progress{display:grid;gap:.4rem;color:#14543d}.wizard-progress progress{width:100%;height:9px;accent-color:#059669}
+.easy-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:.65rem}
+.easy-choice{min-height:52px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;background:#f4f8f4;color:#214a39;border:2px solid #cbded1;border-radius:12px;padding:.75rem;overflow-wrap:anywhere}
+.easy-choice.selected{border-color:#059669;background:#dff5e8;color:#064e3b}
+.easy-wizard label,.easy-wizard input,.easy-wizard select{min-width:0}
+.easy-wizard button,.follow-up-card button,.workspace-start button{min-height:48px}
+.wizard-actions{display:flex;justify-content:space-between;gap:.7rem;flex-wrap:wrap;border-top:1px solid #d3e2d7;padding-top:1rem}
+.wizard-actions .primary{margin-left:auto;min-width:130px}
+.wizard-summary{display:grid;gap:.5rem}.wizard-summary div{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-bottom:1px solid #dce7de;padding:.4rem 0}.wizard-summary dd{font-weight:700;overflow-wrap:anywhere}
+.easy-secondary{margin:1rem 0;border:1px solid #d3e2d7;border-radius:12px;padding:.8rem;background:white}
+.easy-secondary>summary{cursor:pointer;font-weight:700;min-height:32px;display:list-item;align-content:center}
+.easy-wizard :focus-visible,.easy-choice:focus-visible,.follow-up-card button:focus-visible{outline:3px solid #047857;outline-offset:3px}
+.farmer-quick-actions{display:flex;gap:.65rem;flex-wrap:wrap;margin:1rem 0}.farmer-quick-actions button{min-height:48px}
+.farmer-greeting{font-size:1.2rem;font-weight:650;color:#225640}.animal-card{cursor:default}.animal-card svg,.easy-secondary summary svg{display:inline-block;vertical-align:middle}
+.quick-profiles{margin:1.2rem 0}.quick-profiles h2{font-size:1.25rem;margin:.6rem 0}
+@media(max-width:520px){.wizard-actions button{flex:1}.easy-choices{grid-template-columns:repeat(2,minmax(0,1fr))}.easy-wizard .photo-input{display:grid}.farmer-quick-actions button{flex:1}}
+@media(prefers-reduced-motion:reduce){.easy-wizard *,.easy-secondary *,.follow-up-card *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

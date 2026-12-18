@@ -23,8 +23,8 @@ export function FollowUpInbox({farmerId}:{farmerId:string}){
   const choices:FollowUpChoice[]=event.kind==='heat_check'||event.kind==='non_return'?['heat_seen','heat_not_seen','request_technician']:event.kind.startsWith('calving')?['calved','request_technician']:['request_technician']
   return <article className="follow-up-card" key={event.id}><div className="row-between"><small>{event.date} {event.animalTag?' · '+event.animalTag:''}</small>{!state.readFollowUps?.includes(event.id)&&<span className="follow-up-new">{l===0?'नयाँ':'New'}</span>}</div>
    <p>{followUpMessages[event.kind][l]}</p>
-   {responses.map(r=><p key={r.choice}><Check size={16}/> {followUpChoices[r.choice][l]}</p>)}
-   <div className="inline-actions">{choices.map(choice=><button key={choice} type="button" className={responses.some(r=>r.choice===choice)?'primary compact':'secondary compact'} onClick={()=>respond(event,choice)}>{followUpChoices[choice][l]}</button>)}
+   <div aria-live="polite">{responses.map(r=><p key={r.choice}><Check size={16}/> {l===0?'जवाफ सुरक्षित भयो':'Response saved'} · {followUpChoices[r.choice][l]}</p>)}</div>
+   <div className="inline-actions">{choices.map(choice=><button key={choice} type="button" aria-pressed={responses.some(r=>r.choice===choice)} className={responses.some(r=>r.choice===choice)?'primary compact':'secondary compact'} onClick={()=>respond(event,choice)}>{followUpChoices[choice][l]}</button>)}
    {!state.readFollowUps?.includes(event.id)&&<button className="text-button" onClick={()=>read(event.id)}>{l===0?'पढियो':'Mark read'}</button>}</div></article>
  })}</div><p className="chart-caption">{l===0?'सूचना अभिलेखका मितिबाट यस उपकरणमा देखिन्छ। गर्भ पुष्टि प्राविधिकबाट गराउनुहोस्।':'Notifications appear on this device from record dates. Ask a technician to confirm pregnancy.'}</p></section>
 }
