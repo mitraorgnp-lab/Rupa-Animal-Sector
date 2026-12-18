@@ -1,8 +1,8 @@
-export type UserRole='admin'|'technician'
+export type UserRole='admin'|'technician'|'farmer'
 export type ServiceType='ai'|'pd_check'|'vaccination'|'treatment'|'deworming'|'other'
 export type LogStatus='pending'|'approved'|'rejected'
 export type AnimalSpecies='cow'|'buffalo'|'goat'|'other'
-export interface Profile {id:string;full_name:string|null;full_name_ne:string|null;phone:string|null;role:UserRole;assigned_wards:number[];is_active:boolean;created_at:string;updated_at:string}
+export interface Profile {id:string;full_name:string|null;full_name_ne:string|null;phone:string|null;role:UserRole;assigned_wards:number[];is_active:boolean;farmer_id:string|null;created_at:string;updated_at:string}
 export interface Farmer {id:string;farmer_code:string|null;full_name:string;full_name_ne:string|null;ward_no:number|null;tole:string|null;phone:string|null;gps_lat:number|null;gps_lng:number|null;created_by:string|null;created_at:string}
 export interface Animal {id:string;farmer_id:string|null;tag_no:string|null;species:AnimalSpecies;breed:string|null;age_months:number|null;created_at:string}
 export interface ServiceRate {id:string;service_type:ServiceType;species:AnimalSpecies|null;rate_npr:number;effective_from:string;is_active:boolean;created_at:string}

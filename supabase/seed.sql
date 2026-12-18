@@ -9,6 +9,9 @@ insert into public.farmers(id,farmer_code,full_name,full_name_ne,ward_no,tole)
  select md5('farmer-'||n)::uuid,'RUP-'||lpad(n::text,4,'0'),'Sample Farmer '||n,'नमुना किसान '||n,(n-1)%7+1,'Sample tole' from generate_series(1,10) n;
 insert into public.animals(id,farmer_id,tag_no,species,breed)
  select md5('animal-'||n)::uuid,md5('farmer-'||n)::uuid,'TAG-'||n,'cow','Local' from generate_series(1,10) n;
+insert into public.profiles(id,full_name,full_name_ne,role,farmer_id,assigned_wards)
+ select md5('farmer-profile-'||n)::uuid,'Sample Farmer '||n,'नमुना किसान '||n,
+ 'farmer',md5('farmer-'||n)::uuid,array[(n-1)%7+1] from generate_series(1,3) n;
 insert into public.service_rates(service_type,rate_npr,effective_from)
  select t::public.service_type,500,current_date from unnest(array['ai','pd_check','vaccination','treatment','deworming','other']) t;
 insert into public.service_logs(id,farmer_id,animal_id,technician_id,service_type,service_date,details)

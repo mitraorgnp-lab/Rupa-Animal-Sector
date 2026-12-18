@@ -1,0 +1,10 @@
+import {Heading,Status,Empty} from './common'
+import {useApp,displayName} from './store'
+export function FarmerScreen(){
+ const {state,activeUserId,demoUsers,t,lang}=useApp()
+ const user=demoUsers.find(u=>u.id===activeUserId)
+ const farmerId=user&&'farmerId' in user?user.farmerId:undefined
+ const farmer=state.farmers.find(f=>f.id===farmerId)
+ const logs=state.logs.filter(l=>l.farmerId===farmerId)
+ return <><Heading title="farmer"/><section className="panel"><h2>{displayName(farmer,lang)}</h2><p>{t('ward')} · {farmer?.ward||'—'}</p><p>{t('animals')} · {farmer?.animals.join(', ')||'—'}</p></section><h2>{t('logs')}</h2><div className="log-list">{logs.map(l=><article className="log-card" key={l.id}><div className="row-between"><b>{t(l.type)}</b><Status status={l.status}/></div><p>{l.date}</p>{l.reason&&<p>{l.reason}</p>}</article>)}{!logs.length&&<Empty/>}</div><p className="chart-caption">{lang==='ne'?'यो नमुना खाता दृश्य हो।':'This is a demo account view.'}</p></>
+}

@@ -7,6 +7,8 @@ const initial=():State=>({users:mockUsers,farmers:mockFarmers,logs:mockLogs,rate
 function load():State{try{const raw=localStorage.getItem('rupa-demo-v2');return raw?JSON.parse(raw):initial()}catch{return initial()}}
 function useStoreValue(){
  const [state,setState]=useState<State>(load)
+ const [activeUserId,setActiveUserId]=useState(()=>sessionStorage.getItem('rupa-demo-user')||'tech-1')
+ useEffect(()=>{sessionStorage.setItem('rupa-demo-user',activeUserId)},[activeUserId])
  const [lang,setLang]=useState<Language>(()=>localStorage.getItem('rupa-language')==='en'?'en':'ne')
  const [online,setOnline]=useState(navigator.onLine)
  const [installEvent,setInstallEvent]=useState<InstallEvent|null>(null)
@@ -27,7 +29,9 @@ function useStoreValue(){
  const t=(key:Word)=>words[lang][key]
  const notify=(s:string)=>{setNotice(s);window.setTimeout(()=>setNotice(''),3500)}
  const install=async()=>{if(installEvent){await installEvent.prompt();setInstallEvent(null)}else notify(t('installGuide'))}
- return {state,setState,lang,setLang,online,t,notify,notice,install}
+ const linkedFarmers=new Set(state.users.filter(u=>u.role==='farmer').map(u=>u.farmerId))
+ const demoUsers=[...state.users,...state.farmers.filter(f=>!linkedFarmers.has(f.id)).map(f=>({id:'account-'+f.id,name:f.name,nameNe:f.nameNe,phone:f.phone,email:'',role:'farmer' as const,wards:[f.ward],active:true,farmerId:f.id}))]
+ return {state,setState,lang,setLang,online,t,notify,notice,install,activeUserId,setActiveUserId,demoUsers}
 }
 interface InstallEvent extends Event {prompt:()=>Promise<void>}
 type Store=ReturnType<typeof useStoreValue>

@@ -1,6 +1,6 @@
 -- DRAFT DATA MODEL. Do not deploy to a live project.
 -- Authentication, access policies and Storage integration are not included.
-create type public.user_role as enum ('admin','technician');
+create type public.user_role as enum ('admin','technician','farmer');
 create type public.service_type as enum ('ai','pd_check','vaccination','treatment','deworming','other');
 create type public.log_status as enum ('pending','approved','rejected');
 create type public.animal_species as enum ('cow','buffalo','goat','other');
@@ -19,6 +19,8 @@ create table public.farmers (
 create index farmers_ward_idx on public.farmers(ward_no);
 create index farmers_phone_idx on public.farmers(phone);
 create index farmers_name_idx on public.farmers(full_name);
+-- Optional link between a farmer profile and its registry entry.
+alter table public.profiles add column farmer_id uuid unique references public.farmers(id);
 create table public.animals (
  id uuid primary key default gen_random_uuid(), farmer_id uuid references public.farmers(id) on delete cascade,
  tag_no text unique, species public.animal_species not null, breed text,

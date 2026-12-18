@@ -1,5 +1,7 @@
 /* Emerald AgriTech visual system */
 :root{--green:#059669;--dark:#065f46;--navy:#1e293b;--ivory:#f8faf5;--line:#dbe5df}
+.identity-select{width:auto;max-width:220px;min-height:42px;font-size:.85rem}
+.panel h2 svg{display:inline-block;vertical-align:middle}
 body{background:radial-gradient(ellipse at 85% 0%,#e2f0e5 0,transparent 34rem),var(--ivory)}
 .agri-hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(220px, .85fr) minmax(0,1.3fr);align-items:center;overflow:hidden;border-radius:24px;padding:1.5rem 1.6rem 1rem;color:#fff;background:radial-gradient(ellipse at 75% 12%,#168961 0,transparent 55%),linear-gradient(125deg,#064e3b,#087657 72%,#0b8461);box-shadow:0 12px 32px #065f4629;border:1px solid #0c7855}
 .agri-hero:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.14;background:repeating-radial-gradient(ellipse at 100% 120%,transparent 0 18px,#c2e7a5 19px 20px,transparent 21px 32px);pointer-events:none}

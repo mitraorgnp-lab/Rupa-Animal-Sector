@@ -21,6 +21,18 @@ The home and overview screens include an illustrated landscape, selectable ward 
 
 The profile screen includes an optional connection check. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for a configured project to use it. The check only tests access to the `service_rates` table. The app continues to use local mock data. It does not synchronize live records.
 
+## Visit capture and reporting
+
+The header switches between demo admin, technician and farmer identities. These are local demonstration identities. They do not authenticate users.
+
+The service form offers ward filtering, existing-value suggestions and structured visit feedback. A technician can explicitly start location sharing while the form is open. The browser requests GPS permission and stops tracking when the form closes or sharing stops. The admin overview shows active visits across tabs on the same browser and origin. This preview does not transmit locations between devices.
+
+Reports include date and ward filters, distinct farmer counts, service totals, approval share and GPS completeness. Percentages use selected service records as the denominator. They do not measure population coverage or treatment effectiveness. The CSV contains aggregate counts only.
+
+`supabase/analytics.sql` contains draft PostgreSQL reporting queries for the proposed schema. The schema and queries have not been applied to a live database. Cross-device updates, real accounts and durable server synchronization remain unimplemented.
+
+Ward numbers follow the [municipal ward directory](https://rupamun.gov.np/list-all-ward/). Names are shown only where the directory lists them.
+
 ## Vercel
 
 Import this repository into Vercel. The included `vercel.json` sets the build and output directories. The preview is a browser-local demonstration. Keep real personal data out of it.
