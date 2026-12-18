@@ -15,17 +15,19 @@ export function useVisitTracker(farmerId:string,type:ServiceType,userId:string,f
   if(!sharing||!farmerId||!navigator.geolocation)return
   const visitId=id()
   visitRef.current=visitId
+  let active=true
   const send=(p:typeof point)=>publishVisit({id:visitId,farmerId,userId,type,feedback:feedbackRef.current,lat:p?.lat??null,lng:p?.lng??null,accuracy:p?.accuracy??null,updated:Date.now()})
   send(null)
   let last:typeof point=null
   const watch=navigator.geolocation.watchPosition(p=>{
+   if(!active)return
    last={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}
    setPoint(last);send(last)
-  },()=>{notify(lang==='ne'?'GPS अनुमति वा स्थान उपलब्ध छैन।':'GPS permission or location unavailable.');setSharing(false)},{enableHighAccuracy:true,maximumAge:10000,timeout:20000})
+  },()=>{if(!active)return;notify(lang==='ne'?'GPS अनुमति वा स्थान उपलब्ध छैन।':'GPS permission or location unavailable.');setSharing(false)},{enableHighAccuracy:true,maximumAge:10000,timeout:20000})
   const heartbeat=window.setInterval(()=>send(last),15000)
   const cleanup=()=>removeVisit(visitId)
   window.addEventListener('pagehide',cleanup)
-  return()=>{visitRef.current=null;navigator.geolocation.clearWatch(watch);clearInterval(heartbeat);window.removeEventListener('pagehide',cleanup);cleanup()}
+  return()=>{active=false;visitRef.current=null;navigator.geolocation.clearWatch(watch);clearInterval(heartbeat);window.removeEventListener('pagehide',cleanup);cleanup()}
  // Tracking restarts when the selected visit changes.
  },[sharing,farmerId,type,userId])
  useEffect(()=>{

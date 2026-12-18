@@ -15,7 +15,7 @@ function useStoreValue(){
  const [online,setOnline]=useState(navigator.onLine)
  const [installEvent,setInstallEvent]=useState<InstallEvent|null>(null)
  const [notice,setNotice]=useState('')
- useEffect(()=>{localStorage.setItem('rupa-workspace-v3',JSON.stringify(state))},[state])
+ useEffect(()=>{try{localStorage.setItem('rupa-workspace-v3',JSON.stringify(state))}catch{setNotice('Local storage is full or unavailable. Recent changes are not saved. / स्थानीय भण्डारणमा सुरक्षित हुन सकेन।')}},[state])
  useEffect(()=>{
   const receive=(e:StorageEvent)=>{if(e.key==='rupa-workspace-v3'&&e.newValue)try{setState(JSON.parse(e.newValue))}catch{/* Ignore malformed local data. */}}
   window.addEventListener('storage',receive);return()=>window.removeEventListener('storage',receive)
