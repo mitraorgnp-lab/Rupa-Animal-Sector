@@ -1,0 +1,45 @@
+import React,{useState} from 'react'
+import {Plus,MapPin,Camera,Download,LogOut,ClipboardPlus,UserRound,CheckCircle,Clock,Wallet,CalendarDays} from 'lucide-react'
+import {useApp,displayName,id} from './store'
+import {Heading,Status,Empty,Modal,LanguageSwitch} from './common'
+import {FarmerModal} from './FarmerModal'
+import {serviceTypes,localDate,type Log,type ServiceType} from '../data/mockData'
+import {compressImage} from '../lib/imageCompress'
+type Page='home'|'log'|'logs'|'profile'
+export function FieldScreen({page,navigate,onLogout,install}:{page:Page;navigate:(p:Page)=>void;onLogout:()=>void;install:()=>Promise<void>}){
+ const {state,setState,t,lang,notify}=useApp()
+ const [editing,setEditing]=useState<string|null>(null)
+ const [filter,setFilter]=useState('all')
+ const user=state.users.find(u=>u.id==='tech-1')
+ const own=state.logs.filter(l=>l.userId==='tech-1')
+ const selected=state.logs.find(l=>l.id===editing)
+ const openLog=(log?:Log)=>{setEditing(log?.id||null);navigate('log')}
+ const farmerName=(key:string)=>displayName(state.farmers.find(f=>f.id===key),lang)
+ if(page==='log')return <><Heading title="log"/><LogForm key={editing||'new'} existing={selected} onSaved={()=>{setEditing(null);navigate('logs')}}/></>
+ if(page==='logs')return <><Heading title="logs"/><div className="chips">{['all','pending','approved','rejected'].map(k=><button key={k} className={filter===k?'chip chosen':'chip'} onClick={()=>setFilter(k)}>{t(k as 'all')}</button>)}</div><div className="log-list">{own.filter(l=>filter==='all'||l.status===filter).map(l=><article className="log-card" key={l.id}><div className="row-between"><span className="eyebrow">{t(l.type)}</span><Status status={l.status}/></div><h3>{farmerName(l.farmerId)}</h3><p><CalendarDays size={16}/> {l.date}</p>{l.reason&&<p className="reason">{l.reason}</p>}{l.status!=='approved'&&<button className="secondary" onClick={()=>openLog(l)}>{t('resubmit')}</button>}</article>)}{!own.length&&<Empty/>}</div></>
+ if(page==='profile')return <><Heading title="profile"/><section className="panel profile-panel"><UserRound size={38}/><h2>{displayName(user,lang)}</h2><p>{t('wards')} · {user?.wards.join(', ')}</p><p>{user?.email}</p><LanguageSwitch/><button className="secondary" onClick={()=>void install()}><Download size={18}/>{t('install')}</button><button className="secondary" onClick={()=>notify(t('syncInfo'))}>{t('sync')}</button><button className="secondary" onClick={onLogout}><LogOut size={18}/>{t('logout')}</button></section></>
+ const approved=own.filter(l=>l.status==='approved')
+ const kpis=[{label:'visits',value:own.filter(l=>l.date===localDate()).length,Icon:CalendarDays},{label:'pending',value:own.filter(l=>l.status==='pending').length,Icon:Clock},{label:'approved',value:approved.length,Icon:CheckCircle},{label:'allowance',value:'रु. '+approved.reduce((n,l)=>n+l.rate,0),Icon:Wallet}] as const
+ return <><Heading title="home"/><section className="welcome-card"><div><span>{t('welcome')}</span><h2>{displayName(user,lang)}</h2><p>{t('wards')} · {user?.wards.join(', ')}</p></div><UserRound size={52}/></section><div className="kpi-grid">{kpis.map(({label,value,Icon})=><article className="kpi" key={label}><Icon size={23}/><small>{t(label)}</small><strong>{value}</strong></article>)}</div><button className="primary full" onClick={()=>openLog()}><ClipboardPlus size={21}/>{t('newLog')}</button><section className="install-banner"><Download size={22}/><div><b>{t('install')}</b><p>{t('installGuide')}</p></div><button className="secondary" onClick={()=>void install()}>{t('install')}</button></section></>
+}
+function LogForm({existing,onSaved}:{existing?:Log;onSaved:()=>void}){
+ const {state,setState,t,lang,notify}=useApp()
+ const [type,setType]=useState<ServiceType>(existing?.type||'ai')
+ const [farmer,setFarmer]=useState(existing?.farmerId||''),[search,setSearch]=useState('')
+ const [adding,setAdding]=useState(false),[gps,setGps]=useState<{lat:number;lng:number;accuracy:number}|null>(existing?.lat!=null&&existing.lng!=null?{lat:existing.lat,lng:existing.lng,accuracy:existing.accuracy||0}:null)
+ const [photo,setPhoto]=useState<string|null>(existing?.photo||null)
+ function capture(){if(!navigator.geolocation){notify(t('error'));return}navigator.geolocation.getCurrentPosition(p=>setGps({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}),()=>notify(t('error')),{enableHighAccuracy:true,timeout:15000})}
+ function save(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);const val=(k:string)=>String(f.get(k)||'')
+ const log:Log={id:existing?.id||id(),farmerId:farmer,userId:'tech-1',type,date:val('date'),species:val('species'),breed:val('breed'),bull:val('bull'),symptoms:val('symptoms'),medicine:val('medicine'),vaccine:val('vaccine'),dose:val('dose'),notes:val('notes'),lat:gps?.lat??null,lng:gps?.lng??null,accuracy:gps?.accuracy??null,photo,status:'pending',reason:'',rate:state.rates[type]}
+ setState(s=>({...s,logs:existing?s.logs.map(l=>l.id===existing.id?log:l):[log,...s.logs]}));notify(t('local'));onSaved()}
+ const input=(key:'breed'|'bull'|'symptoms'|'medicine'|'vaccine'|'dose'|'notes',required=false)=><label>{t(key)}<input name={key} required={required} defaultValue={existing?.[key]||''}/></label>
+ const options=state.farmers.filter(f=>[f.name,f.nameNe,f.phone,f.ward].join(' ').toLowerCase().includes(search.toLowerCase())||f.id===farmer)
+ return <><form className="panel form-grid" onSubmit={save}><label>{t('search')}<input value={search} onChange={e=>setSearch(e.target.value)}/></label><label>{t('farmer')}<select required value={farmer} onChange={e=>setFarmer(e.target.value)}><option value="">{t('select')}</option>{options.map(f=><option key={f.id} value={f.id}>{displayName(f,lang)} · {f.ward} · {f.phone}</option>)}</select></label><button type="button" className="secondary" onClick={()=>setAdding(true)}><Plus size={18}/>{t('addFarmer')}</button>
+ <fieldset><legend>{t('service')}</legend><div className="service-chips">{serviceTypes.map(k=><button type="button" key={k} className={type===k?'chip chosen':'chip'} onClick={()=>setType(k)}>{t(k)}</button>)}</div></fieldset>
+ <label>{t('date')}<input type="date" name="date" required defaultValue={existing?.date||localDate()}/></label>
+ <label>{t('species')}<select name="species" defaultValue={existing?.species||'cow'}><option value="cow">🐄 {lang==='ne'?'गाई':'Cow'}</option><option value="buffalo">{lang==='ne'?'भैंसी':'Buffalo'}</option><option value="goat">{lang==='ne'?'बाख्रा':'Goat'}</option></select></label>
+ {type==='ai'&&<>{input('breed',true)}{input('bull',true)}</>}{type==='vaccination'&&<>{input('vaccine',true)}{input('dose',true)}</>}{type==='treatment'&&<>{input('symptoms',true)}{input('medicine',true)}</>}
+ <div className="location-box"><button type="button" className="secondary" onClick={capture}><MapPin size={19}/>{t('gps')}</button>{gps&&<small>{gps.lat.toFixed(6)}, {gps.lng.toFixed(6)} · ±{Math.round(gps.accuracy)} m</small>}</div>
+ <label className="photo-input"><Camera size={20}/>{t('photo')}<input type="file" accept="image/*" capture="environment" onChange={async e=>{const f=e.target.files?.[0];if(f)try{setPhoto(await compressImage(f))}catch{notify(t('error'))}}}/></label>{photo&&<img className="preview" src={photo} alt={t('photo')}/>}
+ {input('notes')}<button className="primary">{t('save')}</button></form>{adding&&<FarmerModal onClose={()=>setAdding(false)} onAdded={setFarmer}/>}</>
+}

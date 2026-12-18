@@ -1,0 +1,20 @@
+export type UserRole='admin'|'technician'
+export type ServiceType='ai'|'pd_check'|'vaccination'|'treatment'|'deworming'|'other'
+export type LogStatus='pending'|'approved'|'rejected'
+export type AnimalSpecies='cow'|'buffalo'|'goat'|'other'
+export interface Profile {id:string;full_name:string|null;full_name_ne:string|null;phone:string|null;role:UserRole;assigned_wards:number[];is_active:boolean;created_at:string;updated_at:string}
+export interface Farmer {id:string;farmer_code:string|null;full_name:string;full_name_ne:string|null;ward_no:number|null;tole:string|null;phone:string|null;gps_lat:number|null;gps_lng:number|null;created_by:string|null;created_at:string}
+export interface Animal {id:string;farmer_id:string|null;tag_no:string|null;species:AnimalSpecies;breed:string|null;age_months:number|null;created_at:string}
+export interface ServiceRate {id:string;service_type:ServiceType;species:AnimalSpecies|null;rate_npr:number;effective_from:string;is_active:boolean;created_at:string}
+interface CommonDetails {species?:AnimalSpecies;breed?:string;notes?:string}
+export interface DetailsByType {
+ ai:CommonDetails & {semen_bull_id?:string;pd_due_date?:string}
+ pd_check:CommonDetails & {result?:string}
+ vaccination:CommonDetails & {vaccine_name?:string;batch_no?:string;dose?:string}
+ treatment:CommonDetails & {symptoms?:string;medicine?:string;dose?:string}
+ deworming:CommonDetails & {medicine?:string;dose?:string}
+ other:CommonDetails & {description?:string}
+}
+interface LogBase {id:string;farmer_id:string;animal_id:string|null;technician_id:string;service_date:string;gps_lat:number|null;gps_lng:number|null;gps_accuracy_m:number|null;photo_url:string|null;status:LogStatus;applied_rate:number;admin_remarks:string|null;verified_by:string|null;verified_at:string|null;synced_from_offline:boolean;created_at:string;updated_at:string}
+export type ServiceLog = {[K in ServiceType]:LogBase & {service_type:K;details:DetailsByType[K]}}[ServiceType]
+export interface PaymentBatch {id:string;technician_id:string;period_label:string|null;start_date:string|null;end_date:string|null;total_approved_count:number|null;total_amount_npr:number|null;status:'draft'|'paid';generated_by:string|null;generated_at:string}

@@ -1,50 +1,85 @@
--- Data model draft for a local Supabase project.
--- Access controls and authentication integration are not included.
+-- DRAFT DATA MODEL. Do not deploy to a live project.
+-- Authentication, access policies and Storage integration are not included.
+create type public.user_role as enum ('admin','technician');
+create type public.service_type as enum ('ai','pd_check','vaccination','treatment','deworming','other');
+create type public.log_status as enum ('pending','approved','rejected');
+create type public.animal_species as enum ('cow','buffalo','goat','other');
 create table public.profiles (
- id uuid primary key, full_name text not null, full_name_ne text, phone text,
- role text not null check (role in ('admin','technician')),
+ id uuid primary key, full_name text, full_name_ne text, phone text unique,
+ role public.user_role not null default 'technician',
  assigned_wards integer[] not null default '{}', is_active boolean not null default true,
- created_at timestamptz not null default now()
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
 create table public.farmers (
- id uuid primary key default gen_random_uuid(), farmer_code text not null unique,
- full_name text not null, full_name_ne text, ward_no integer not null check(ward_no > 0),
+ id uuid primary key default gen_random_uuid(), farmer_code text unique,
+ full_name text not null, full_name_ne text, ward_no integer check(ward_no between 1 and 7),
  tole text, phone text, gps_lat double precision, gps_lng double precision,
  created_by uuid references public.profiles(id), created_at timestamptz not null default now()
 );
 create index farmers_ward_idx on public.farmers(ward_no);
+create index farmers_phone_idx on public.farmers(phone);
+create index farmers_name_idx on public.farmers(full_name);
 create table public.animals (
- id uuid primary key default gen_random_uuid(), farmer_id uuid not null references public.farmers(id),
- tag_no text not null, species text not null check(species in ('cow','buffalo','goat')),
- breed text, age_months integer check(age_months >= 0), created_at timestamptz not null default now()
+ id uuid primary key default gen_random_uuid(), farmer_id uuid references public.farmers(id) on delete cascade,
+ tag_no text unique, species public.animal_species not null, breed text,
+ age_months integer check(age_months >= 0), created_at timestamptz not null default now()
 );
 create index animals_farmer_idx on public.animals(farmer_id);
 create table public.service_rates (
+ id uuid primary key default gen_random_uuid(), service_type public.service_type not null,
+ species public.animal_species, rate_npr numeric(10,2) not null default 0 check(rate_npr >= 0),
+ effective_from date not null, is_active boolean not null default true,
+ created_at timestamptz not null default now()
+);
+create index service_rates_lookup_idx on public.service_rates(service_type,effective_from desc);
+create table public.service_logs (
  id uuid primary key default gen_random_uuid(),
- species text not null check(species in ('cow','buffalo','goat')),
- rate_npr numeric(12,2) not null check(rate_npr >= 0), effective_from date not null,
- is_active boolean not null default true
-);
-create table public.ai_records (
- id uuid primary key, farmer_id uuid not null references public.farmers(id),
- animal_id uuid not null references public.animals(id),
+ farmer_id uuid not null references public.farmers(id), animal_id uuid references public.animals(id),
  technician_id uuid not null references public.profiles(id),
- semen_bull_id text not null, species text not null check(species in ('cow','buffalo','goat')),
- breed text, service_date date not null,
- pd_check_due_date date generated always as (service_date + 90) stored,
- gps_lat double precision, gps_lng double precision, photo_url text,
- status text not null default 'pending' check(status in ('pending','approved','rejected')),
- admin_remarks text, verified_by uuid references public.profiles(id), verified_at timestamptz,
- applied_rate numeric(12,2) not null check(applied_rate >= 0),
- synced_from_offline boolean not null default false, created_at timestamptz not null default now()
+ service_type public.service_type not null, service_date date not null,
+ details jsonb not null default '{}'::jsonb check(jsonb_typeof(details)='object'),
+ gps_lat double precision, gps_lng double precision, gps_accuracy_m double precision,
+ photo_url text, status public.log_status not null default 'pending',
+ applied_rate numeric(10,2) not null default 0, admin_remarks text,
+ verified_by uuid references public.profiles(id), verified_at timestamptz,
+ synced_from_offline boolean not null default false,
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
-create index ai_records_technician_date_idx on public.ai_records(technician_id,service_date);
-create index ai_records_status_idx on public.ai_records(status);
-create index ai_records_due_idx on public.ai_records(pd_check_due_date);
+create index service_logs_tech_status_date_idx on public.service_logs(technician_id,status,service_date);
+create index service_logs_details_idx on public.service_logs using gin(details);
 create table public.payment_batches (
  id uuid primary key default gen_random_uuid(), technician_id uuid not null references public.profiles(id),
- month_bs_or_ad text not null, total_approved_count integer not null,
- total_amount_npr numeric(14,2) not null, generated_by uuid references public.profiles(id),
- generated_at timestamptz not null default now(), status text not null default 'draft' check(status in ('draft','paid'))
+ period_label text, start_date date, end_date date, total_approved_count integer,
+ total_amount_npr numeric(12,2), status text not null default 'draft' check(status in ('draft','paid')),
+ generated_by uuid references public.profiles(id), generated_at timestamptz not null default now(),
+ check(end_date >= start_date)
 );
+create function public.touch_updated_at() returns trigger language plpgsql as $$
+begin
+ new.updated_at := now();
+ return new;
+end;
+$$;
+create trigger profiles_touch before update on public.profiles for each row execute function public.touch_updated_at();
+create trigger service_logs_touch before update on public.service_logs for each row execute function public.touch_updated_at();
+create function public.apply_service_rate() returns trigger language plpgsql as $$
+declare selected_rate numeric(10,2);
+begin
+ select r.rate_npr into selected_rate
+ from public.service_rates r
+ where r.service_type = new.service_type and r.is_active
+ and r.effective_from <= new.service_date
+ and (r.species is null or r.species::text = new.details->>'species')
+ order by (r.species is not null) desc, r.effective_from desc, r.created_at desc, r.id
+ limit 1;
+ if selected_rate is null then
+  raise exception 'No applicable service rate for % on %',new.service_type,new.service_date;
+ end if;
+ new.applied_rate := selected_rate;
+ return new;
+end;
+$$;
+create trigger service_logs_rate before insert on public.service_logs for each row execute function public.apply_service_rate();
+-- For retries, use INSERT ... ON CONFLICT (id) DO NOTHING.
+-- Historical applied_rate remains unchanged when rates are edited.
 

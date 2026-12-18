@@ -14,4 +14,3 @@ export async function compressImage(file:File):Promise<string>{
   throw Error('Image is too large')
  }finally{bitmap.close()}
 }
-

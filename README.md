@@ -1,48 +1,39 @@
 # Rupa Livestock Service Management
 
-A bilingual, offline-first administrative prototype for Rupa Rural Municipality. The interface defaults to Nepali and includes a field workspace, registry, review dashboard, reminders, rates and payment reports.
+An installable bilingual PWA and municipal dashboard prototype for Rupa Rural Municipality.
 
 ## Run locally
 
 1. Install Node.js 22.12 or newer.
-2. Run `npm ci` in this folder.
-3. Run `npm run dev` and open the address shown.
-4. Use `npm run build` to type-check and create the production PWA, then `npm run preview` to preview it. Service workers require localhost or HTTPS.
+2. Run `npm ci`.
+3. Run `npm run dev` and open the displayed address.
+4. Run `npm run build` to type-check and build the production PWA. Use `npm run preview` to preview it.
 
-The app creates fictional records in IndexedDB on first launch. Changes remain on the current device. The navigation exposes both field and admin views for demonstration. The sample technician is fixed. Clearing site data removes the local records and any unsynced changes.
+The field workspace is at `/field` and the admin workspace at `/admin`. The header switches between them. Nepali is the default language. The frontend includes fictional users, farmers and mixed service logs. Changes persist in browser storage and update across tabs on the same device. No real accounts or server synchronization are connected.
+
+The install button opens the native prompt where supported. On iOS, use Share → Add to Home Screen. Service workers and GPS require HTTPS or localhost. Map tiles require internet access.
+
+## Vercel
+
+Import this repository into Vercel. The included `vercel.json` sets the build and output directories. The preview is a browser-local demonstration. Keep real personal data out of it.
 
 ## Database draft
 
-The `supabase/schema.sql` and `supabase/seed.sql` files describe the proposed PostgreSQL tables and fictional sample data. They are intended for a disposable local database. The SQL does not configure access controls or create login accounts. Do not use real farmer information or expose this prototype as a live municipal service.
+`supabase/schema.sql` describes the proposed tables, types, indexes and rate calculation. `supabase/seed.sql` contains fictional records. `src/lib/supabaseTypes.ts` describes the draft row types. The SQL has not been verified against a running PostgreSQL instance.
 
-The optional Supabase client and queue writer are scaffolding. The application does not yet implement sign-in, role enforcement, server-to-device refresh, Realtime subscriptions, photo Storage uploads, bulk imports, technician administration or payment batch persistence. Sample IDs are local-only and are incompatible with the UUID database. Leave the environment variables unset for the demo. A production integration must supply real identities and complete the missing server controls and synchronization before enabling writes. The generated date column must be omitted from server writes.
-
-Maps require an internet connection for tiles. GPS requires browser permission and a secure context. Excel export and browser printing are available in Payments.
-
-## Vercel preview
-
-Import the project into Vercel and select the folder containing `package.json` as the root. The included `vercel.json` sets the Vite build and output directory. Deploy the prototype without Supabase environment variables. The hosted demo stores data in each browser. It is not ready for live municipal records.
+The draft lacks account linkage, access policies, Storage configuration and the privileged user-management function. Do not deploy it to a live Supabase project. The frontend currently uses mock data, including user-management actions. Passwords entered in the demo are discarded.
 
 ## नेपालीमा
 
-यो रूपा गाउँपालिकाका लागि नेपाली र अंग्रेजी भाषामा चल्ने अफलाइन अभिलेख नमुना हो। किसान, पशु, सेवा विवरण, समीक्षा, गर्भ परीक्षण सम्झना र भुक्तानी विवरण हेर्न सकिन्छ।
-
-### स्थानीय रूपमा चलाउने तरिका
+यो रूपा गाउँपालिकाका लागि नेपाली र अंग्रेजीमा चल्ने पशु सेवा व्यवस्थापन एपको नमुना हो।
 
 १. Node.js 22.12 वा नयाँ संस्करण स्थापना गर्नुहोस्।
-२. यस फोल्डरमा `npm ci` चलाउनुहोस्।
+२. `npm ci` चलाउनुहोस्।
 ३. `npm run dev` चलाएर देखाइएको ठेगाना खोल्नुहोस्।
-४. उत्पादन निर्माण जाँच्न `npm run build` र पूर्वावलोकन गर्न `npm run preview` चलाउनुहोस्।
+४. निर्माण जाँच्न `npm run build` र पूर्वावलोकन गर्न `npm run preview` चलाउनुहोस्।
 
-पहिलो पटक काल्पनिक नमुना विवरण उपकरणमै सुरक्षित हुन्छन्। ब्राउजरको साइट डेटा हटाउँदा सुरक्षित र सिंक हुन बाँकी विवरण मेटिन्छन्।
+`/field` प्राविधिक कार्यक्षेत्र र `/admin` प्रशासन कार्यक्षेत्र हुन्। भाषा शीर्ष भागबाट बदल्न सकिन्छ। नमुना विवरण ब्राउजरमै सुरक्षित हुन्छन्। वास्तविक खाता र सर्भर सिंक जोडिएका छैनन्।
 
-### डाटाबेस
+iPhone मा Share थिचेर Add to Home Screen छान्नुहोस्। GPS र एप स्थापना गर्न सुरक्षित ठेगाना आवश्यक हुन्छ।
 
-`supabase/schema.sql` मा प्रस्तावित तालिका र `supabase/seed.sql` मा काल्पनिक नमुना विवरण छन्। यी स्थानीय परीक्षणका लागि हुन्। लगइन, भूमिका अनुसार पहुँच, सर्भरबाट विवरण ल्याउने प्रक्रिया, तस्बिर अपलोड, थोक आयात र भुक्तानी समूहको स्थायी भण्डारण पूरा भएका छैनन्। वास्तविक किसानको विवरण प्रयोग नगर्नुहोस्। नमुना परिचयहरू डाटाबेसका UUID सँग मिल्दैनन्। पूर्ण सर्भर एकीकरण नभएसम्म वातावरणका सेटिङ खाली राख्नुहोस्।
-
-नक्साका लागि इन्टरनेट चाहिन्छ। जीपीएसका लागि ब्राउजरको अनुमति र सुरक्षित ठेगाना आवश्यक हुन्छ।
-
-### Vercel मा पूर्वावलोकन
-
-Vercel मा परियोजना आयात गरी `package.json` भएको फोल्डरलाई मूल फोल्डर छान्नुहोस्। `vercel.json` मा निर्माणका सेटिङ छन्। नमुना चलाउँदा Supabase सेटिङ खाली राख्नुहोस्। वास्तविक विवरणका लागि यो संस्करण तयार छैन।
-
+Vercel मा यो भण्डार आयात गर्न सकिन्छ। डाटाबेस फाइलहरू प्रारम्भिक मस्यौदा हुन्। पहुँच नीति र खाता व्यवस्थापन पूरा नभएकाले वास्तविक विवरण प्रयोग नगर्नुहोस्।
