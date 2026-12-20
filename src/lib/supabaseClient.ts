@@ -1,11 +1,9 @@
 import {createClient} from '@supabase/supabase-js'
 import type {ServiceRate} from './supabaseTypes'
+import {supabaseKey,supabaseUrl} from './supabaseConfig'
 
-const url=import.meta.env.VITE_SUPABASE_URL
-const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY
-
-// Optional project connection. The demo remains local until an integration is completed.
-export const supabase=url&&key?createClient(url,key):null
+// The auth foundation uses this client; service workflows remain local-only until migrated.
+export const supabase=supabaseUrl&&supabaseKey?createClient(supabaseUrl,supabaseKey):null
 
 export async function checkProjectConnection():Promise<'unconfigured'|'reachable'|'unavailable'>{
  if(!supabase)return 'unconfigured'

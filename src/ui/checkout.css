@@ -1,0 +1,12 @@
+.checkout-note{display:flex;align-items:flex-start;gap:.6rem;background:#e5f5ed;border-radius:12px;padding:.9rem;color:#14543d;line-height:1.55}
+.checkout-note svg{flex-shrink:0;margin-top:.15rem}
+.checkout-list{margin:1rem 0;min-width:0}
+.checkout-heading,.checkout-summary{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.checkout-heading h2{margin:0}
+.checkout-heading select{width:auto;max-width:100%}
+.checkout-list small,.checkout-list time{color:#486358}
+.checkout-list article{border-top:1px solid #d3e2d7;padding:.9rem 0;line-height:1.6;overflow-wrap:anywhere}
+.checkout-list article:first-of-type{margin-top:.75rem}
+.checkout-list article:last-of-type{padding-bottom:0}
+.checkout-list .leaflet-container{margin-top:.75rem;border-radius:10px}
+.checkout-list .secondary{margin:.25rem 0}

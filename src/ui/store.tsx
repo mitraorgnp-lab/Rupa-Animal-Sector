@@ -9,6 +9,22 @@ const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vac
 function load():State{try{const raw=localStorage.getItem('rupa-workspace-v3');return raw?JSON.parse(raw):initial()}catch{return initial()}}
 function useStoreValue(){
  const [state,setState]=useState<State>(load)
+ const latest=React.useRef(state)
+ React.useLayoutEffect(()=>{latest.current=state},[state])
+ // A checkout may take several seconds. Include intervening changes and confirm
+ // storage succeeded before dismissing the form.
+ function saveVisit(log:Log,existing?:Log){
+  const current=latest.current
+  if(!current.farmers.some(f=>f.id===log.farmerId)||current.rates[log.type]!==log.rate||
+    (existing&&JSON.stringify(current.logs.find(l=>l.id===log.id))!==JSON.stringify(existing)))return false
+  const tag=log.animalTag
+  const next={...current,
+   farmers:current.farmers.map(f=>f.id===log.farmerId&&tag&&!f.animals.includes(tag)?{...f,animals:[...f.animals,tag]}:f),
+   logs:existing?current.logs.map(l=>l.id===log.id?log:l):[log,...current.logs]}
+  try{localStorage.setItem('rupa-workspace-v3',JSON.stringify(next))}catch{return false}
+  setState(next)
+  return true
+ }
  const [activeUserId,setActiveUserId]=useState(()=>sessionStorage.getItem('rupa-workspace-user')||'')
  useEffect(()=>{sessionStorage.setItem('rupa-workspace-user',activeUserId)},[activeUserId])
  const [lang,setLang]=useState<Language>(()=>localStorage.getItem('rupa-language')==='en'?'en':'ne')
@@ -32,7 +48,7 @@ function useStoreValue(){
  const notify=(s:string)=>{setNotice(s);window.setTimeout(()=>setNotice(''),3500)}
  const install=async()=>{if(installEvent){await installEvent.prompt();setInstallEvent(null)}else notify(t('installGuide'))}
  const workspaceUsers=state.users
- return {state,setState,lang,setLang,online,t,notify,notice,install,activeUserId,setActiveUserId,workspaceUsers}
+ return {state,setState,saveVisit,lang,setLang,online,t,notify,notice,install,activeUserId,setActiveUserId,workspaceUsers}
 }
 interface InstallEvent extends Event {prompt:()=>Promise<void>}
 type Store=ReturnType<typeof useStoreValue>

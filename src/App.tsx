@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react'
+import React,{lazy,Suspense,useEffect,useState} from 'react'
 import {Home,ClipboardPlus,FileText,UserRound,LayoutDashboard,ClipboardCheck,Users,Contact,ChartNoAxesCombined,Menu,PanelLeftClose} from 'lucide-react'
 import {StoreProvider,useApp} from './ui/store'
 import {LanguageSwitch,SyncBar} from './ui/common'
@@ -6,14 +6,16 @@ import {FieldScreen} from './ui/FieldScreen'
 import {AdminScreen} from './ui/AdminScreen'
 import {FarmerScreen} from './ui/FarmerScreen'
 import {WorkspaceStart} from './ui/WorkspaceStart'
+import {supabaseEnabled} from './lib/supabaseConfig'
 import type {WorkspaceRole} from './lib/workspaceProfiles'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'log'|'logs'|'profile'|'history'
 type AdminPage='overview'|'queue'|'users'|'directory'|'reports'
+const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=>({default:module.SupabaseAccessGate})))
 const fieldNav=[['home',Home],['log',ClipboardPlus],['logs',FileText],['profile',UserRound]] as const
 const adminNav=[['overview',LayoutDashboard],['queue',ClipboardCheck],['users',Users],['directory',Contact],['reports',ChartNoAxesCombined]] as const
 function Shell(){
- const {t,lang,install,activeUserId,setActiveUserId}=useApp()
+ const {t,lang,install,activeUserId,setActiveUserId,workspaceUsers}=useApp()
  const [path,setPath]=useState(location.pathname)
  const [drawer,setDrawer]=useState(false),[collapsed,setCollapsed]=useState(false)
  const admin=path.startsWith('/admin')
@@ -24,7 +26,9 @@ function Shell(){
  const navigate=(p:string)=>{history.pushState({},'',p);setPath(p);setDrawer(false);window.scrollTo(0,0)}
  const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
  useEffect(()=>{const pop=()=>setPath(location.pathname);window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[])
- if(path==='/start'||!activeUserId||(path==='/'&&!sessionStorage.getItem('rupa-workspace-opened')))return <WorkspaceStart onOpen={openWorkspace}/>
+ const profile=workspaceUsers.find(u=>u.id===activeUserId&&u.active)
+ const expectedRole=admin?'admin':farmer?'farmer':'technician'
+ if(path==='/start'||profile?.role!==expectedRole||(path==='/'&&!sessionStorage.getItem('rupa-workspace-opened')))return <WorkspaceStart onOpen={openWorkspace}/>
  return <div className={'app '+(admin?'admin-app':'field-app')}>
  <header className="topbar"><div className="brand-lockup">{admin&&<button className="icon-button menu-toggle" aria-label={t('menu')} onClick={()=>{if(window.innerWidth<900)setDrawer(!drawer);else setCollapsed(!collapsed)}}><Menu/></button>}<img src="/icon.svg" alt=""/><div><strong>{t('brand')}</strong><small>{t('subtitle')}</small></div></div><div className="header-actions"><LanguageSwitch/><button className="secondary compact" onClick={()=>navigate('/start')}><UserRound size={17}/>{lang==='ne'?'कार्य क्षेत्र बदल्नुहोस्':'Change workspace'}</button></div></header>
  <SyncBar/>
@@ -37,4 +41,4 @@ function Shell(){
  </div>
 }
 function Notice(){const {notice}=useApp();return notice?<div className="toast" role="status">{notice}</div>:null}
-export default function App(){return <MotionConfig reducedMotion="user"><StoreProvider><Shell/></StoreProvider></MotionConfig>}
+export default function App(){return <MotionConfig reducedMotion="user">{supabaseEnabled?<Suspense fallback={<main className="workspace-start" role="status">Loading secure sign-in… / सुरक्षित लगइन खुल्दैछ…</main>}><SupabaseAccessGate/></Suspense>:<StoreProvider><Shell/></StoreProvider>}</MotionConfig>}

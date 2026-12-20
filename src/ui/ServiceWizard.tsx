@@ -3,6 +3,7 @@ import {ArrowLeft,ArrowRight,Camera,MapPin,Plus,Check} from 'lucide-react'
 import {serviceTypes,localDate,wardLabel,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {compressImage} from '../lib/imageCompress'
+import {captureCheckout,checkoutError,checkoutTime,needsCheckout} from '../lib/checkout'
 import {validateServiceStep} from '../lib/wizardValidation'
 import {useApp,displayName,id} from './store'
 import {FarmerModal} from './FarmerModal'
@@ -13,7 +14,7 @@ import './easy-use.css'
 type Details={breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string}
 const detailKeys=['breed','bull','symptoms','medicine','vaccine','dose','notes'] as const
 export function ServiceWizard({existing,onSaved}:{existing?:Log;onSaved:()=>void}){
- const {state,setState,t,lang,notify,activeUserId}=useApp()
+ const {state,saveVisit,t,lang,notify,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const [step,setStep]=useState(0),[error,setError]=useState(''),[adding,setAdding]=useState(false)
  const [farmer,setFarmer]=useState(existing?.farmerId||''),[search,setSearch]=useState(''),[ward,setWard]=useState('all')
@@ -24,6 +25,10 @@ export function ServiceWizard({existing,onSaved}:{existing?:Log;onSaved:()=>void
  const [gps,setGps]=useState<{lat:number;lng:number;accuracy:number}|null>(existing?.lat!=null&&existing.lng!=null?{lat:existing.lat,lng:existing.lng,accuracy:existing.accuracy||0}:null)
  const [photo,setPhoto]=useState<string|null>(existing?.photo||null),[locating,setLocating]=useState(false)
  const saving=useRef(false),locationRequest=useRef(0)
+ const [checkingOut,setCheckingOut]=useState(false)
+ const checkout=needsCheckout(feedback,farmer,activeUserId,existing)
+ const keepCheckout=feedback==='completed'&&!!existing?.checkedOutAt&&!checkout
+ useEffect(()=>()=>{locationRequest.current++},[])
  const formRef=useRef<HTMLFormElement>(null)
  useEffect(()=>{const heading=formRef.current?.querySelector<HTMLElement>('h2');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}},[step])
  const tracker=useVisitTracker(farmer,type,activeUserId,feedback)
@@ -40,13 +45,37 @@ export function ServiceWizard({existing,onSaved}:{existing?:Log;onSaved:()=>void
  function advance(){const issue=validate(step);if(issue){setError(issue);return}setError('');setStep(s=>Math.min(3,s+1));window.scrollTo(0,0)}
  function back(){setError('');setStep(s=>Math.max(0,s-1));window.scrollTo(0,0)}
  function capture(){if(!navigator.geolocation){setError(tr('GPS उपलब्ध छैन।','GPS is unavailable.'));return}setLocating(true);const request=++locationRequest.current;navigator.geolocation.getCurrentPosition(p=>{if(request!==locationRequest.current)return;setLocating(false);setGps({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy})},()=>{if(request!==locationRequest.current)return;setLocating(false);setError(tr('GPS अनुमति वा स्थान उपलब्ध छैन। GPS बिना पनि सुरक्षित गर्न सक्नुहुन्छ।','Location unavailable. You can save without GPS.'))},{enableHighAccuracy:true,timeout:15000})}
- function save(){for(let i=0;i<3;i++){const issue=validate(i);if(issue){setStep(i);setError(issue);return}}
+ async function save(){for(let i=0;i<3;i++){const issue=validate(i);if(issue){setStep(i);setError(issue);return}}
   if(state.rates[type]===null){setError(tr('प्रशासनले पहिले यस सेवाको दर तोक्नुपर्छ।','Administration must set the service rate first.'));return}
-  if(saving.current)return;saving.current=true
-  const location=tracker.sharing?tracker.point||gps:gps
+  if(saving.current||locating)return
+  saving.current=true
+  setError('')
+  let location=keepCheckout?existing:tracker.sharing?tracker.point||gps:gps
+  let checkedOutAt=keepCheckout?existing?.checkedOutAt:undefined
+  if(checkout){
+   setCheckingOut(true)
+   const request=++locationRequest.current
+   try{
+    const point=await captureCheckout(navigator.geolocation)
+    if(request!==locationRequest.current)return
+    location=point
+    checkedOutAt=point.checkedOutAt
+   }catch{
+    if(request===locationRequest.current)setError(checkoutError(lang))
+    saving.current=false
+    return
+   }finally{if(request===locationRequest.current)setCheckingOut(false)}
+  }
   const cleanDetails=Object.fromEntries(detailKeys.map(k=>[k,visibleDetails.includes(k)?details[k].trim():''])) as Details
-  const log:Log={...estimateAiDates(type,species,date,feedback),...cleanDetails,id:existing?.id||id(),farmerId:farmer,userId:activeUserId,type,date,species,animalTag:tag.trim()||undefined,feedback,lat:location?.lat??null,lng:location?.lng??null,accuracy:location?.accuracy??null,photo,status:'pending',reason:'',rate:state.rates[type]??0}
-  setState(s=>({...s,farmers:s.farmers.map(f=>f.id===farmer&&tag.trim()&&!f.animals.includes(tag.trim())?{...f,animals:[...f.animals,tag.trim()]}:f),logs:existing?s.logs.map(l=>l.id===existing.id?log:l):[log,...s.logs]}));notify(t('local'));onSaved()
+  const log:Log={...estimateAiDates(type,species,date,feedback),...cleanDetails,id:existing?.id||id(),farmerId:farmer,userId:activeUserId,type,date,species,animalTag:tag.trim()||undefined,feedback,lat:location?.lat??null,lng:location?.lng??null,accuracy:location?.accuracy??null,checkedOutAt,photo,status:'pending',reason:'',rate:state.rates[type]??0}
+  if(!saveVisit(log,existing)){
+   saving.current=false
+   setError(tr('सुरक्षित भएन। भण्डारण र अभिलेखमा भएका परिवर्तन जाँच्नुहोस्।','Could not save. Check browser storage and whether the record or rate changed.'))
+   return
+  }
+  tracker.stop()
+  notify(checkedOutAt?tr('चेकआउट यस ब्राउजरमा सुरक्षित भयो।','Checkout saved on this browser.'):t('local'))
+  onSaved()
  }
  function detail(k:keyof Details,required=false){const breeds=species==='buffalo'?['Local','Murrah','Crossbred']:species==='cow'?['Local','Jersey','Holstein Friesian','Crossbred']:['Local','Crossbred'];const suggestions=[...new Set([...(k==='breed'?breeds:[]),...state.logs.map(l=>l[k]).filter(Boolean)])];return <div className="wizard-detail">{k==='breed'&&<div className="easy-choices">{suggestions.map(v=><button type="button" key={v} aria-pressed={details[k]===v} className={details[k]===v?'easy-choice selected':'easy-choice'} onClick={()=>setDetails(d=>({...d,[k]:v}))}>{v}</button>)}</div>}<label>{t(k)}{required&&<small>{tr('अनिवार्य','Required')}</small>}<input value={details[k]} onChange={e=>setDetails(d=>({...d,[k]:e.target.value}))} list={'wizard-'+k}/><datalist id={'wizard-'+k}>{suggestions.map(v=><option key={v} value={v}/>)}</datalist></label></div>}
  return <><form ref={formRef} className="panel easy-wizard" onSubmit={e=>{e.preventDefault();step===3?save():advance()}} noValidate>
@@ -66,11 +95,13 @@ export function ServiceWizard({existing,onSaved}:{existing?:Log;onSaved:()=>void
  {detail('notes')}</>}
  {step===3&&<><h2>{tr('विवरण जाँच्नुहोस्','Review details')}</h2><dl className="wizard-summary"><div><dt>{t('farmer')}</dt><dd>{displayName(selected,lang)}</dd></div><div><dt>{t('animals')}</dt><dd>{tag||'—'} · {species==='cow'?tr('गाई','Cow'):species==='buffalo'?tr('भैंसी','Buffalo'):tr('बाख्रा','Goat')}</dd></div><div><dt>{t('service')}</dt><dd>{t(type)}</dd></div><div><dt>{t('date')}</dt><dd>{date}</dd></div>{visibleDetails.filter(k=>details[k]).map(k=><div key={k}><dt>{t(k)}</dt><dd>{details[k]}</dd></div>)}</dl>
  <AiDateSummary log={{type,species,date,feedback}} lang={lang}/>
- <button type="button" className="secondary" disabled={locating} onClick={capture}><MapPin size={20}/>{tr('GPS लिनुहोस्','Capture GPS')}</button>{gps&&<small>±{Math.round(gps.accuracy)} m</small>}
- <button type="button" className="secondary" onClick={tracker.sharing?tracker.stop:tracker.start}>{tracker.sharing?tr('स्थान साझा गर्न रोक्नुहोस्','Stop sharing location'):tr('भ्रमणको स्थान साझा गर्नुहोस्','Share visit location')}</button>
+ {checkout?<p className="checkout-note"><MapPin size={20}/>{tr('चेकआउट गर्दा अहिलेको GPS स्थान, समय र शुद्धता यस ब्राउजरमा प्रशासनलाई देखिने गरी सुरक्षित हुन्छ।','Checkout records your current GPS location, time and accuracy for administration on this browser only.')}</p>
+ :keepCheckout?<p className="checkout-note"><MapPin size={20}/>{tr('पहिलेको चेकआउट स्थान र समय कायम रहनेछ।','Original checkout location and time will be retained.')} {checkoutTime(existing!.checkedOutAt!,lang)}</p>
+ :<><button type="button" className="secondary" disabled={locating} onClick={capture}><MapPin size={20}/>{tr('GPS लिनुहोस्','Capture GPS')}</button>{gps&&<small>±{Math.round(gps.accuracy)} m</small>}</>}
+ {!keepCheckout&&<button type="button" className="secondary" disabled={checkingOut} onClick={tracker.sharing?tracker.stop:tracker.start}>{tracker.sharing?tr('स्थान साझा गर्न रोक्नुहोस्','Stop sharing location'):tr('भ्रमणको स्थान साझा गर्नुहोस्','Share visit location')}</button>}
  <label className="photo-input"><Camera size={20}/>{t('photo')}<input type="file" accept="image/*" capture="environment" onChange={async e=>{const f=e.target.files?.[0];if(f)try{setPhoto(await compressImage(f))}catch{notify(t('error'))}}}/></label>{photo&&<img className="preview" src={photo} alt={t('photo')}/>}
  {state.rates[type]===null&&<p className="reason">{tr('प्रशासनको रिपोर्ट पृष्ठमा यो सेवाको दर तोक्नुहोस्।','Set this service rate in administration reports first.')}</p>}</>}
  {error&&<p className="reason" role="alert">{error}</p>}
- <div className="wizard-actions">{step>0&&<button type="button" className="secondary" onClick={back}><ArrowLeft size={20}/>{tr('पछाडि','Back')}</button>}<button className="primary" type="submit">{step===3?<><Check size={20}/>{t('save')}</>:<>{tr('अगाडि','Next')} <ArrowRight size={20}/></>}</button></div>
+ <div className="wizard-actions">{step>0&&<button type="button" disabled={checkingOut||locating} className="secondary" onClick={back}><ArrowLeft size={20}/>{tr('पछाडि','Back')}</button>}<button className="primary" type="submit" disabled={checkingOut||locating}>{step===3?<><Check size={20}/>{checkingOut?tr('स्थान लिँदै…','Locating…'):checkout?tr('चेकआउट र सुरक्षित','Check out and save'):t('save')}</>:<>{tr('अगाडि','Next')} <ArrowRight size={20}/></>}</button></div>
  </form>{adding&&<FarmerModal onClose={()=>setAdding(false)} onAdded={chooseFarmer}/>}</>
 }

@@ -19,7 +19,7 @@ export function FieldScreen({page,navigate,onLogout,install}:{page:Page;navigate
  const [filter,setFilter]=useState('all')
  const user=state.users.find(u=>u.id===activeUserId)
  const own=state.logs.filter(l=>l.userId===activeUserId)
- const selected=state.logs.find(l=>l.id===editing)
+ const selected=own.find(l=>l.id===editing&&!l.historical&&l.status!=='approved')
  const openLog=(log?:Log)=>{if(log)sessionStorage.setItem('rupa-edit-log',log.id);else sessionStorage.removeItem('rupa-edit-log');setEditing(log?.id||null);navigate('log')}
  const farmerName=(key:string)=>displayName(state.farmers.find(f=>f.id===key),lang)
  if(page==='history')return <><Heading title="logs"/><Suspense fallback={<p>{lang==='ne'?'लोड हुँदैछ…':'Loading…'}</p>}><HistoricalAiEntry/></Suspense></>

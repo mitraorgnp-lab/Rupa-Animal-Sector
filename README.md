@@ -6,11 +6,41 @@ Bilingual, installable municipal livestock service workspace.
 
 The workspace starts empty. It has no seeded users, farmers, service logs or rates. Existing data under the older browser storage key is left untouched and is not imported automatically. Export or review it separately before deciding what to retain.
 
-The current UI still stores records in the browser. It does not provide shared accounts or synchronize records across devices. Do not enter real personal data into the local workspace. The Supabase connection check and rate loader do not establish a working shared database.
+Without Supabase, all profiles and records stay in the browser. Local roles are for demonstrations and anyone using the browser can switch profiles. Use test data only. With Supabase, invited users can share technician checkouts across devices. The other service workflows remain local.
 
-`supabase/schema.sql` is an untested draft for a fresh database. It describes farmers, animals, profiles, service logs, rates, follow-up responses and payment batches. It includes record relationships, calendar estimates and reporting indexes. `supabase/analytics.sql` contains draft reports. `supabase/ai-date-columns.sql` is a separate draft for adding date columns to a matching existing schema. These files have not been applied to a live project. Do not run the draft against an existing database without review.
+`supabase/schema.sql` is a draft for a fresh database. It describes farmers, animals, profiles, service logs, rates, follow-up responses and payment batches. It includes record relationships, calendar estimates and reporting indexes. `supabase/analytics.sql` contains draft reports. `supabase/ai-date-columns.sql` is a separate draft for adding date columns to a matching existing schema. These files have not been applied to a live project. Do not run the draft against an existing database without review.
 
-Shared account management, server persistence, data separation and synchronization still require a reviewed production integration. Database changes and production data have not been verified.
+The first security foundation is in progress: when Supabase is configured, the app uses invite-only email-link authentication and does not expose browser-local records to signed-in users. The matching profile and row-level security SQL is a draft for a **new, empty Supabase project only**. It has not been applied or tested against a live project.
+
+This is not yet a production workspace. Service workflows still use browser storage and are not synchronized to Supabase. Until those workflows are migrated and their policies are tested, do not use the authenticated deployment for service work or enter real personal data. With Supabase unconfigured, the app remains a local-only prototype.
+
+### Supabase security foundation (fresh project only)
+
+1. Create a new, empty Supabase project. Do not use these scripts against a project containing data.
+2. In the SQL editor, review and run `supabase/schema.sql`, then `supabase/auth-rls.sql`, then `supabase/technician-checkouts.sql`.
+3. In Supabase Auth settings, disable public sign-ups. Configure email delivery and the allowed redirect URL for the deployed site.
+4. Invite the initial administrator from the Supabase dashboard. Then, as the project owner in the SQL editor, create that user's profile with an explicit `admin` role assignment. For example, replace the email and display name below with the invited administrator's values:
+
+   ```sql
+   insert into public.profiles (id, full_name, role, assigned_wards)
+   select id, 'Administrator name', 'admin', array[1,2,3,4,5,6,7]
+   from auth.users
+   where email = 'admin@example.org'
+   on conflict (id) do nothing;
+   ```
+
+   Add subsequent accounts by invitation and create their profiles with least-privilege roles and only their assigned wards. Never accept role or ward assignments from client-controlled metadata.
+5. Configure only the project URL and publishable key in `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Never put a Supabase service-role key in the browser app.
+
+## Technician checkout
+
+Use HTTPS or localhost and allow browser location access. Check out at the service site. The app requests one fresh GPS reading on checkout. If location is unavailable, the form stays open for retry. The pin represents the device location at checkout, which may differ from the farmer's address or the location of an earlier service. Accuracy is shown in metres. Map tiles come from OpenStreetMap when viewing a map.
+
+**Local demonstration.** In the technician service wizard, choose **Completed** and then **Check out and save**. A rate must already be set in administration reports. Open **Administration → Overview → Technician checkouts** in the same browser to filter by technician and view a map. Edits to the same completed visit retain the original checkout. Historical imports, incomplete visits, and follow-up visits do not require checkout. The optional live visit feature is separate.
+
+**Shared checkout.** With Supabase configured, a signed-in technician chooses an assigned ward and service, then selects **Check out**. This standalone register uses the authenticated profile and database receipt time. A failed submission can be retried from the open form with the same ID. Keep it open until the server confirms receipt. Administrators see the latest 100 checkouts, refreshed every 30 seconds, with a technician filter and maps. Times use Nepal time. If upload is delayed by at least one minute, the device GPS time is also shown. A technician can read their own receipts. Farmers have no access to this register.
+
+Shared checkout does not upload local logs, register farmers, create payment claims or synchronize the rest of the workspace. Test the SQL and invitation flow with separate test accounts before deployment. Use simulated locations for testing.
 
 ## Local development
 
@@ -32,4 +62,4 @@ Vercel builds the Vite app using `vercel.json`. The optional Supabase connection
 
 ## नेपालीमा
 
-एपमा अब नमुना किसान, प्राविधिक, सेवा अभिलेख वा दर स्वतः भरिँदैनन्। पुरानो ब्राउजरको विवरण यथावत् छ र नयाँ कार्यक्षेत्रमा स्वतः आउँदैन। हाल विवरण ब्राउजरमै रहन्छ। वास्तविक व्यक्तिगत विवरण प्रयोग नगर्नुहोस्। साझा Supabase अभिलेख र वास्तविक खाता सञ्चालन अझै जोडिएका छैनन्।
+सेवा सम्पन्न भएपछि सेवा स्थलमै GPS खोलेर चेकआउट गर्नुहोस्। स्थानीय कार्यक्षेत्रमा चेकआउट त्यही ब्राउजरको प्रशासन ड्यासबोर्डमा देखिन्छ। Supabase सेटअप गरेपछि प्राविधिकको चेकआउट प्रशासनले अर्को उपकरणबाट पनि हेर्न सक्छ। अन्य सेवा अभिलेखहरू अझै ब्राउजरमै रहन्छन्। परीक्षणका लागि मात्र प्रयोग गर्नुहोस्।
