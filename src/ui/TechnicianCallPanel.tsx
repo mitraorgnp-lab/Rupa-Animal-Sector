@@ -1,7 +1,15 @@
 import {useState,type FormEvent} from 'react'
-import {TriangleAlert,CircleCheck,CircleX,ClipboardPlus,LocateFixed,MapPin,PhoneCall,ShieldAlert,ShieldCheck,Square,SquareCheck} from 'lucide-react'
+import {CircleCheck,CircleX,ClipboardPlus,LocateFixed,MapPin,PhoneCall,ShieldAlert,ShieldBan,ShieldCheck,Smartphone,Square,SquareCheck,TriangleAlert} from 'lucide-react'
 import {localDate,serviceTypes,wardLabel,type ServiceType} from '../data/records'
-import {captureCurrentLocation,geolocationErrorMessage} from '../lib/geolocation'
+import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
+import {
+ integrityFlagLabel,
+ isNativeAndroidSource,
+ locationSourceLabel,
+ type LocationIntegrity,
+ type LocationSecurityAlert,
+ type VerifiedGeoPoint
+} from '../lib/locationIntegrity'
 import {
  clampHouseRadius,
  completeTechnicianRequest,
@@ -9,7 +17,6 @@ import {
  formatCoordinates,
  formatDistance,
  isFlaggedCompletion,
- type GeoPoint,
  type LocationCheckResult,
  type TechnicianRequest
 } from '../lib/technicianRequests'
@@ -31,7 +38,7 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
  const [serviceType,setServiceType]=useState<ServiceType>('treatment')
  const [animalTag,setAnimalTag]=useState('')
  const [notes,setNotes]=useState('')
- const [location,setLocation]=useState<GeoPoint|null>(null)
+ const [location,setLocation]=useState<VerifiedGeoPoint|null>(null)
  const [locating,setLocating]=useState(false)
  const [submitting,setSubmitting]=useState(false)
  const [error,setError]=useState('')
@@ -42,7 +49,7 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
   .slice()
   .sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))
 
- async function grabLocation():Promise<GeoPoint|null>{
+ async function grabLocation():Promise<VerifiedGeoPoint|null>{
   setLocating(true)
   setError('')
   const res=await captureCurrentLocation()
@@ -227,9 +234,11 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
 }
 
 interface ProblemAttempt {
- point?:GeoPoint
+ point?:VerifiedGeoPoint
  message:string
  check?:LocationCheckResult
+ integrity?:LocationIntegrity
+ blockedBySecurity?:boolean
 }
 
 export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'admin';onOpenService?:(request:TechnicianRequest)=>void}){
@@ -237,6 +246,9 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const user=state.users.find(u=>u.id===activeUserId)
  const currentRadius=clampHouseRadius(state.houseAreaRadiusMeters)
+ const requireAndroidApp=Boolean(state.requireAndroidAppForCompletion)
+ const runtimeSource=detectLocationBridge()
+ const nativeActive=isNativeAndroidSource(runtimeSource)
  const [tab,setTab]=useState<'pending'|'flagged'|'completed'|'all'>(mode==='admin'?'all':'pending')
  const [onlyMyWards,setOnlyMyWards]=useState(false)
  const [checkingId,setCheckingId]=useState<string|null>(null)
@@ -274,19 +286,72 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
  const flaggedCount=allRequests.filter(r=>isFlaggedCompletion(r)).length
  const completedCount=allRequests.filter(r=>r.status==='completed').length
 
+ function recordSecurityAlert(req:TechnicianRequest,integrity:LocationIntegrity,point?:VerifiedGeoPoint){
+  const alert:LocationSecurityAlert={
+   id:id(),
+   requestId:req.id,
+   farmerId:req.farmerId,
+   technicianUserId:activeUserId,
+   detectedAt:new Date().toISOString(),
+   source:integrity.source,
+   riskLevel:integrity.riskLevel,
+   flags:integrity.flags,
+   ...(point?{reportedLocation:{lat:point.lat,lng:point.lng,accuracy:point.accuracy}}:{}),
+   ...(integrity.travelSpeedKmh?{travelSpeedKmh:integrity.travelSpeedKmh}:{})
+  }
+  setState(s=>({...s,locationAlerts:[alert,...(s.locationAlerts||[])]}))
+ }
+
  async function verifyAndComplete(req:TechnicianRequest){
   if(checkingId||mode!=='technician')return
   setCheckingId(req.id)
   const captured=await captureCurrentLocation()
   setCheckingId(null)
   if(!captured.ok){
+   if(requireAndroidApp&&!nativeActive){
+    setAttempts(prev=>({...prev,[req.id]:{
+     message:tr('प्रशासनले Android एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ। कृपया Rupa Android एप खोल्नुहोस्।','Administration requires the Rupa Android App (OS-level mock check) to complete visits.'),
+     blockedBySecurity:true
+    }}))
+    return
+   }
    setAttempts(prev=>({...prev,[req.id]:{message:geolocationErrorMessage(captured.reason,lang)}}))
    return
   }
   const result=completeTechnicianRequest(req,activeUserId,captured.point,new Date().toISOString(),{
-   permittedRadiusMeters:currentRadius
+   permittedRadiusMeters:currentRadius,
+   integrity:captured.point.integrity,
+   priorCompletions:state.technicianRequests||[],
+   requireAndroidApp
   })
   if(!result.ok){
+   if(result.reason==='mock_location_detected'&&result.integrity){
+    recordSecurityAlert(req,result.integrity,captured.point)
+    const reasonsText=result.integrity.flags.map(f=>integrityFlagLabel(f,lang)).join(' · ')
+    setAttempts(prev=>({...prev,[req.id]:{
+     point:captured.point,
+     integrity:result.integrity,
+     blockedBySecurity:true,
+     message:tr(
+      `नक्कली स्थान (Fake GPS) रोकियो! ${reasonsText}। Developer Options बाट Mock Location बन्द नगरी सम्पन्न गर्न मिल्दैन। यो प्रयास प्रशासनमा रेकर्ड भयो।`,
+      `Fake / mock GPS blocked! ${reasonsText}. Disable mock locations in Android Developer Options to mark work completed. This attempt has been reported to administration.`
+     )
+    }}))
+    setMapOverrides(prev=>({...prev,[req.id]:true}))
+    return
+   }
+   if(result.reason==='android_app_required'){
+    setAttempts(prev=>({...prev,[req.id]:{
+     point:captured.point,
+     integrity:result.integrity,
+     blockedBySecurity:true,
+     message:tr(
+      'प्रशासनले Android एप (OS-level mock location जाँच) अनिवार्य गरेको छ। कृपया वेब ब्राउजरको सट्टा Android एपबाट सम्पन्न चिन्ह लगाउनुहोस्।',
+      'Administration requires the Android App wrapper (OS-level mock detection). Open this call in the Rupa Android App to mark it completed.'
+     )
+    }}))
+    return
+   }
    const dist=result.check?.distanceMeters
    const allowedRadius=result.check?.permittedRadiusMeters??currentRadius
    const message=result.reason==='out_of_range'&&dist!=null
@@ -295,7 +360,7 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
      `Location mismatch! You are ${formatDistance(dist,'en')} away from the applicant's house (permitted range ${allowedRadius} m).`
     )
     :tr('स्थान प्रमाणित गर्न सकिएन।','Could not verify location.')
-   setAttempts(prev=>({...prev,[req.id]:{point:captured.point,message,check:result.check}}))
+   setAttempts(prev=>({...prev,[req.id]:{point:captured.point,integrity:result.integrity,message,check:result.check}}))
    setMapOverrides(prev=>({...prev,[req.id]:true}))
    return
   }
@@ -306,15 +371,14 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
   setAttempts(prev=>{const next={...prev};delete next[req.id];return next})
   setNoteErrors(prev=>{const next={...prev};delete next[req.id];return next})
   const distText=formatDistance(result.check.distanceMeters??0,lang)
-  notify(tr(
-   `स्थान प्रमाणित भयो (${distText})। अनुरोध सम्पन्न चिन्ह लगाइयो।`,
-   `Location verified (${distText}). Request marked as completed.`
-  ))
+  notify(isFlaggedCompletion(result.request)
+   ?tr(`सम्पन्न भयो (${distText}), तर शंकास्पद गतिविधि प्रशासन जाँचका लागि चिन्ह लगाइयो।`,`Completed (${distText}), flagged for administration review due to location anomaly.`)
+   :tr(`स्थान प्रमाणित भयो (${distText})। अनुरोध सम्पन्न चिन्ह लगाइयो।`,`Location verified (${distText}). Request marked as completed.`))
  }
 
  function completeWithProblem(req:TechnicianRequest){
   const attempt=attempts[req.id]
-  if(!attempt||mode!=='technician')return
+  if(!attempt||attempt.blockedBySecurity||mode!=='technician')return
   const note=(problemNotes[req.id]||'').trim()
   if(!note){
    setNoteErrors(prev=>({...prev,[req.id]:tr('कृपया समस्याको कारण छान्नुहोस् वा लेख्नुहोस्।','Please select or enter the reason for the location problem.')}))
@@ -323,10 +387,15 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
   const result=completeTechnicianRequest(req,activeUserId,attempt.point??null,new Date().toISOString(),{
    permittedRadiusMeters:currentRadius,
    allowProblemOverride:true,
-   problemNote:note
+   problemNote:note,
+   integrity:attempt.point?.integrity,
+   priorCompletions:state.technicianRequests||[],
+   requireAndroidApp
   })
   if(!result.ok){
-   setNoteErrors(prev=>({...prev,[req.id]:tr('अनुरोध सम्पन्न गर्न सकिएन।','Could not complete request.')}))
+   setNoteErrors(prev=>({...prev,[req.id]:result.reason==='mock_location_detected'
+    ?tr('नक्कली GPS प्रयोग गर्दा समस्या विकल्प मान्य हुँदैन।','Problem override is not allowed when mock GPS is detected.')
+    :tr('अनुरोध सम्पन्न गर्न सकिएन।','Could not complete request.')}))
    return
   }
   setState(s=>({
@@ -344,19 +413,24 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
 
  return <section className="panel call-queue-panel">
   <div className="row-between">
-   <h2><PhoneCall size={20}/> {tr('किसानका प्राविधिक अनुरोध','Farmer technician calls')} {pendingCount>0&&<span className="follow-up-count">{pendingCount}</span>} {mode==='admin'&&flaggedCount>0&&<span className="flagged-pill">{flaggedCount} {tr('स्थान फरक','mismatch')}</span>}</h2>
-   <small className="range-pill"><MapPin size={14}/> {tr(`घर क्षेत्र दायरा: ${currentRadius} मि.`,`House area range: ${currentRadius} m`)}</small>
+   <h2><PhoneCall size={20}/> {tr('किसानका प्राविधिक अनुरोध','Farmer technician calls')} {pendingCount>0&&<span className="follow-up-count">{pendingCount}</span>} {mode==='admin'&&flaggedCount>0&&<span className="flagged-pill">{flaggedCount} {tr('स्थान फरक','flagged')}</span>}</h2>
+   <div className="inline-actions">
+    <small className={nativeActive?'os-badge os-native':'os-badge os-web'}>
+     <Smartphone size={14}/> {nativeActive?tr('Android OS नक्कली GPS जाँच सक्रिय','Android OS mock check active'):tr('वेब ब्राउजर (Android एप बाहिर)','Web browser (no OS mock check)')}
+    </small>
+    <small className="range-pill"><MapPin size={14}/> {tr(`घर क्षेत्र दायरा: ${currentRadius} मि.`,`House area range: ${currentRadius} m`)}</small>
+   </div>
   </div>
   <div className="chips">
    <button type="button" className={tab==='pending'?'chip chosen':'chip'} onClick={()=>setTab('pending')}>{tr('बाँकी','Pending')} ({pendingCount})</button>
-   <button type="button" className={tab==='flagged'?'chip chosen':'chip'} onClick={()=>setTab('flagged')}>{tr('स्थान फरक / समस्या','Location mismatch')} ({flaggedCount})</button>
+   <button type="button" className={tab==='flagged'?'chip chosen':'chip'} onClick={()=>setTab('flagged')}>{tr('स्थान फरक / जाँच','Flagged / mismatch')} ({flaggedCount})</button>
    <button type="button" className={tab==='completed'?'chip chosen':'chip'} onClick={()=>setTab('completed')}>{tr('सम्पन्न','Completed')} ({completedCount})</button>
    <button type="button" className={tab==='all'?'chip chosen':'chip'} onClick={()=>setTab('all')}>{t('all')} ({allRequests.length})</button>
    {mode==='technician'&&user?.wards.length?<button type="button" className={onlyMyWards?'chip chosen':'chip'} onClick={()=>setOnlyMyWards(v=>!v)}>
     {tr('मेरा वडा मात्र','My wards only')}
    </button>:null}
   </div>
-  {!visible.length&&<p>{tab==='pending'?tr('अहिले कुनै बाँकी अनुरोध छैन।','No pending technician calls right now.'):tab==='flagged'?tr('कुनै स्थान फरक भएको अनुरोध छैन।','No location-mismatch completions recorded.'):tr('कुनै अनुरोध अभिलेख छैन।','No technician calls found.')}</p>}
+  {!visible.length&&<p>{tab==='pending'?tr('अहिले कुनै बाँकी अनुरोध छैन।','No pending technician calls right now.'):tab==='flagged'?tr('कुनै शंकास्पद वा स्थान फरक भएको अनुरोध छैन।','No flagged or location-mismatch completions recorded.'):tr('कुनै अनुरोध अभिलेख छैन।','No technician calls found.')}</p>}
   <div className="follow-up-list">
    {visible.map(req=>{
     const farmer=farmerMap.get(req.farmerId)
@@ -366,17 +440,18 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
     const defaultShowMap=mode==='admin'&&flagged
     const showMap=mapOverrides[req.id]??defaultShowMap
     const radius=req.status==='completed'?req.permittedRadiusMeters:currentRadius
+    const integrityFlags=(req.completionIntegrity?.flags||[]).filter(f=>f!=='web_fallback_unverified_os')
     const secondary=req.status==='completed'&&req.completionLocation
      ?{
       lat:req.completionLocation.lat,
       lng:req.completionLocation.lng,
       label:flagged
-       ?tr('प्राविधिकले सम्पन्न गरेको स्थान (दायरा बाहिर)','Answered / marked completed here (out of range)')
+       ?tr('प्राविधिकले सम्पन्न गरेको स्थान (प्रशासन जाँच)','Answered / marked completed here (admin review)')
        :tr('प्राविधिक प्रमाणित स्थान','Technician verified location'),
       matched:!flagged
      }
      :attempt?.point
-     ?{lat:attempt.point.lat,lng:attempt.point.lng,label:tr('प्राविधिकको हालको स्थान (दायरा बाहिर)','Technician current location (out of range)'),matched:false}
+     ?{lat:attempt.point.lat,lng:attempt.point.lng,label:attempt.blockedBySecurity?tr('नक्कली / रोकिएको स्थान','Blocked / spoofed location'):tr('प्राविधिकको हालको स्थान (दायरा बाहिर)','Technician current location (out of range)'),matched:false}
      :null
     return <article className={'follow-up-card request-card'+(flagged?' request-card-flagged':'')} key={req.id}>
      <div className="row-between">
@@ -388,7 +463,7 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
        </small>
       </div>
       <span className={'status '+(req.status==='completed'?(flagged?'rejected':'approved'):'pending')}>
-       {req.status==='completed'?(flagged?tr('सम्पन्न · स्थान फरक','Completed · Location mismatch'):tr('सम्पन्न','Completed')):tr('बाँकी','Pending')}
+       {req.status==='completed'?(flagged?tr('सम्पन्न · प्रशासन जाँच','Completed · Flagged'):tr('सम्पन्न','Completed')):tr('बाँकी','Pending')}
       </span>
      </div>
      <p>
@@ -413,14 +488,31 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
        onClick={()=>void verifyAndComplete(req)}
       >
        <Square size={21}/>
-       <span>{checkingId===req.id?tr('GPS स्थान मिलान जाँच हुँदैछ…','Checking live GPS match…'):tr('सम्पन्न चिन्ह लगाउनुहोस् (स्थान प्रमाणित)','Tick as completed (verify location)')}</span>
+       <span>{checkingId===req.id?tr('GPS स्थान र सुरक्षा जाँच हुँदैछ…','Checking live GPS & integrity…'):tr('सम्पन्न चिन्ह लगाउनुहोस् (स्थान प्रमाणित)','Tick as completed (verify location)')}</span>
       </button>
       {onOpenService&&<button type="button" className="secondary compact" onClick={()=>onOpenService(req)}>
        <ClipboardPlus size={16}/> {tr('सेवा फारम खोल्नुहोस्','Open service form')}
       </button>}
      </div>}
 
-     {attempt&&req.status==='pending'&&<div className="problem-override-box" role="alert">
+     {attempt&&req.status==='pending'&&attempt.blockedBySecurity&&<div className="security-alert-box" role="alert">
+      <div className="location-mismatch">
+       <ShieldBan size={20}/>
+       <div>
+        <strong>{attempt.message}</strong>
+        {attempt.point&&<small className="block">
+         {tr('पठाइएको स्थान','Reported GPS')}: {formatCoordinates(attempt.point)}
+        </small>}
+       </div>
+      </div>
+      <div className="inline-actions">
+       <button type="button" className="secondary compact" disabled={checkingId===req.id} onClick={()=>void verifyAndComplete(req)}>
+        <LocateFixed size={15}/> {tr('पुनः जाँच गर्नुहोस्','Check again')}
+       </button>
+      </div>
+     </div>}
+
+     {attempt&&req.status==='pending'&&!attempt.blockedBySecurity&&<div className="problem-override-box" role="alert">
       <div className="location-mismatch">
        <ShieldAlert size={18}/>
        <div>
@@ -479,6 +571,7 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
       <small className="block">
        {tr('प्राविधिक','Technician')}: {displayName(completedBy,lang)}
        {req.completedAt&&` · ${new Date(req.completedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}`}
+       {req.completionIntegrity&&` · ${locationSourceLabel(req.completionIntegrity.source,lang)}`}
       </small>
       {req.completionLocation&&<small className="block">
        {tr('सम्पन्न गरिएको स्थान','Completed from')}: {formatCoordinates(req.completionLocation)}
@@ -495,21 +588,28 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
        <span>
         {req.completionLocationStatus==='gps_unavailable_override'
          ?tr('GPS बिना समस्यासहित सम्पन्न (प्रशासन जाँच)','Completed with GPS problem (admin review)')
-         :tr(
+         :req.completionLocationStatus==='out_of_range_override'
+         ?tr(
           `घर क्षेत्र बाहिरबाट सम्पन्न (${req.completionDistanceMeters!=null?formatDistance(req.completionDistanceMeters,'ne'):'—'} / ${req.permittedRadiusMeters} मि.)`,
           `Completed outside house area (${req.completionDistanceMeters!=null?formatDistance(req.completionDistanceMeters,'en'):'—'} / ${req.permittedRadiusMeters} m)`
-         )}
+         )
+         :tr('शंकास्पद स्थान गतिविधि (प्रशासन जाँच)','Suspicious location activity (admin review)')}
        </span>
       </div>
       <small className="block">
        {tr('प्राविधिक','Technician')}: {displayName(completedBy,lang)}
        {req.completedAt&&` · ${new Date(req.completedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}`}
+       {req.completionIntegrity&&` · ${locationSourceLabel(req.completionIntegrity.source,lang)}`}
       </small>
       {req.completionLocation?<p className="answered-location">
        <MapPin size={15}/> <b>{tr('सम्पन्न चिन्ह लगाइएको स्थान','Location answered / marked completed')}:</b> {formatCoordinates(req.completionLocation)}
        {req.completionLocation.accuracy!==null&&` (±${Math.round(req.completionLocation.accuracy)} m)`}
       </p>:<p className="answered-location">
        <MapPin size={15}/> {tr('सम्पन्न गर्दा GPS उपलब्ध थिएन।','No GPS coordinates were available when marked completed.')}
+      </p>}
+      {integrityFlags.length>0&&<p className="problem-note-line">
+       <b>{tr('सुरक्षा संकेत','Integrity alerts')}:</b> {integrityFlags.map(f=>integrityFlagLabel(f,lang)).join(' · ')}
+       {req.completionIntegrity?.travelSpeedKmh?` (${req.completionIntegrity.travelSpeedKmh} km/h)`:''}
       </p>}
       {req.completionProblemNote&&<p className="problem-note-line">
        <b>{tr('समस्याको कारण','Problem note')}:</b> {req.completionProblemNote}
@@ -532,6 +632,36 @@ export function TechnicianCallsQueue({mode,onOpenService}:{mode:'technician'|'ad
       secondary={secondary}
       height={210}
      />}
+    </article>
+   })}
+  </div>
+ </section>
+}
+
+export function LocationSecurityAlertsPanel(){
+ const {state,lang}=useApp()
+ const tr=(ne:string,en:string)=>lang==='ne'?ne:en
+ const alerts=(state.locationAlerts||[]).slice().sort((a,b)=>b.detectedAt.localeCompare(a.detectedAt))
+ if(!alerts.length)return null
+ return <section className="panel security-panel">
+  <h2><ShieldBan size={20}/> {tr('नक्कली GPS / सुरक्षा चेतावनी','Mock GPS / security alerts')} <span className="status rejected">{alerts.length}</span></h2>
+  <p className="chart-caption">
+   {tr('Android OS जाँचमा रोकिएका नक्कली स्थान (Mock GPS) प्रयासहरूको अभिलेख।','Blocked mock-location or device-integrity attempts detected during completion.')}
+  </p>
+  <div className="follow-up-list">
+   {alerts.map(alert=>{
+    const tech=state.users.find(u=>u.id===alert.technicianUserId)
+    const farmer=state.farmers.find(f=>f.id===alert.farmerId)
+    return <article className="security-alert-box" key={alert.id}>
+     <div className="row-between">
+      <b>{displayName(tech,lang)} → {displayName(farmer,lang)}</b>
+      <small>{new Date(alert.detectedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</small>
+     </div>
+     <p>{alert.flags.map(f=>integrityFlagLabel(f,lang)).join(' · ')}</p>
+     <small>
+      {locationSourceLabel(alert.source,lang)}
+      {alert.reportedLocation?` · ${formatCoordinates(alert.reportedLocation)}`:''}
+     </small>
     </article>
    })}
   </div>

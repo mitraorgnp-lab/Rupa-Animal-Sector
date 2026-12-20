@@ -2,8 +2,16 @@ import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,Camera,MapPin,Plus,Check,ShieldAlert,ShieldCheck,TriangleAlert} from 'lucide-react'
 import {serviceTypes,localDate,wardLabel,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
-import {captureCurrentLocation,geolocationErrorMessage} from '../lib/geolocation'
+import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
 import {compressImage} from '../lib/imageCompress'
+import {
+ evaluateWebIntegrity,
+ integrityFlagLabel,
+ isNativeAndroidSource,
+ type LocationIntegrity,
+ type LocationSecurityAlert,
+ type VerifiedGeoPoint
+} from '../lib/locationIntegrity'
 import {
  clampHouseRadius,
  completeTechnicianRequest,
@@ -11,7 +19,6 @@ import {
  formatDistance,
  isFlaggedCompletion,
  verifyCompletionLocation,
- type GeoPoint,
  type TechnicianRequest
 } from '../lib/technicianRequests'
 import {validateServiceStep} from '../lib/wizardValidation'
@@ -35,11 +42,11 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
  const [type,setType]=useState<ServiceType>(existing?.type||initialRequest?.serviceType||'ai'),[date,setDate]=useState(existing?.date||localDate())
  const [feedback,setFeedback]=useState(existing?.feedback||'completed')
  const [details,setDetails]=useState<Details>(()=>Object.fromEntries(detailKeys.map(k=>[k,existing?.[k]||(k==='notes'?initialRequest?.notes||'':'')])) as Details)
- const [gps,setGps]=useState<GeoPoint|null>(
+ const [gps,setGps]=useState<VerifiedGeoPoint|null>(
   existing?.lat!=null&&existing.lng!=null
-   ?{lat:existing.lat,lng:existing.lng,accuracy:existing.accuracy??null}
+   ?{lat:existing.lat,lng:existing.lng,accuracy:existing.accuracy??null,integrity:existing.locationVerification?.integrity||{source:'web_browser',riskLevel:'unverified_web',flags:['web_fallback_unverified_os'],isMockOs:null,mockAppEnabled:null,playIntegrityPassed:null,deviceRooted:null}}
    :initialRequest?.status==='completed'&&initialRequest.completionLocation
-   ?initialRequest.completionLocation
+   ?{...initialRequest.completionLocation,integrity:initialRequest.completionIntegrity||{source:'web_browser',riskLevel:'unverified_web',flags:['web_fallback_unverified_os'],isMockOs:null,mockAppEnabled:null,playIntegrityPassed:null,deviceRooted:null}}
    :null
  )
  const [photo,setPhoto]=useState<string|null>(existing?.photo||null),[locating,setLocating]=useState(false)
@@ -54,12 +61,17 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
  const farmerOpenRequests=(state.technicianRequests||[]).filter(r=>r.farmerId===farmer&&r.status==='pending')
  const linkedRequest=(state.technicianRequests||[]).find(r=>r.id===linkedRequestId)
  const permittedRadius=clampHouseRadius(state.houseAreaRadiusMeters??linkedRequest?.permittedRadiusMeters)
- const effectiveLocation:GeoPoint|null=tracker.sharing?tracker.point||gps:gps
+ const requireAndroidApp=Boolean(state.requireAndroidAppForCompletion)
+ const runtimeSource=detectLocationBridge()
+ const effectiveLocation:VerifiedGeoPoint|null=tracker.sharing&&tracker.point
+  ?{...tracker.point,integrity:evaluateWebIntegrity(tracker.point)}
+  :gps
  const requiresLocationMatch=Boolean(linkedRequest&&linkedRequest.status==='pending'&&feedback==='completed')
  const liveCheck=linkedRequest&&effectiveLocation
   ?verifyCompletionLocation(linkedRequest.applicantLocation,effectiveLocation,permittedRadius)
   :null
- const hasLocationProblem=requiresLocationMatch&&(gpsProblem||(liveCheck!==null&&!liveCheck.allowed))
+ const hasSpoofBlock=Boolean(effectiveLocation?.integrity?.riskLevel==='spoofed')
+ const hasLocationProblem=requiresLocationMatch&&!hasSpoofBlock&&(gpsProblem||(liveCheck!==null&&!liveCheck.allowed))
  const visibleDetails:readonly (keyof Details)[]=type==='ai'?['breed','bull','notes']:type==='vaccination'?['vaccine','dose','notes']:type==='treatment'?['symptoms','medicine','notes']:['notes']
  const matches=state.farmers.filter(f=>(ward==='all'||f.ward===Number(ward))&&[f.name,f.nameNe,f.phone,String(f.ward)].join(' ').toLowerCase().includes(search.toLowerCase()))
  const labels=[tr('किसान','Farmer'),tr('पशु','Animal'),tr('सेवा','Service'),tr('जाँच र सुरक्षित','Review and save')]
@@ -84,7 +96,7 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
  function advance(){const issue=validate(step);if(issue){setError(issue);return}setError('');setStep(s=>Math.min(3,s+1));window.scrollTo(0,0)}
  function back(){setError('');setStep(s=>Math.max(0,s-1));window.scrollTo(0,0)}
 
- async function capture():Promise<GeoPoint|null>{
+ async function capture():Promise<VerifiedGeoPoint|null>{
   setLocating(true)
   setError('')
   const request=++locationRequest.current
@@ -103,6 +115,22 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
   return res.point
  }
 
+ function logSecurityAlert(req:TechnicianRequest,integrity:LocationIntegrity,loc?:VerifiedGeoPoint|null){
+  const alert:LocationSecurityAlert={
+   id:id(),
+   requestId:req.id,
+   farmerId:req.farmerId,
+   technicianUserId:activeUserId,
+   detectedAt:new Date().toISOString(),
+   source:integrity.source,
+   riskLevel:integrity.riskLevel,
+   flags:integrity.flags,
+   ...(loc?{reportedLocation:{lat:loc.lat,lng:loc.lng,accuracy:loc.accuracy}}:{}),
+   ...(integrity.travelSpeedKmh?{travelSpeedKmh:integrity.travelSpeedKmh}:{})
+  }
+  setState(s=>({...s,locationAlerts:[alert,...(s.locationAlerts||[])]}))
+ }
+
  async function save(){
   for(let i=0;i<3;i++){const issue=validate(i);if(issue){setStep(i);setError(issue);return}}
   if(state.rates[type]===null){setError(tr('प्रशासनले पहिले यस सेवाको दर तोक्नुपर्छ।','Administration must set the service rate first.'));return}
@@ -116,28 +144,47 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
    const logId=existing?.id||id()
 
    if(requiresLocationMatch&&linkedRequest){
-    if(!overrideProblem&&(!location||!verifyCompletionLocation(linkedRequest.applicantLocation,location,permittedRadius).allowed)){
+    const needsNativeRefresh=isNativeAndroidSource(runtimeSource)&&!isNativeAndroidSource(location?.integrity?.source)
+    if(needsNativeRefresh||(!overrideProblem&&(!location||!verifyCompletionLocation(linkedRequest.applicantLocation,location,permittedRadius).allowed))){
      const fresh=await capture()
      if(fresh)location=fresh
     }
     const check=verifyCompletionLocation(linkedRequest.applicantLocation,location,permittedRadius)
+    const baseOptions={
+     permittedRadiusMeters:permittedRadius,
+     linkedLogId:logId,
+     integrity:location?.integrity,
+     priorCompletions:state.technicianRequests||[],
+     requireAndroidApp
+    }
     if(check.allowed&&location&&check.distanceMeters!==null){
-     const result=completeTechnicianRequest(linkedRequest,activeUserId,location,new Date().toISOString(),{
-      permittedRadiusMeters:permittedRadius,
-      linkedLogId:logId
-     })
+     const result=completeTechnicianRequest(linkedRequest,activeUserId,location,new Date().toISOString(),baseOptions)
      if(!result.ok){
+      if(result.reason==='mock_location_detected'&&result.integrity){
+       logSecurityAlert(linkedRequest,result.integrity,location)
+       setError(tr(
+        `नक्कली GPS रोकियो (${result.integrity.flags.map(f=>integrityFlagLabel(f,'ne')).join(' · ')})। Developer Options बाट Mock Location बन्द गर्नुहोस्।`,
+        `Mock / fake GPS blocked (${result.integrity.flags.map(f=>integrityFlagLabel(f,'en')).join(' · ')}). Disable mock locations in Android Developer Options.`
+       ))
+       return
+      }
+      if(result.reason==='android_app_required'){
+       setError(tr('प्रशासनले Android एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ।','Administration requires the Rupa Android App (OS-level mock check) to save completed calls.'))
+       return
+      }
       setError(tr('स्थान प्रमाणित हुन सकेन।','Location verification failed.'))
       return
      }
      completedRequestUpdate=result.request
+     const flagged=isFlaggedCompletion(result.request)
      verifiedMeta={
       applicantLat:linkedRequest.applicantLocation.lat,
       applicantLng:linkedRequest.applicantLocation.lng,
       distanceMeters:check.distanceMeters,
       permittedRadiusMeters:check.permittedRadiusMeters,
-      verified:true,
-      status:'verified'
+      verified:!flagged,
+      status:'verified',
+      ...(result.request.completionIntegrity?{integrity:result.request.completionIntegrity}:{})
      }
     }else if(overrideProblem){
      const trimmedNote=problemNote.trim()
@@ -146,12 +193,20 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
       return
      }
      const result=completeTechnicianRequest(linkedRequest,activeUserId,location??null,new Date().toISOString(),{
-      permittedRadiusMeters:permittedRadius,
-      linkedLogId:logId,
+      ...baseOptions,
       allowProblemOverride:true,
       problemNote:trimmedNote
      })
      if(!result.ok){
+      if(result.reason==='mock_location_detected'&&result.integrity){
+       logSecurityAlert(linkedRequest,result.integrity,location)
+       setError(tr('नक्कली GPS प्रयोग गर्दा समस्या विकल्प मान्य हुँदैन।','Mock GPS detected — problem override is blocked.'))
+       return
+      }
+      if(result.reason==='android_app_required'){
+       setError(tr('प्रशासनले Android एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ।','Administration requires the Rupa Android App to complete calls.'))
+       return
+      }
       setError(tr('सेवा सम्पन्न सुरक्षित गर्न सकिएन।','Could not save problem completion.'))
       return
      }
@@ -163,9 +218,22 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
       permittedRadiusMeters:check.permittedRadiusMeters,
       verified:false,
       status:result.request.completionLocationStatus,
-      problemNote:trimmedNote
+      problemNote:trimmedNote,
+      ...(result.request.completionIntegrity?{integrity:result.request.completionIntegrity}:{})
      }
     }else{
+     if(requireAndroidApp&&!isNativeAndroidSource(location?.integrity?.source)){
+      setError(tr('प्रशासनले Android एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ।','Administration requires the Rupa Android App (OS-level mock check) to complete calls.'))
+      return
+     }
+     if(location?.integrity?.riskLevel==='spoofed'){
+      logSecurityAlert(linkedRequest,location.integrity,location)
+      setError(tr(
+       `नक्कली GPS रोकियो (${location.integrity.flags.map(f=>integrityFlagLabel(f,'ne')).join(' · ')})।`,
+       `Mock / fake GPS blocked (${location.integrity.flags.map(f=>integrityFlagLabel(f,'en')).join(' · ')}).`
+      ))
+      return
+     }
      const dist=check.distanceMeters
      setError(check.reason==='out_of_range'&&dist!=null
       ?tr(
@@ -187,9 +255,12 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
      permittedRadiusMeters:linkedRequest.permittedRadiusMeters,
      verified:!flagged,
      status:linkedRequest.completionLocationStatus??'verified',
-     ...(linkedRequest.completionProblemNote?{problemNote:linkedRequest.completionProblemNote}:{})
+     ...(linkedRequest.completionProblemNote?{problemNote:linkedRequest.completionProblemNote}:{}),
+     ...(linkedRequest.completionIntegrity?{integrity:linkedRequest.completionIntegrity}:{})
     }
-    if(!location&&linkedRequest.completionLocation)location=linkedRequest.completionLocation
+    if(!location&&linkedRequest.completionLocation){
+     location={...linkedRequest.completionLocation,integrity:linkedRequest.completionIntegrity||{source:'web_browser',riskLevel:'unverified_web',flags:['web_fallback_unverified_os'],isMockOs:null,mockAppEnabled:null,playIntegrityPassed:null,deviceRooted:null}}
+    }
    }
 
    const cleanDetails=Object.fromEntries(detailKeys.map(k=>[k,visibleDetails.includes(k)?details[k].trim():''])) as Details

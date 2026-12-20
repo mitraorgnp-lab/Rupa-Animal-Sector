@@ -1,14 +1,19 @@
 import type {ServiceType} from '../data/records'
+import {distanceMeters,formatCoordinates,formatDistance,isValidCoordinates,type GeoPoint} from './geoMath.ts'
+import {
+ enrichIntegrityWithHistory,
+ isNativeAndroidSource,
+ isSpoofedIntegrity,
+ isSuspiciousIntegrity,
+ type LocationIntegrity,
+ type PriorCompletionSample
+} from './locationIntegrity.ts'
+
+export {distanceMeters,formatCoordinates,formatDistance,isValidCoordinates,type GeoPoint}
 
 export const DEFAULT_HOUSE_AREA_RADIUS_METERS=50
 export const MIN_HOUSE_AREA_RADIUS_METERS=10
 export const MAX_HOUSE_AREA_RADIUS_METERS=100
-
-export interface GeoPoint {
- lat:number
- lng:number
- accuracy:number|null
-}
 
 export type TechnicianRequestStatus='pending'|'completed'|'cancelled'
 export type CompletionLocationStatus='verified'|'out_of_range_override'|'gps_unavailable_override'
@@ -32,6 +37,7 @@ export interface TechnicianRequest {
  completionDistanceMeters?:number
  completionLocationStatus?:CompletionLocationStatus
  completionProblemNote?:string
+ completionIntegrity?:LocationIntegrity
  linkedLogId?:string
 }
 
@@ -65,32 +71,20 @@ export type CreateRequestResult=
  |{ok:true;request:TechnicianRequest}
  |{ok:false;reason:'missing_farmer'|'missing_location'}
 
+export type CompleteRequestFailureReason=
+ |'not_pending'
+ |'missing_problem_note'
+ |'mock_location_detected'
+ |'android_app_required'
+ |LocationCheckReason
+
 export type CompleteRequestResult=
- |{ok:true;request:TechnicianRequest;check:LocationCheckResult}
- |{ok:false;reason:'not_pending'|'missing_problem_note'|LocationCheckReason;check?:LocationCheckResult}
-
-const EARTH_RADIUS_METERS=6371000
-
-export function isValidCoordinates(point:{lat:number;lng:number}|null|undefined):point is {lat:number;lng:number}{
- if(!point)return false
- return Number.isFinite(point.lat)&&Number.isFinite(point.lng)&&point.lat>=-90&&point.lat<=90&&point.lng>=-180&&point.lng<=180
-}
+ |{ok:true;request:TechnicianRequest;check:LocationCheckResult;integrity?:LocationIntegrity}
+ |{ok:false;reason:CompleteRequestFailureReason;check?:LocationCheckResult;integrity?:LocationIntegrity}
 
 export function clampHouseRadius(radius:number|null|undefined):number{
  if(radius==null||!Number.isFinite(radius))return DEFAULT_HOUSE_AREA_RADIUS_METERS
  return Math.round(Math.min(MAX_HOUSE_AREA_RADIUS_METERS,Math.max(MIN_HOUSE_AREA_RADIUS_METERS,radius)))
-}
-
-export function distanceMeters(a:{lat:number;lng:number},b:{lat:number;lng:number}):number{
- const toRad=(deg:number)=>(deg*Math.PI)/180
- const dLat=toRad(b.lat-a.lat)
- const dLng=toRad(b.lng-a.lng)
- const lat1=toRad(a.lat)
- const lat2=toRad(b.lat)
- const sinLat=Math.sin(dLat/2)
- const sinLng=Math.sin(dLng/2)
- const h=sinLat*sinLat+Math.cos(lat1)*Math.cos(lat2)*sinLng*sinLng
- return 2*EARTH_RADIUS_METERS*Math.asin(Math.min(1,Math.sqrt(h)))
 }
 
 export function verifyCompletionLocation(
@@ -140,7 +134,15 @@ export function completeTechnicianRequest(
  technicianUserId:string,
  technicianLocation:GeoPoint|null|undefined,
  completedAt:string,
- options?:{permittedRadiusMeters?:number|null;linkedLogId?:string;allowProblemOverride?:boolean;problemNote?:string}
+ options?:{
+  permittedRadiusMeters?:number|null
+  linkedLogId?:string
+  allowProblemOverride?:boolean
+  problemNote?:string
+  integrity?:LocationIntegrity
+  priorCompletions?:PriorCompletionSample[]
+  requireAndroidApp?:boolean
+ }
 ):CompleteRequestResult{
  if(request.status!=='pending')return {ok:false,reason:'not_pending'}
  const radius=clampHouseRadius(options?.permittedRadiusMeters??request.permittedRadiusMeters)
@@ -154,6 +156,24 @@ export function completeTechnicianRequest(
    :null
  }:undefined
 
+ const enrichedIntegrity=enrichIntegrityWithHistory(
+  options?.integrity,
+  technicianUserId,
+  cleanPoint,
+  completedAt,
+  options?.priorCompletions||[]
+ )
+
+ // Enforce native Android wrapper policy when enabled by administration.
+ if(options?.requireAndroidApp&&!isNativeAndroidSource(enrichedIntegrity?.source)){
+  return {ok:false,reason:'android_app_required',check,integrity:enrichedIntegrity}
+ }
+
+ // OS-detected mock locations or failed Play Integrity are always blocked — never overridden.
+ if(isSpoofedIntegrity(enrichedIntegrity)){
+  return {ok:false,reason:'mock_location_detected',check,integrity:enrichedIntegrity}
+ }
+
  if(check.allowed&&cleanPoint&&check.distanceMeters!==null){
   const updated:TechnicianRequest={
    ...request,
@@ -164,18 +184,19 @@ export function completeTechnicianRequest(
    completionLocation:cleanPoint,
    completionDistanceMeters:check.distanceMeters,
    completionLocationStatus:'verified',
+   ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
    ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
   }
-  return {ok:true,request:updated,check}
+  return {ok:true,request:updated,check,integrity:enrichedIntegrity}
  }
 
  if(!options?.allowProblemOverride){
-  return {ok:false,reason:check.reason,check}
+  return {ok:false,reason:check.reason,check,integrity:enrichedIntegrity}
  }
 
  const note=(options.problemNote||'').trim()
  if(!note){
-  return {ok:false,reason:'missing_problem_note',check}
+  return {ok:false,reason:'missing_problem_note',check,integrity:enrichedIntegrity}
  }
 
  const locationStatus:CompletionLocationStatus=cleanPoint?'out_of_range_override':'gps_unavailable_override'
@@ -189,24 +210,14 @@ export function completeTechnicianRequest(
   ...(check.distanceMeters!==null?{completionDistanceMeters:check.distanceMeters}:{}),
   completionLocationStatus:locationStatus,
   completionProblemNote:note,
-  ...(options.linkedLogId?{linkedLogId:options.linkedLogId}:{})
+  ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
+  ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
  }
- return {ok:true,request:updated,check}
+ return {ok:true,request:updated,check,integrity:enrichedIntegrity}
 }
 
-export function isFlaggedCompletion(request:Pick<TechnicianRequest,'status'|'completionLocationStatus'>):boolean{
- return request.status==='completed'&&(request.completionLocationStatus==='out_of_range_override'||request.completionLocationStatus==='gps_unavailable_override')
-}
-
-export function formatCoordinates(point:{lat:number;lng:number}):string{
- return `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`
-}
-
-export function formatDistance(meters:number,lang:'ne'|'en'):string{
- if(meters>=1000){
-  const km=(meters/1000).toFixed(2)
-  return lang==='ne'?`${km} कि.मि.`:`${km} km`
- }
- const rounded=meters<10?meters.toFixed(1):String(Math.round(meters))
- return lang==='ne'?`${rounded} मि.`:`${rounded} m`
+export function isFlaggedCompletion(request:Pick<TechnicianRequest,'status'|'completionLocationStatus'|'completionIntegrity'>):boolean{
+ if(request.status!=='completed')return false
+ if(request.completionLocationStatus==='out_of_range_override'||request.completionLocationStatus==='gps_unavailable_override')return true
+ return isSuspiciousIntegrity(request.completionIntegrity)
 }

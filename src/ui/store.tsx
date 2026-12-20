@@ -4,9 +4,10 @@ import {words,type Word} from './strings'
 import type {FollowUpResponse} from '../lib/followUps'
 import type {RecordReview} from '../lib/recordReviews'
 import type {TechnicianRequest} from '../lib/technicianRequests'
+import type {LocationSecurityAlert} from '../lib/locationIntegrity'
 export type Language='ne'|'en'
-interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];houseAreaRadiusMeters?:number}
-const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[]})
+interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean}
+const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[]})
 function load():State{try{const raw=localStorage.getItem('rupa-workspace-v3');return raw?JSON.parse(raw):initial()}catch{return initial()}}
 function useStoreValue(){
  const [state,setState]=useState<State>(load)

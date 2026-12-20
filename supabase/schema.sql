@@ -99,9 +99,13 @@ create table public.technician_requests (
  completion_distance_m double precision check(completion_distance_m is null or completion_distance_m >= 0),
  completion_location_status text check(completion_location_status in ('verified','out_of_range_override','gps_unavailable_override')),
  completion_problem_note text,
+ completion_location_source text check(completion_location_source is null or completion_location_source in ('android_capacitor','android_webview','web_browser')),
+ completion_integrity jsonb not null default '{}'::jsonb check(jsonb_typeof(completion_integrity)='object'),
  linked_service_log_id uuid references public.service_logs(id),
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),
+ check(coalesce((completion_integrity->>'isMockOs')::boolean, false) = false),
+ check(coalesce(completion_integrity->>'riskLevel', 'trusted') <> 'spoofed'),
  check(status <> 'completed' or (completed_by is not null and completed_at is not null and completion_location_status is not null and (
   (completion_location_status = 'verified' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and completion_distance_m <= permitted_radius_m) or
   (completion_location_status = 'out_of_range_override' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and length(trim(coalesce(completion_problem_note,''))) > 0) or
@@ -110,6 +114,22 @@ create table public.technician_requests (
 );
 create index technician_requests_status_created_idx on public.technician_requests(status,created_at desc);
 create index technician_requests_farmer_idx on public.technician_requests(farmer_id,created_at desc);
+-- Security audit log for OS-detected mock GPS / spoofed completion attempts.
+create table public.location_security_alerts (
+ id uuid primary key default gen_random_uuid(),
+ request_id uuid not null references public.technician_requests(id) on delete cascade,
+ farmer_id uuid not null references public.farmers(id),
+ technician_id uuid not null references public.profiles(id),
+ source text not null check(source in ('android_capacitor','android_webview','web_browser')),
+ risk_level text not null check(risk_level in ('suspicious','spoofed')),
+ flags text[] not null default '{}',
+ reported_lat double precision check(reported_lat is null or reported_lat between -90 and 90),
+ reported_lng double precision check(reported_lng is null or reported_lng between -180 and 180),
+ reported_accuracy_m double precision check(reported_accuracy_m is null or reported_accuracy_m >= 0),
+ travel_speed_kmh integer check(travel_speed_kmh is null or travel_speed_kmh >= 0),
+ detected_at timestamptz not null default now()
+);
+create index location_security_alerts_tech_idx on public.location_security_alerts(technician_id,detected_at desc);
 -- Administrative reviews of registry details, independent of account sign-in.
 create table public.registry_reviews (
  id uuid primary key default gen_random_uuid(),
@@ -165,6 +185,9 @@ create function public.verify_technician_request_completion() returns trigger la
 declare d_lat double precision; d_lng double precision; h double precision; dist_m double precision;
 begin
  if new.status = 'completed' then
+  if coalesce((new.completion_integrity->>'isMockOs')::boolean, false) or coalesce(new.completion_integrity->>'riskLevel', '') = 'spoofed' then
+   raise exception 'Mock or spoofed GPS location detected for request %', new.id;
+  end if;
   new.completed_at := coalesce(new.completed_at, now());
   if new.completion_lat is null or new.completion_lng is null then
    if length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
