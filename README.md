@@ -26,6 +26,10 @@ Each record needs a unique source reference, an existing farmer ID, animal tag a
 
 These features still use browser-local storage. The SQL model is a draft and has not been applied to a live database. Do not enter real personal data until shared storage is operational.
 
+## Location-verified technician calls
+
+From the farmer workspace, farmers can call a technician (or click **Request technician** on an AI follow-up reminder), which saves the applicant's current GPS coordinates along with the request. When a technician ticks the request as completed (or saves a linked service log as completed), the app captures live GPS and verifies that the technician is within the permitted house-area coordinate range (50 m by default, configurable between 10 m and 100 m in Administration → Rates & reports). Requests cannot be marked completed if the technician's coordinates fall outside the permitted range.
+
 ## Deployment
 
 Vercel builds the Vite app using `vercel.json`. The optional Supabase connection check uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Successful deployment alone does not establish database synchronization.

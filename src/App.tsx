@@ -22,7 +22,7 @@ function Shell(){
  const fieldPage:FieldPage=segment==='history'?'history':fieldNav.some(([k])=>k===segment)?segment as FieldPage:'home'
  const adminPage:AdminPage=adminNav.some(([k])=>k===segment)?segment as AdminPage:'overview'
  const navigate=(p:string)=>{history.pushState({},'',p);setPath(p);setDrawer(false);window.scrollTo(0,0)}
- const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
+ const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');sessionStorage.removeItem('rupa-request-id');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
  useEffect(()=>{const pop=()=>setPath(location.pathname);window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[])
  if(path==='/start'||!activeUserId||(path==='/'&&!sessionStorage.getItem('rupa-workspace-opened')))return <WorkspaceStart onOpen={openWorkspace}/>
  return <div className={'app '+(admin?'admin-app':'field-app')}>
@@ -32,7 +32,7 @@ function Shell(){
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
  {farmer?<FarmerScreen/>:admin?<AdminScreen page={adminPage}/>:<FieldScreen page={fieldPage} navigate={p=>navigate('/field/'+p)} onLogout={()=>navigate('/start')} install={install}/>}
  </motion.main></AnimatePresence>
- {!admin&&!farmer&&<nav className="bottom-nav">{fieldNav.map(([key,Icon])=><button key={key} className={fieldPage===key?'nav-active':''} onClick={()=>{if(key==='log'&&fieldPage!=='log')sessionStorage.removeItem('rupa-edit-log');navigate(key==='home'?'/field':'/field/'+key)}}>{fieldPage===key&&<motion.i className="nav-indicator" layoutId="field-active" transition={{type:'spring',stiffness:420,damping:34}}/>}<Icon size={22}/><span>{t(key)}</span></button>)}</nav>}
+ {!admin&&!farmer&&<nav className="bottom-nav">{fieldNav.map(([key,Icon])=><button key={key} className={fieldPage===key?'nav-active':''} onClick={()=>{if(key==='log'&&fieldPage!=='log'){sessionStorage.removeItem('rupa-edit-log');sessionStorage.removeItem('rupa-request-id')}navigate(key==='home'?'/field':'/field/'+key)}}>{fieldPage===key&&<motion.i className="nav-indicator" layoutId="field-active" transition={{type:'spring',stiffness:420,damping:34}}/>}<Icon size={22}/><span>{t(key)}</span></button>)}</nav>}
  <Notice/>
  </div>
 }

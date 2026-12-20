@@ -3,7 +3,7 @@ import type {Log} from '../data/records'
 
 export type FollowUpKind='service'|'heat_watch'|'heat_check'|'non_return'|'calving_14'|'calving_3'
 export type FollowUpChoice='heat_seen'|'heat_not_seen'|'request_technician'|'calved'
-export interface FollowUpResponse {eventId:string;logId:string;farmerId:string;technicianId:string;choice:FollowUpChoice;respondedAt:string;respondedOn:string}
+export interface FollowUpResponse {eventId:string;logId:string;farmerId:string;technicianId:string;choice:FollowUpChoice;respondedAt:string;respondedOn:string;requestId?:string;applicantLat?:number;applicantLng?:number;applicantAccuracy?:number|null}
 export interface FollowUpEvent {id:string;logId:string;farmerId:string;technicianId:string;kind:FollowUpKind;date:string;animalTag?:string}
 
 export function addCalendarDays(date:string,days:number):string {

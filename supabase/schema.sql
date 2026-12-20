@@ -77,6 +77,33 @@ create table public.follow_up_responses (
 );
 create unique index follow_up_heat_choice_idx on public.follow_up_responses(service_log_id,event_kind)
  where response in ('heat_seen','heat_not_seen');
+-- Farmer technician call requests with applicant GPS and house-area completion geofence.
+create table public.technician_requests (
+ id uuid primary key default gen_random_uuid(),
+ farmer_id uuid not null references public.farmers(id),
+ requested_by uuid not null references public.profiles(id),
+ service_type public.service_type not null,
+ animal_tag text,
+ notes text not null default '',
+ follow_up_response_id uuid references public.follow_up_responses(id),
+ applicant_lat double precision not null check(applicant_lat between -90 and 90),
+ applicant_lng double precision not null check(applicant_lng between -180 and 180),
+ applicant_accuracy_m double precision check(applicant_accuracy_m is null or applicant_accuracy_m >= 0),
+ permitted_radius_m integer not null default 50 check(permitted_radius_m between 10 and 100),
+ status text not null default 'pending' check(status in ('pending','completed','cancelled')),
+ completed_by uuid references public.profiles(id),
+ completed_at timestamptz,
+ completion_lat double precision check(completion_lat is null or completion_lat between -90 and 90),
+ completion_lng double precision check(completion_lng is null or completion_lng between -180 and 180),
+ completion_accuracy_m double precision check(completion_accuracy_m is null or completion_accuracy_m >= 0),
+ completion_distance_m double precision check(completion_distance_m is null or completion_distance_m >= 0),
+ linked_service_log_id uuid references public.service_logs(id),
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ check(status <> 'completed' or (completed_by is not null and completed_at is not null and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and completion_distance_m <= permitted_radius_m))
+);
+create index technician_requests_status_created_idx on public.technician_requests(status,created_at desc);
+create index technician_requests_farmer_idx on public.technician_requests(farmer_id,created_at desc);
 -- Administrative reviews of registry details, independent of account sign-in.
 create table public.registry_reviews (
  id uuid primary key default gen_random_uuid(),
@@ -128,6 +155,28 @@ begin
 end;
 $$;
 create trigger service_logs_rate before insert on public.service_logs for each row execute function public.apply_service_rate();
+create function public.verify_technician_request_completion() returns trigger language plpgsql as $$
+declare d_lat double precision; d_lng double precision; h double precision; dist_m double precision;
+begin
+ if new.status = 'completed' then
+  if new.completion_lat is null or new.completion_lng is null then
+   raise exception 'Completion GPS coordinates are required to mark request % completed', new.id;
+  end if;
+  d_lat := radians(new.completion_lat - new.applicant_lat);
+  d_lng := radians(new.completion_lng - new.applicant_lng);
+  h := power(sin(d_lat / 2), 2) + cos(radians(new.applicant_lat)) * cos(radians(new.completion_lat)) * power(sin(d_lng / 2), 2);
+  dist_m := round((2 * 6371000 * asin(least(1.0, sqrt(h))))::numeric, 1)::double precision;
+  if dist_m > new.permitted_radius_m then
+   raise exception 'Technician location is % m away, exceeding permitted house-area radius of % m', dist_m, new.permitted_radius_m;
+  end if;
+  new.completion_distance_m := dist_m;
+  new.completed_at := coalesce(new.completed_at, now());
+ end if;
+ return new;
+end;
+$$;
+create trigger technician_requests_touch before update on public.technician_requests for each row execute function public.touch_updated_at();
+create trigger technician_requests_verify before insert or update on public.technician_requests for each row execute function public.verify_technician_request_completion();
 -- For retries, use INSERT ... ON CONFLICT (id) DO NOTHING.
 -- Historical applied_rate remains unchanged when rates are edited.
 

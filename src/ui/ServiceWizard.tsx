@@ -1,9 +1,20 @@
 import {useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowRight,Camera,MapPin,Plus,Check} from 'lucide-react'
+import {ArrowLeft,ArrowRight,Camera,MapPin,Plus,Check,ShieldAlert,ShieldCheck} from 'lucide-react'
 import {serviceTypes,localDate,wardLabel,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
+import {captureCurrentLocation,geolocationErrorMessage} from '../lib/geolocation'
 import {compressImage} from '../lib/imageCompress'
+import {
+ clampHouseRadius,
+ completeTechnicianRequest,
+ formatCoordinates,
+ formatDistance,
+ verifyCompletionLocation,
+ type GeoPoint,
+ type TechnicianRequest
+} from '../lib/technicianRequests'
 import {validateServiceStep} from '../lib/wizardValidation'
+import {MapPreview} from '../components/MapPreview'
 import {useApp,displayName,id} from './store'
 import {FarmerModal} from './FarmerModal'
 import {AiDateSummary} from './AiDateSummary'
@@ -12,26 +23,52 @@ import './easy-use.css'
 
 type Details={breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string}
 const detailKeys=['breed','bull','symptoms','medicine','vaccine','dose','notes'] as const
-export function ServiceWizard({existing,onSaved}:{existing?:Log;onSaved:()=>void}){
+export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;initialRequest?:TechnicianRequest;onSaved:()=>void}){
  const {state,setState,t,lang,notify,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const [step,setStep]=useState(0),[error,setError]=useState(''),[adding,setAdding]=useState(false)
- const [farmer,setFarmer]=useState(existing?.farmerId||''),[search,setSearch]=useState(''),[ward,setWard]=useState('all')
- const [species,setSpecies]=useState(existing?.species||'cow'),[tag,setTag]=useState(existing?.animalTag||'')
- const [type,setType]=useState<ServiceType>(existing?.type||'ai'),[date,setDate]=useState(existing?.date||localDate())
+ const [farmer,setFarmer]=useState(existing?.farmerId||initialRequest?.farmerId||''),[search,setSearch]=useState(''),[ward,setWard]=useState('all')
+ const [linkedRequestId,setLinkedRequestId]=useState(existing?.requestId||initialRequest?.id||'')
+ const [species,setSpecies]=useState(existing?.species||'cow'),[tag,setTag]=useState(existing?.animalTag||initialRequest?.animalTag||'')
+ const [type,setType]=useState<ServiceType>(existing?.type||initialRequest?.serviceType||'ai'),[date,setDate]=useState(existing?.date||localDate())
  const [feedback,setFeedback]=useState(existing?.feedback||'completed')
- const [details,setDetails]=useState<Details>(()=>Object.fromEntries(detailKeys.map(k=>[k,existing?.[k]||''])) as Details)
- const [gps,setGps]=useState<{lat:number;lng:number;accuracy:number}|null>(existing?.lat!=null&&existing.lng!=null?{lat:existing.lat,lng:existing.lng,accuracy:existing.accuracy||0}:null)
+ const [details,setDetails]=useState<Details>(()=>Object.fromEntries(detailKeys.map(k=>[k,existing?.[k]||(k==='notes'?initialRequest?.notes||'':'')])) as Details)
+ const [gps,setGps]=useState<GeoPoint|null>(
+  existing?.lat!=null&&existing.lng!=null
+   ?{lat:existing.lat,lng:existing.lng,accuracy:existing.accuracy??null}
+   :initialRequest?.status==='completed'&&initialRequest.completionLocation
+   ?initialRequest.completionLocation
+   :null
+ )
  const [photo,setPhoto]=useState<string|null>(existing?.photo||null),[locating,setLocating]=useState(false)
  const saving=useRef(false),locationRequest=useRef(0)
  const formRef=useRef<HTMLFormElement>(null)
  useEffect(()=>{const heading=formRef.current?.querySelector<HTMLElement>('h2');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}},[step])
  const tracker=useVisitTracker(farmer,type,activeUserId,feedback)
  const selected=state.farmers.find(f=>f.id===farmer)
+ const farmerOpenRequests=(state.technicianRequests||[]).filter(r=>r.farmerId===farmer&&r.status==='pending')
+ const linkedRequest=(state.technicianRequests||[]).find(r=>r.id===linkedRequestId)
+ const permittedRadius=clampHouseRadius(state.houseAreaRadiusMeters??linkedRequest?.permittedRadiusMeters)
+ const effectiveLocation:GeoPoint|null=tracker.sharing?tracker.point||gps:gps
+ const requiresLocationMatch=Boolean(linkedRequest&&linkedRequest.status==='pending'&&feedback==='completed')
+ const liveCheck=linkedRequest&&effectiveLocation
+  ?verifyCompletionLocation(linkedRequest.applicantLocation,effectiveLocation,permittedRadius)
+  :null
  const visibleDetails:readonly (keyof Details)[]=type==='ai'?['breed','bull','notes']:type==='vaccination'?['vaccine','dose','notes']:type==='treatment'?['symptoms','medicine','notes']:['notes']
  const matches=state.farmers.filter(f=>(ward==='all'||f.ward===Number(ward))&&[f.name,f.nameNe,f.phone,String(f.ward)].join(' ').toLowerCase().includes(search.toLowerCase()))
  const labels=[tr('किसान','Farmer'),tr('पशु','Animal'),tr('सेवा','Service'),tr('जाँच र सुरक्षित','Review and save')]
- function chooseFarmer(next:string){if(next===farmer){setAdding(false);return}locationRequest.current++;tracker.stop();setGps(null);setPhoto(null);setLocating(false);setTag('');setFarmer(next);setAdding(false);setError('')}
+
+ function chooseFarmer(next:string){
+  if(next===farmer){setAdding(false);return}
+  locationRequest.current++;tracker.stop();setGps(null);setPhoto(null);setLocating(false);setTag('');setFarmer(next);setAdding(false);setError('')
+  const openForFarmer=(state.technicianRequests||[]).find(r=>r.farmerId===next&&r.status==='pending')
+  setLinkedRequestId(openForFarmer?.id||'')
+  if(openForFarmer){
+   setType(openForFarmer.serviceType)
+   if(openForFarmer.animalTag)setTag(openForFarmer.animalTag)
+  }
+ }
+
  function validate(at:number){
   const issue=validateServiceStep(at,{hasFarmer:!!selected,tag,type,date,today:localDate(),details})
   const messages={farmer:tr('पहिले किसान छान्नुहोस्।','Choose a farmer first.'),tag:tr('पशुको ट्याग नम्बर छान्नुहोस् वा लेख्नुहोस्।','Choose or enter the animal tag.'),date:tr('आज वा अघिको सेवा मिति छान्नुहोस्।','Choose today or an earlier service date.'),details:tr('आवश्यक सेवा विवरण पूरा गर्नुहोस्।','Complete the required service details.')}
@@ -39,23 +76,138 @@ export function ServiceWizard({existing,onSaved}:{existing?:Log;onSaved:()=>void
  }
  function advance(){const issue=validate(step);if(issue){setError(issue);return}setError('');setStep(s=>Math.min(3,s+1));window.scrollTo(0,0)}
  function back(){setError('');setStep(s=>Math.max(0,s-1));window.scrollTo(0,0)}
- function capture(){if(!navigator.geolocation){setError(tr('GPS उपलब्ध छैन।','GPS is unavailable.'));return}setLocating(true);const request=++locationRequest.current;navigator.geolocation.getCurrentPosition(p=>{if(request!==locationRequest.current)return;setLocating(false);setGps({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy})},()=>{if(request!==locationRequest.current)return;setLocating(false);setError(tr('GPS अनुमति वा स्थान उपलब्ध छैन। GPS बिना पनि सुरक्षित गर्न सक्नुहुन्छ।','Location unavailable. You can save without GPS.'))},{enableHighAccuracy:true,timeout:15000})}
- function save(){for(let i=0;i<3;i++){const issue=validate(i);if(issue){setStep(i);setError(issue);return}}
-  if(state.rates[type]===null){setError(tr('प्रशासनले पहिले यस सेवाको दर तोक्नुपर्छ।','Administration must set the service rate first.'));return}
-  if(saving.current)return;saving.current=true
-  const location=tracker.sharing?tracker.point||gps:gps
-  const cleanDetails=Object.fromEntries(detailKeys.map(k=>[k,visibleDetails.includes(k)?details[k].trim():''])) as Details
-  const log:Log={...estimateAiDates(type,species,date,feedback),...cleanDetails,id:existing?.id||id(),farmerId:farmer,userId:activeUserId,type,date,species,animalTag:tag.trim()||undefined,feedback,lat:location?.lat??null,lng:location?.lng??null,accuracy:location?.accuracy??null,photo,status:'pending',reason:'',rate:state.rates[type]??0}
-  setState(s=>({...s,farmers:s.farmers.map(f=>f.id===farmer&&tag.trim()&&!f.animals.includes(tag.trim())?{...f,animals:[...f.animals,tag.trim()]}:f),logs:existing?s.logs.map(l=>l.id===existing.id?log:l):[log,...s.logs]}));notify(t('local'));onSaved()
+
+ async function capture():Promise<GeoPoint|null>{
+  setLocating(true)
+  setError('')
+  const request=++locationRequest.current
+  const res=await captureCurrentLocation()
+  if(request!==locationRequest.current)return null
+  setLocating(false)
+  if(!res.ok){
+   setError(requiresLocationMatch
+    ?geolocationErrorMessage(res.reason,lang)
+    :tr('GPS अनुमति वा स्थान उपलब्ध छैन। GPS बिना पनि सुरक्षित गर्न सक्नुहुन्छ।','Location unavailable. You can save without GPS.'))
+   return null
+  }
+  setGps(res.point)
+  return res.point
  }
+
+ async function save(){
+  for(let i=0;i<3;i++){const issue=validate(i);if(issue){setStep(i);setError(issue);return}}
+  if(state.rates[type]===null){setError(tr('प्रशासनले पहिले यस सेवाको दर तोक्नुपर्छ।','Administration must set the service rate first.'));return}
+  if(saving.current)return
+  saving.current=true
+  let completed=false
+  try{
+   let location=effectiveLocation
+   let verifiedMeta:Log['locationVerification']=existing?.locationVerification
+   let completedRequestUpdate:TechnicianRequest|null=null
+   const logId=existing?.id||id()
+
+   if(requiresLocationMatch&&linkedRequest){
+    if(!location||!verifyCompletionLocation(linkedRequest.applicantLocation,location,permittedRadius).allowed){
+     location=await capture()
+     if(!location)return
+    }
+    const check=verifyCompletionLocation(linkedRequest.applicantLocation,location,permittedRadius)
+    if(!check.allowed||check.distanceMeters===null){
+     const dist=check.distanceMeters
+     setError(check.reason==='out_of_range'&&dist!=null
+      ?tr(
+       `स्थान मिलेन! तपाईं निवेदकको घरबाट ${formatDistance(dist,'ne')} टाढा हुनुहुन्छ। यो अनुरोध सम्पन्न गर्न ${check.permittedRadiusMeters} मि. (घर क्षेत्र) भित्र हुनुपर्छ।`,
+       `Location mismatch! You are ${formatDistance(dist,'en')} away from the applicant's house. Move within ${check.permittedRadiusMeters} m (house area) to save as completed.`
+      )
+      :tr('अनुरोध सम्पन्न गर्न निवेदकको स्थानसँग मिल्ने GPS आवश्यक छ।','A matching GPS location is required to mark this request completed.'))
+     return
+    }
+    const result=completeTechnicianRequest(linkedRequest,activeUserId,location,new Date().toISOString(),{
+     permittedRadiusMeters:permittedRadius,
+     linkedLogId:logId
+    })
+    if(!result.ok){
+     setError(tr('स्थान प्रमाणित हुन सकेन।','Location verification failed.'))
+     return
+    }
+    completedRequestUpdate=result.request
+    verifiedMeta={
+     applicantLat:linkedRequest.applicantLocation.lat,
+     applicantLng:linkedRequest.applicantLocation.lng,
+     distanceMeters:check.distanceMeters,
+     permittedRadiusMeters:check.permittedRadiusMeters,
+     verified:true
+    }
+   }else if(linkedRequest?.status==='completed'&&linkedRequest.completionDistanceMeters!=null){
+    verifiedMeta={
+     applicantLat:linkedRequest.applicantLocation.lat,
+     applicantLng:linkedRequest.applicantLocation.lng,
+     distanceMeters:linkedRequest.completionDistanceMeters,
+     permittedRadiusMeters:linkedRequest.permittedRadiusMeters,
+     verified:true
+    }
+    if(!location&&linkedRequest.completionLocation)location=linkedRequest.completionLocation
+   }
+
+   const cleanDetails=Object.fromEntries(detailKeys.map(k=>[k,visibleDetails.includes(k)?details[k].trim():''])) as Details
+   const log:Log={
+    ...estimateAiDates(type,species,date,feedback),
+    ...cleanDetails,
+    id:logId,
+    farmerId:farmer,
+    userId:activeUserId,
+    type,
+    date,
+    species,
+    animalTag:tag.trim()||undefined,
+    feedback,
+    lat:location?.lat??null,
+    lng:location?.lng??null,
+    accuracy:location?.accuracy??null,
+    photo,
+    status:'pending',
+    reason:'',
+    rate:state.rates[type]??0,
+    ...(linkedRequest?{requestId:linkedRequest.id}:{}),
+    ...(verifiedMeta?{locationVerification:verifiedMeta}:{})
+   }
+   setState(s=>({
+    ...s,
+    farmers:s.farmers.map(f=>f.id===farmer&&tag.trim()&&!f.animals.includes(tag.trim())?{...f,animals:[...f.animals,tag.trim()]}:f),
+    logs:existing?s.logs.map(l=>l.id===existing.id?log:l):[log,...s.logs],
+    technicianRequests:(s.technicianRequests||[]).map(r=>{
+     if(completedRequestUpdate&&r.id===completedRequestUpdate.id)return completedRequestUpdate
+     if(linkedRequest&&r.id===linkedRequest.id&&!r.linkedLogId)return {...r,linkedLogId:logId}
+     return r
+    })
+   }))
+   completed=true
+   notify(completedRequestUpdate
+    ?tr('स्थान प्रमाणित भयो र सेवा सुरक्षित गरियो।','Location verified and service saved.')
+    :t('local'))
+   onSaved()
+  }finally{
+   if(!completed)saving.current=false
+  }
+ }
+
  function detail(k:keyof Details,required=false){const breeds=species==='buffalo'?['Local','Murrah','Crossbred']:species==='cow'?['Local','Jersey','Holstein Friesian','Crossbred']:['Local','Crossbred'];const suggestions=[...new Set([...(k==='breed'?breeds:[]),...state.logs.map(l=>l[k]).filter(Boolean)])];return <div className="wizard-detail">{k==='breed'&&<div className="easy-choices">{suggestions.map(v=><button type="button" key={v} aria-pressed={details[k]===v} className={details[k]===v?'easy-choice selected':'easy-choice'} onClick={()=>setDetails(d=>({...d,[k]:v}))}>{v}</button>)}</div>}<label>{t(k)}{required&&<small>{tr('अनिवार्य','Required')}</small>}<input value={details[k]} onChange={e=>setDetails(d=>({...d,[k]:e.target.value}))} list={'wizard-'+k}/><datalist id={'wizard-'+k}>{suggestions.map(v=><option key={v} value={v}/>)}</datalist></label></div>}
- return <><form ref={formRef} className="panel easy-wizard" onSubmit={e=>{e.preventDefault();step===3?save():advance()}} noValidate>
+ return <><form ref={formRef} className="panel easy-wizard" onSubmit={e=>{e.preventDefault();if(step===3)void save();else advance()}} noValidate>
  <div className="wizard-progress" aria-label={tr('सेवा दर्ताका चरण','Service entry steps')}><span>{tr('चरण','Step')} {step+1} / 4</span><progress value={step+1} max={4}/><strong>{labels[step]}</strong></div>
  {step===0&&<><h2>{tr('किसान छान्नुहोस्','Choose a farmer')}</h2><label>{tr('वडा','Ward')}<select value={ward} onChange={e=>setWard(e.target.value)}><option value="all">{t('all')}</option>{[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{wardLabel(n,lang)}</option>)}</select></label>
  <label>{tr('नाम वा फोनबाट खोज्नुहोस्','Search by name or phone')}<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
  <div className="easy-choices">{matches.slice(0,20).map(f=><button type="button" key={f.id} className={farmer===f.id?'easy-choice selected':'easy-choice'} aria-pressed={farmer===f.id} onClick={()=>chooseFarmer(f.id)}><b>{displayName(f,lang)}</b><small>{t('ward')} {f.ward} · {f.phone||'—'}</small></button>)}</div>
  {!matches.length&&<p>{tr('किसान भेटिएन। खोज बदल्नुहोस् वा नयाँ किसान थप्नुहोस्।','No farmers found. Change the search or add a farmer.')}</p>}{matches.length>20&&<p>{tr('थप नतिजाका लागि खोज साँघुरो गर्नुहोस्।','Refine the search for more results.')}</p>}
- {selected&&<p className="selection-note"><Check size={18}/> {displayName(selected,lang)}</p>}<button type="button" className="secondary" onClick={()=>setAdding(true)}><Plus size={18}/>{t('addFarmer')}</button></>}
+ {selected&&<p className="selection-note"><Check size={18}/> {displayName(selected,lang)}</p>}
+ {(farmerOpenRequests.length>0||initialRequest)&&<label>
+  {tr('किसानको प्राविधिक अनुरोधसँग जोड्नुहोस्','Link to farmer technician call')}
+  <select value={linkedRequestId} onChange={e=>setLinkedRequestId(e.target.value)} disabled={Boolean(initialRequest)}>
+   {!initialRequest&&<option value="">{tr('छुट्टै भ्रमण (अनुरोध बिना)','Separate visit (no call linked)')}</option>}
+   {initialRequest&&!farmerOpenRequests.some(r=>r.id===initialRequest.id)&&<option value={initialRequest.id}>{t(initialRequest.serviceType)} · {initialRequest.requestedDate} ({initialRequest.status})</option>}
+   {farmerOpenRequests.map(r=><option key={r.id} value={r.id}>{t(r.serviceType)}{r.animalTag?` · ${r.animalTag}`:''} · {r.requestedDate} ({tr(`दायरा ${permittedRadius} मि.`,`Range ${permittedRadius} m`)})</option>)}
+  </select>
+ </label>}
+ <button type="button" className="secondary" onClick={()=>setAdding(true)}><Plus size={18}/>{t('addFarmer')}</button></>}
  {step===1&&<><h2>{tr('पशु छान्नुहोस्','Choose the animal')}</h2><div className="easy-choices">{[['cow',tr('गाई','Cow')],['buffalo',tr('भैंसी','Buffalo')],['goat',tr('बाख्रा','Goat')]].map(([v,label])=><button type="button" key={v} aria-pressed={species===v} className={species===v?'easy-choice selected':'easy-choice'} onClick={()=>setSpecies(v)}>{label}</button>)}</div>
  <div className="easy-choices">{selected?.animals.map(a=><button type="button" key={a} aria-pressed={tag===a} className={tag===a?'easy-choice selected':'easy-choice'} onClick={()=>setTag(a)}>{a}</button>)}</div>
  <label>{tr('पशुको ट्याग नम्बर','Animal tag number')}<input value={tag} onChange={e=>setTag(e.target.value)} placeholder={tr('नयाँ ट्याग भए लेख्नुहोस्','Enter a new tag if needed')}/></label></>}
@@ -66,11 +218,45 @@ export function ServiceWizard({existing,onSaved}:{existing?:Log;onSaved:()=>void
  {detail('notes')}</>}
  {step===3&&<><h2>{tr('विवरण जाँच्नुहोस्','Review details')}</h2><dl className="wizard-summary"><div><dt>{t('farmer')}</dt><dd>{displayName(selected,lang)}</dd></div><div><dt>{t('animals')}</dt><dd>{tag||'—'} · {species==='cow'?tr('गाई','Cow'):species==='buffalo'?tr('भैंसी','Buffalo'):tr('बाख्रा','Goat')}</dd></div><div><dt>{t('service')}</dt><dd>{t(type)}</dd></div><div><dt>{t('date')}</dt><dd>{date}</dd></div>{visibleDetails.filter(k=>details[k]).map(k=><div key={k}><dt>{t(k)}</dt><dd>{details[k]}</dd></div>)}</dl>
  <AiDateSummary log={{type,species,date,feedback}} lang={lang}/>
- <button type="button" className="secondary" disabled={locating} onClick={capture}><MapPin size={20}/>{tr('GPS लिनुहोस्','Capture GPS')}</button>{gps&&<small>±{Math.round(gps.accuracy)} m</small>}
+ {linkedRequest&&<div className="location-capture-box">
+  <b><MapPin size={18}/> {tr('निवेदकको स्थान प्रमाणीकरण','Applicant location verification')}</b>
+  <p className="location-meta">
+   {tr('निवेदकको स्थान','Applicant coordinates')}: {formatCoordinates(linkedRequest.applicantLocation)} · {tr(`अनुमति दायरा ${permittedRadius} मि.`,`Permitted house range ${permittedRadius} m`)}
+  </p>
+  {linkedRequest.status==='completed'&&linkedRequest.completionDistanceMeters!=null?<p className="verified-note">
+   <ShieldCheck size={17}/> {tr(`स्थान पहिले नै प्रमाणित भयो (${formatDistance(linkedRequest.completionDistanceMeters,'ne')})`,`Already location-verified (${formatDistance(linkedRequest.completionDistanceMeters,'en')})`)}
+  </p>:requiresLocationMatch?<>
+   {liveCheck?.allowed&&liveCheck.distanceMeters!=null&&<p className="verified-note">
+    <ShieldCheck size={17}/> {tr(`स्थान मिल्यो · निवेदकको घरबाट ${formatDistance(liveCheck.distanceMeters,'ne')} (${permittedRadius} मि. भित्र)`,`Location matches · ${formatDistance(liveCheck.distanceMeters,'en')} from applicant (within ${permittedRadius} m)`)}
+   </p>}
+   {liveCheck&&!liveCheck.allowed&&liveCheck.distanceMeters!=null&&<p className="reason location-mismatch">
+    <ShieldAlert size={17}/> {tr(`दायरा बाहिर · निवेदकको घरबाट ${formatDistance(liveCheck.distanceMeters,'ne')} टाढा (अधिकतम ${permittedRadius} मि.)`,`Out of range · ${formatDistance(liveCheck.distanceMeters,'en')} away (max ${permittedRadius} m)`)}
+   </p>}
+   {!liveCheck&&<p className="chart-caption">
+    {tr(`"सम्पन्न" सुरक्षित गर्न तपाईंको GPS स्थान निवेदकको घरबाट ${permittedRadius} मि. भित्र हुनुपर्छ।`,`To save as Completed, your live GPS must be within ${permittedRadius} m of the applicant's house.`)}
+   </p>}
+  </>:<p className="chart-caption">
+   {tr('भ्रमण सम्पन्न नभएको हुँदा स्थान मिलान अनिवार्य छैन।','Location match is enforced when marking the visit completed.')}
+  </p>}
+  <MapPreview
+   lat={linkedRequest.applicantLocation.lat}
+   lng={linkedRequest.applicantLocation.lng}
+   radiusMeters={permittedRadius}
+   primaryLabel={tr('निवेदकको घर/गोठ','Applicant house/farm')}
+   secondary={effectiveLocation?{
+    lat:effectiveLocation.lat,
+    lng:effectiveLocation.lng,
+    label:tr('प्राविधिकको स्थान','Technician location'),
+    matched:liveCheck?.allowed??true
+   }:null}
+   height={190}
+  />
+ </div>}
+ <button type="button" className="secondary" disabled={locating} onClick={()=>void capture()}><MapPin size={20}/>{locating?tr('GPS लिइँदैछ…','Capturing GPS…'):tr('GPS लिनुहोस्','Capture GPS')}</button>{gps&&<small>{formatCoordinates(gps)}{gps.accuracy!==null?` · ±${Math.round(gps.accuracy)} m`:''}</small>}
  <button type="button" className="secondary" onClick={tracker.sharing?tracker.stop:tracker.start}>{tracker.sharing?tr('स्थान साझा गर्न रोक्नुहोस्','Stop sharing location'):tr('भ्रमणको स्थान साझा गर्नुहोस्','Share visit location')}</button>
  <label className="photo-input"><Camera size={20}/>{t('photo')}<input type="file" accept="image/*" capture="environment" onChange={async e=>{const f=e.target.files?.[0];if(f)try{setPhoto(await compressImage(f))}catch{notify(t('error'))}}}/></label>{photo&&<img className="preview" src={photo} alt={t('photo')}/>}
  {state.rates[type]===null&&<p className="reason">{tr('प्रशासनको रिपोर्ट पृष्ठमा यो सेवाको दर तोक्नुहोस्।','Set this service rate in administration reports first.')}</p>}</>}
  {error&&<p className="reason" role="alert">{error}</p>}
- <div className="wizard-actions">{step>0&&<button type="button" className="secondary" onClick={back}><ArrowLeft size={20}/>{tr('पछाडि','Back')}</button>}<button className="primary" type="submit">{step===3?<><Check size={20}/>{t('save')}</>:<>{tr('अगाडि','Next')} <ArrowRight size={20}/></>}</button></div>
+ <div className="wizard-actions">{step>0&&<button type="button" className="secondary" onClick={back}><ArrowLeft size={20}/>{tr('पछाडि','Back')}</button>}<button className="primary" type="submit" disabled={locating}>{step===3?<><Check size={20}/>{t('save')}</>:<>{tr('अगाडि','Next')} <ArrowRight size={20}/></>}</button></div>
  </form>{adding&&<FarmerModal onClose={()=>setAdding(false)} onAdded={chooseFarmer}/>}</>
 }
