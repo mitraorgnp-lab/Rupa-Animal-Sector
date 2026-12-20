@@ -28,7 +28,7 @@ These features still use browser-local storage. The SQL model is a draft and has
 
 ## Location-verified technician calls
 
-From the farmer workspace, farmers can call a technician (or click **Request technician** on an AI follow-up reminder), which saves the applicant's current GPS coordinates along with the request. When a technician ticks the request as completed (or saves a linked service log as completed), the app captures live GPS and verifies that the technician is within the permitted house-area coordinate range (50 m by default, configurable between 10 m and 100 m in Administration → Rates & reports). Requests cannot be marked completed if the technician's coordinates fall outside the permitted range.
+From the farmer workspace, farmers can call a technician (or click **Request technician** on an AI follow-up reminder), which saves the applicant's current GPS coordinates along with the request. When a technician ticks the request as completed (or saves a linked service log as completed), the app captures live GPS and verifies that the technician is within the permitted house-area coordinate range (50 m by default, configurable between 10 m and 100 m in Administration → Rates & reports). If a problem occurs (out-of-range coordinates or unavailable GPS), the technician can still mark the work completed with a reason; the completion is accepted, flagged for administration, and stores the exact location from where the technician answered/marked it completed for map review.
 
 ## Deployment
 

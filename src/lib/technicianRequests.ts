@@ -11,6 +11,7 @@ export interface GeoPoint {
 }
 
 export type TechnicianRequestStatus='pending'|'completed'|'cancelled'
+export type CompletionLocationStatus='verified'|'out_of_range_override'|'gps_unavailable_override'
 
 export interface TechnicianRequest {
  id:string
@@ -29,6 +30,8 @@ export interface TechnicianRequest {
  completedAt?:string
  completionLocation?:GeoPoint
  completionDistanceMeters?:number
+ completionLocationStatus?:CompletionLocationStatus
+ completionProblemNote?:string
  linkedLogId?:string
 }
 
@@ -64,7 +67,7 @@ export type CreateRequestResult=
 
 export type CompleteRequestResult=
  |{ok:true;request:TechnicianRequest;check:LocationCheckResult}
- |{ok:false;reason:'not_pending'|LocationCheckReason;check?:LocationCheckResult}
+ |{ok:false;reason:'not_pending'|'missing_problem_note'|LocationCheckReason;check?:LocationCheckResult}
 
 const EARTH_RADIUS_METERS=6371000
 
@@ -137,27 +140,62 @@ export function completeTechnicianRequest(
  technicianUserId:string,
  technicianLocation:GeoPoint|null|undefined,
  completedAt:string,
- options?:{permittedRadiusMeters?:number|null;linkedLogId?:string}
+ options?:{permittedRadiusMeters?:number|null;linkedLogId?:string;allowProblemOverride?:boolean;problemNote?:string}
 ):CompleteRequestResult{
  if(request.status!=='pending')return {ok:false,reason:'not_pending'}
  const radius=clampHouseRadius(options?.permittedRadiusMeters??request.permittedRadiusMeters)
  const check=verifyCompletionLocation(request.applicantLocation,technicianLocation,radius)
- if(!check.allowed||!technicianLocation||check.distanceMeters===null){
+ const hasValidTechLocation=isValidCoordinates(technicianLocation)
+ const cleanPoint=hasValidTechLocation?{
+  lat:technicianLocation.lat,
+  lng:technicianLocation.lng,
+  accuracy:technicianLocation.accuracy!=null&&Number.isFinite(technicianLocation.accuracy)&&technicianLocation.accuracy>=0
+   ?Math.round(technicianLocation.accuracy*10)/10
+   :null
+ }:undefined
+
+ if(check.allowed&&cleanPoint&&check.distanceMeters!==null){
+  const updated:TechnicianRequest={
+   ...request,
+   status:'completed',
+   permittedRadiusMeters:radius,
+   completedByUserId:technicianUserId,
+   completedAt,
+   completionLocation:cleanPoint,
+   completionDistanceMeters:check.distanceMeters,
+   completionLocationStatus:'verified',
+   ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
+  }
+  return {ok:true,request:updated,check}
+ }
+
+ if(!options?.allowProblemOverride){
   return {ok:false,reason:check.reason,check}
  }
- const accuracy=technicianLocation.accuracy
- const cleanAccuracy=accuracy!=null&&Number.isFinite(accuracy)&&accuracy>=0?Math.round(accuracy*10)/10:null
+
+ const note=(options.problemNote||'').trim()
+ if(!note){
+  return {ok:false,reason:'missing_problem_note',check}
+ }
+
+ const locationStatus:CompletionLocationStatus=cleanPoint?'out_of_range_override':'gps_unavailable_override'
  const updated:TechnicianRequest={
   ...request,
   status:'completed',
   permittedRadiusMeters:radius,
   completedByUserId:technicianUserId,
   completedAt,
-  completionLocation:{lat:technicianLocation.lat,lng:technicianLocation.lng,accuracy:cleanAccuracy},
-  completionDistanceMeters:check.distanceMeters,
-  ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
+  ...(cleanPoint?{completionLocation:cleanPoint}:{}),
+  ...(check.distanceMeters!==null?{completionDistanceMeters:check.distanceMeters}:{}),
+  completionLocationStatus:locationStatus,
+  completionProblemNote:note,
+  ...(options.linkedLogId?{linkedLogId:options.linkedLogId}:{})
  }
  return {ok:true,request:updated,check}
+}
+
+export function isFlaggedCompletion(request:Pick<TechnicianRequest,'status'|'completionLocationStatus'>):boolean{
+ return request.status==='completed'&&(request.completionLocationStatus==='out_of_range_override'||request.completionLocationStatus==='gps_unavailable_override')
 }
 
 export function formatCoordinates(point:{lat:number;lng:number}):string{

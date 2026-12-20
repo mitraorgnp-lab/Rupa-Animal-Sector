@@ -97,10 +97,16 @@ create table public.technician_requests (
  completion_lng double precision check(completion_lng is null or completion_lng between -180 and 180),
  completion_accuracy_m double precision check(completion_accuracy_m is null or completion_accuracy_m >= 0),
  completion_distance_m double precision check(completion_distance_m is null or completion_distance_m >= 0),
+ completion_location_status text check(completion_location_status in ('verified','out_of_range_override','gps_unavailable_override')),
+ completion_problem_note text,
  linked_service_log_id uuid references public.service_logs(id),
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),
- check(status <> 'completed' or (completed_by is not null and completed_at is not null and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and completion_distance_m <= permitted_radius_m))
+ check(status <> 'completed' or (completed_by is not null and completed_at is not null and completion_location_status is not null and (
+  (completion_location_status = 'verified' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and completion_distance_m <= permitted_radius_m) or
+  (completion_location_status = 'out_of_range_override' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and length(trim(coalesce(completion_problem_note,''))) > 0) or
+  (completion_location_status = 'gps_unavailable_override' and length(trim(coalesce(completion_problem_note,''))) > 0)
+ )))
 );
 create index technician_requests_status_created_idx on public.technician_requests(status,created_at desc);
 create index technician_requests_farmer_idx on public.technician_requests(farmer_id,created_at desc);
@@ -159,18 +165,28 @@ create function public.verify_technician_request_completion() returns trigger la
 declare d_lat double precision; d_lng double precision; h double precision; dist_m double precision;
 begin
  if new.status = 'completed' then
+  new.completed_at := coalesce(new.completed_at, now());
   if new.completion_lat is null or new.completion_lng is null then
-   raise exception 'Completion GPS coordinates are required to mark request % completed', new.id;
+   if length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
+    raise exception 'A problem note is required to complete request % without GPS coordinates', new.id;
+   end if;
+   new.completion_distance_m := null;
+   new.completion_location_status := 'gps_unavailable_override';
+   return new;
   end if;
   d_lat := radians(new.completion_lat - new.applicant_lat);
   d_lng := radians(new.completion_lng - new.applicant_lng);
   h := power(sin(d_lat / 2), 2) + cos(radians(new.applicant_lat)) * cos(radians(new.completion_lat)) * power(sin(d_lng / 2), 2);
   dist_m := round((2 * 6371000 * asin(least(1.0, sqrt(h))))::numeric, 1)::double precision;
-  if dist_m > new.permitted_radius_m then
-   raise exception 'Technician location is % m away, exceeding permitted house-area radius of % m', dist_m, new.permitted_radius_m;
-  end if;
   new.completion_distance_m := dist_m;
-  new.completed_at := coalesce(new.completed_at, now());
+  if dist_m <= new.permitted_radius_m then
+   new.completion_location_status := 'verified';
+  else
+   if length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
+    raise exception 'Technician location is % m away (max % m); provide completion_problem_note for administration review', dist_m, new.permitted_radius_m;
+   end if;
+   new.completion_location_status := 'out_of_range_override';
+  end if;
  end if;
  return new;
 end;

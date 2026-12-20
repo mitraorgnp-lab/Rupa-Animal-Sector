@@ -13,6 +13,6 @@ export interface User {id:string;name:string;nameNe:string;phone:string;email:st
 export interface Farmer {id:string;name:string;nameNe:string;phone:string;ward:number;tole:string;animals:string[];gpsLat?:number|null;gpsLng?:number|null}
 export type HistoricalOutcome='unknown'|'pregnant'|'not_pregnant'|'calved'
 export interface HistoricalAi {reference:string;sourceDateBs?:string;outcome:HistoricalOutcome;outcomeDate?:string}
-export interface LocationVerification {applicantLat:number;applicantLng:number;distanceMeters:number;permittedRadiusMeters:number;verified:boolean}
+export interface LocationVerification {applicantLat:number;applicantLng:number;distanceMeters:number|null;permittedRadiusMeters:number;verified:boolean;status?:'verified'|'out_of_range_override'|'gps_unavailable_override';problemNote?:string}
 export interface Log {id:string;farmerId:string;userId:string;type:ServiceType;date:string;species:string;breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string;lat:number|null;lng:number|null;accuracy:number|null;photo:string|null;status:LogStatus;reason:string;rate:number;feedback?:string;animalTag?:string;nonReturnCheckDate?:string;nonReturnReviewDate?:string;expectedCalvingDate?:string;historical?:HistoricalAi;requestId?:string;locationVerification?:LocationVerification}
 export const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}

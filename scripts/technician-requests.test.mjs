@@ -8,6 +8,7 @@ import {
  completeTechnicianRequest,
  createTechnicianRequest,
  distanceMeters,
+ isFlaggedCompletion,
  verifyCompletionLocation
 } from '../src/lib/technicianRequests.ts'
 
@@ -95,12 +96,58 @@ test('completeTechnicianRequest succeeds only when technician is within permitte
  assert.equal(accepted.ok,true)
  if(accepted.ok){
   assert.equal(accepted.request.status,'completed')
+  assert.equal(accepted.request.completionLocationStatus,'verified')
+  assert.equal(isFlaggedCompletion(accepted.request),false)
   assert.equal(accepted.request.completedByUserId,'tech-1')
   assert.equal(accepted.request.linkedLogId,'log-9')
   assert.ok((accepted.request.completionDistanceMeters??999)<=50)
   // Cannot complete twice
   const secondTry=completeTechnicianRequest(accepted.request,'tech-1',sameHomestead,'2026-12-20T09:45:00Z')
   assert.deepEqual(secondTry,{ok:false,reason:'not_pending'})
+ }
+})
+
+test('problem override accepts completion while storing completion location and flagging for admin',()=>{
+ const created=createTechnicianRequest({
+  farmerId:'f1',requestedByUserId:'u-farmer',serviceType:'treatment',
+  requestedDate:'2026-12-20',requestedAt:'2026-12-20T09:00:00Z',
+  applicantLocation:farmerHouse
+ },()=>'req-override')
+ assert.equal(created.ok,true)
+ if(!created.ok)return
+
+ // Override without a note is rejected
+ const missingNote=completeTechnicianRequest(created.request,'tech-1',farAway,'2026-12-20T09:50:00Z',{
+  allowProblemOverride:true,problemNote:'   '
+ })
+ assert.equal(missingNote.ok,false)
+ if(!missingNote.ok)assert.equal(missingNote.reason,'missing_problem_note')
+
+ // Out-of-range override with a reason is accepted and records the exact completion coordinates
+ const outOfRangeAccepted=completeTechnicianRequest(created.request,'tech-1',farAway,'2026-12-20T09:51:00Z',{
+  allowProblemOverride:true,problemNote:'Weak GPS signal / indoors'
+ })
+ assert.equal(outOfRangeAccepted.ok,true)
+ if(outOfRangeAccepted.ok){
+  assert.equal(outOfRangeAccepted.request.status,'completed')
+  assert.equal(outOfRangeAccepted.request.completionLocationStatus,'out_of_range_override')
+  assert.equal(isFlaggedCompletion(outOfRangeAccepted.request),true)
+  assert.deepEqual(outOfRangeAccepted.request.completionLocation,farAway)
+  assert.ok((outOfRangeAccepted.request.completionDistanceMeters??0)>300)
+  assert.equal(outOfRangeAccepted.request.completionProblemNote,'Weak GPS signal / indoors')
+ }
+
+ // GPS-unavailable override with a reason is also accepted and flagged
+ const noGpsAccepted=completeTechnicianRequest(created.request,'tech-1',null,'2026-12-20T09:52:00Z',{
+  allowProblemOverride:true,problemNote:'Device GPS unavailable'
+ })
+ assert.equal(noGpsAccepted.ok,true)
+ if(noGpsAccepted.ok){
+  assert.equal(noGpsAccepted.request.status,'completed')
+  assert.equal(noGpsAccepted.request.completionLocationStatus,'gps_unavailable_override')
+  assert.equal(isFlaggedCompletion(noGpsAccepted.request),true)
+  assert.equal(noGpsAccepted.request.completionLocation,undefined)
+  assert.equal(noGpsAccepted.request.completionProblemNote,'Device GPS unavailable')
  }
 })
 

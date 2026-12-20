@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowRight,Camera,MapPin,Plus,Check,ShieldAlert,ShieldCheck} from 'lucide-react'
+import {ArrowLeft,ArrowRight,Camera,MapPin,Plus,Check,ShieldAlert,ShieldCheck,TriangleAlert} from 'lucide-react'
 import {serviceTypes,localDate,wardLabel,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {captureCurrentLocation,geolocationErrorMessage} from '../lib/geolocation'
@@ -9,6 +9,7 @@ import {
  completeTechnicianRequest,
  formatCoordinates,
  formatDistance,
+ isFlaggedCompletion,
  verifyCompletionLocation,
  type GeoPoint,
  type TechnicianRequest
@@ -19,6 +20,7 @@ import {useApp,displayName,id} from './store'
 import {FarmerModal} from './FarmerModal'
 import {AiDateSummary} from './AiDateSummary'
 import {useVisitTracker} from './LiveVisits'
+import {LOCATION_PROBLEM_REASONS} from './TechnicianCallPanel'
 import './easy-use.css'
 
 type Details={breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string}
@@ -41,6 +43,9 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
    :null
  )
  const [photo,setPhoto]=useState<string|null>(existing?.photo||null),[locating,setLocating]=useState(false)
+ const [gpsProblem,setGpsProblem]=useState(false)
+ const [overrideProblem,setOverrideProblem]=useState(false)
+ const [problemNote,setProblemNote]=useState('')
  const saving=useRef(false),locationRequest=useRef(0)
  const formRef=useRef<HTMLFormElement>(null)
  useEffect(()=>{const heading=formRef.current?.querySelector<HTMLElement>('h2');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}},[step])
@@ -54,6 +59,7 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
  const liveCheck=linkedRequest&&effectiveLocation
   ?verifyCompletionLocation(linkedRequest.applicantLocation,effectiveLocation,permittedRadius)
   :null
+ const hasLocationProblem=requiresLocationMatch&&(gpsProblem||(liveCheck!==null&&!liveCheck.allowed))
  const visibleDetails:readonly (keyof Details)[]=type==='ai'?['breed','bull','notes']:type==='vaccination'?['vaccine','dose','notes']:type==='treatment'?['symptoms','medicine','notes']:['notes']
  const matches=state.farmers.filter(f=>(ward==='all'||f.ward===Number(ward))&&[f.name,f.nameNe,f.phone,String(f.ward)].join(' ').toLowerCase().includes(search.toLowerCase()))
  const labels=[tr('किसान','Farmer'),tr('पशु','Animal'),tr('सेवा','Service'),tr('जाँच र सुरक्षित','Review and save')]
@@ -61,6 +67,7 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
  function chooseFarmer(next:string){
   if(next===farmer){setAdding(false);return}
   locationRequest.current++;tracker.stop();setGps(null);setPhoto(null);setLocating(false);setTag('');setFarmer(next);setAdding(false);setError('')
+  setGpsProblem(false);setOverrideProblem(false);setProblemNote('')
   const openForFarmer=(state.technicianRequests||[]).find(r=>r.farmerId===next&&r.status==='pending')
   setLinkedRequestId(openForFarmer?.id||'')
   if(openForFarmer){
@@ -85,11 +92,13 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
   if(request!==locationRequest.current)return null
   setLocating(false)
   if(!res.ok){
+   setGpsProblem(true)
    setError(requiresLocationMatch
     ?geolocationErrorMessage(res.reason,lang)
     :tr('GPS अनुमति वा स्थान उपलब्ध छैन। GPS बिना पनि सुरक्षित गर्न सक्नुहुन्छ।','Location unavailable. You can save without GPS.'))
    return null
   }
+  setGpsProblem(false)
   setGps(res.point)
   return res.point
  }
@@ -107,44 +116,78 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
    const logId=existing?.id||id()
 
    if(requiresLocationMatch&&linkedRequest){
-    if(!location||!verifyCompletionLocation(linkedRequest.applicantLocation,location,permittedRadius).allowed){
-     location=await capture()
-     if(!location)return
+    if(!overrideProblem&&(!location||!verifyCompletionLocation(linkedRequest.applicantLocation,location,permittedRadius).allowed)){
+     const fresh=await capture()
+     if(fresh)location=fresh
     }
     const check=verifyCompletionLocation(linkedRequest.applicantLocation,location,permittedRadius)
-    if(!check.allowed||check.distanceMeters===null){
+    if(check.allowed&&location&&check.distanceMeters!==null){
+     const result=completeTechnicianRequest(linkedRequest,activeUserId,location,new Date().toISOString(),{
+      permittedRadiusMeters:permittedRadius,
+      linkedLogId:logId
+     })
+     if(!result.ok){
+      setError(tr('स्थान प्रमाणित हुन सकेन।','Location verification failed.'))
+      return
+     }
+     completedRequestUpdate=result.request
+     verifiedMeta={
+      applicantLat:linkedRequest.applicantLocation.lat,
+      applicantLng:linkedRequest.applicantLocation.lng,
+      distanceMeters:check.distanceMeters,
+      permittedRadiusMeters:check.permittedRadiusMeters,
+      verified:true,
+      status:'verified'
+     }
+    }else if(overrideProblem){
+     const trimmedNote=problemNote.trim()
+     if(!trimmedNote){
+      setError(tr('समस्याको कारण छान्नुहोस् वा लेख्नुहोस्।','Please select or enter the reason for the location problem.'))
+      return
+     }
+     const result=completeTechnicianRequest(linkedRequest,activeUserId,location??null,new Date().toISOString(),{
+      permittedRadiusMeters:permittedRadius,
+      linkedLogId:logId,
+      allowProblemOverride:true,
+      problemNote:trimmedNote
+     })
+     if(!result.ok){
+      setError(tr('सेवा सम्पन्न सुरक्षित गर्न सकिएन।','Could not save problem completion.'))
+      return
+     }
+     completedRequestUpdate=result.request
+     verifiedMeta={
+      applicantLat:linkedRequest.applicantLocation.lat,
+      applicantLng:linkedRequest.applicantLocation.lng,
+      distanceMeters:check.distanceMeters,
+      permittedRadiusMeters:check.permittedRadiusMeters,
+      verified:false,
+      status:result.request.completionLocationStatus,
+      problemNote:trimmedNote
+     }
+    }else{
      const dist=check.distanceMeters
      setError(check.reason==='out_of_range'&&dist!=null
       ?tr(
-       `स्थान मिलेन! तपाईं निवेदकको घरबाट ${formatDistance(dist,'ne')} टाढा हुनुहुन्छ। यो अनुरोध सम्पन्न गर्न ${check.permittedRadiusMeters} मि. (घर क्षेत्र) भित्र हुनुपर्छ।`,
-       `Location mismatch! You are ${formatDistance(dist,'en')} away from the applicant's house. Move within ${check.permittedRadiusMeters} m (house area) to save as completed.`
+       `स्थान मिलेन! तपाईं निवेदकको घरबाट ${formatDistance(dist,'ne')} टाढा हुनुहुन्छ (अधिकतम ${check.permittedRadiusMeters} मि.)। समस्या परेको भए तल कारण लेखेर सम्पन्न गर्न सक्नुहुन्छ — तपाईंको स्थान प्रशासनले हेर्नेछ।`,
+       `Location mismatch! You are ${formatDistance(dist,'en')} away from the applicant's house (max ${check.permittedRadiusMeters} m). If a problem occurred, enable the problem option below to still complete — administration will see your completion location.`
       )
-      :tr('अनुरोध सम्पन्न गर्न निवेदकको स्थानसँग मिल्ने GPS आवश्यक छ।','A matching GPS location is required to mark this request completed.'))
+      :tr(
+       'GPS स्थान लिन सकिएन। समस्या परेको भए तल कारण लेखेर सम्पन्न गर्न सक्नुहुन्छ।',
+       'GPS location could not be captured. If a problem occurred, enable the problem option below to still complete.'
+      ))
      return
     }
-    const result=completeTechnicianRequest(linkedRequest,activeUserId,location,new Date().toISOString(),{
-     permittedRadiusMeters:permittedRadius,
-     linkedLogId:logId
-    })
-    if(!result.ok){
-     setError(tr('स्थान प्रमाणित हुन सकेन।','Location verification failed.'))
-     return
-    }
-    completedRequestUpdate=result.request
+   }else if(linkedRequest?.status==='completed'){
+    const flagged=isFlaggedCompletion(linkedRequest)
     verifiedMeta={
      applicantLat:linkedRequest.applicantLocation.lat,
      applicantLng:linkedRequest.applicantLocation.lng,
-     distanceMeters:check.distanceMeters,
-     permittedRadiusMeters:check.permittedRadiusMeters,
-     verified:true
-    }
-   }else if(linkedRequest?.status==='completed'&&linkedRequest.completionDistanceMeters!=null){
-    verifiedMeta={
-     applicantLat:linkedRequest.applicantLocation.lat,
-     applicantLng:linkedRequest.applicantLocation.lng,
-     distanceMeters:linkedRequest.completionDistanceMeters,
+     distanceMeters:linkedRequest.completionDistanceMeters??null,
      permittedRadiusMeters:linkedRequest.permittedRadiusMeters,
-     verified:true
+     verified:!flagged,
+     status:linkedRequest.completionLocationStatus??'verified',
+     ...(linkedRequest.completionProblemNote?{problemNote:linkedRequest.completionProblemNote}:{})
     }
     if(!location&&linkedRequest.completionLocation)location=linkedRequest.completionLocation
    }
@@ -183,7 +226,9 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
    }))
    completed=true
    notify(completedRequestUpdate
-    ?tr('स्थान प्रमाणित भयो र सेवा सुरक्षित गरियो।','Location verified and service saved.')
+    ?(isFlaggedCompletion(completedRequestUpdate)
+     ?tr('सम्पन्न सुरक्षित गरियो। तपाईंले सम्पन्न गरेको स्थान प्रशासनले हेर्न सक्नेछ।','Completed and saved. Your completion location is recorded for administration review.')
+     :tr('स्थान प्रमाणित भयो र सेवा सुरक्षित गरियो।','Location verified and service saved.'))
     :t('local'))
    onSaved()
   }finally{
@@ -223,20 +268,44 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
   <p className="location-meta">
    {tr('निवेदकको स्थान','Applicant coordinates')}: {formatCoordinates(linkedRequest.applicantLocation)} · {tr(`अनुमति दायरा ${permittedRadius} मि.`,`Permitted house range ${permittedRadius} m`)}
   </p>
-  {linkedRequest.status==='completed'&&linkedRequest.completionDistanceMeters!=null?<p className="verified-note">
-   <ShieldCheck size={17}/> {tr(`स्थान पहिले नै प्रमाणित भयो (${formatDistance(linkedRequest.completionDistanceMeters,'ne')})`,`Already location-verified (${formatDistance(linkedRequest.completionDistanceMeters,'en')})`)}
-  </p>:requiresLocationMatch?<>
+  {linkedRequest.status==='completed'?(isFlaggedCompletion(linkedRequest)?<p className="flagged-note">
+   <TriangleAlert size={17}/> {tr('स्थान फरक सहित सम्पन्न (प्रशासन जाँच)','Completed with location problem (admin review)')}
+  </p>:<p className="verified-note">
+   <ShieldCheck size={17}/> {linkedRequest.completionDistanceMeters!=null?tr(`स्थान पहिले नै प्रमाणित भयो (${formatDistance(linkedRequest.completionDistanceMeters,'ne')})`,`Already location-verified (${formatDistance(linkedRequest.completionDistanceMeters,'en')})`):tr('स्थान प्रमाणित भयो','Location verified')}
+  </p>):requiresLocationMatch?<>
    {liveCheck?.allowed&&liveCheck.distanceMeters!=null&&<p className="verified-note">
     <ShieldCheck size={17}/> {tr(`स्थान मिल्यो · निवेदकको घरबाट ${formatDistance(liveCheck.distanceMeters,'ne')} (${permittedRadius} मि. भित्र)`,`Location matches · ${formatDistance(liveCheck.distanceMeters,'en')} from applicant (within ${permittedRadius} m)`)}
    </p>}
    {liveCheck&&!liveCheck.allowed&&liveCheck.distanceMeters!=null&&<p className="reason location-mismatch">
     <ShieldAlert size={17}/> {tr(`दायरा बाहिर · निवेदकको घरबाट ${formatDistance(liveCheck.distanceMeters,'ne')} टाढा (अधिकतम ${permittedRadius} मि.)`,`Out of range · ${formatDistance(liveCheck.distanceMeters,'en')} away (max ${permittedRadius} m)`)}
    </p>}
-   {!liveCheck&&<p className="chart-caption">
-    {tr(`"सम्पन्न" सुरक्षित गर्न तपाईंको GPS स्थान निवेदकको घरबाट ${permittedRadius} मि. भित्र हुनुपर्छ।`,`To save as Completed, your live GPS must be within ${permittedRadius} m of the applicant's house.`)}
+   {!liveCheck&&!gpsProblem&&<p className="chart-caption">
+    {tr(`"सम्पन्न" सुरक्षित गर्दा निवेदकको घरबाट ${permittedRadius} मि. भित्र जाँच हुन्छ। समस्या परेमा तपाईंले सम्पन्न गरेको स्थान प्रशासनमा रेकर्ड हुन्छ।`,`Saving as Completed checks GPS within ${permittedRadius} m of the applicant's house. If a problem occurs, your completion location is recorded for administration.`)}
    </p>}
+   {hasLocationProblem&&<div className="problem-override-box">
+    <button
+     type="button"
+     className={overrideProblem?'warning-btn':'secondary'}
+     aria-pressed={overrideProblem}
+     onClick={()=>{setOverrideProblem(v=>!v);setError('')}}
+    >
+     <TriangleAlert size={17}/> {overrideProblem?tr('समस्यासहित सम्पन्न सक्रिय छ (स्थान प्रशासनमा जान्छ)','Problem override enabled (location sent to admin)'):tr('समस्या भयो — अझै सम्पन्न चिन्ह लगाउनुहोस् (स्थान प्रशासनमा जान्छ)','Problem occurred — still complete (send location to admin)')}
+    </button>
+    {overrideProblem&&<>
+     <div className="chips">
+      {LOCATION_PROBLEM_REASONS.map(([ne,en])=>{
+       const label=lang==='ne'?ne:en
+       return <button type="button" key={en} className={problemNote===label?'chip chosen':'chip'} onClick={()=>{setProblemNote(label);setError('')}}>{label}</button>
+      })}
+     </div>
+     <label>
+      {tr('समस्याको कारण','Problem reason')}
+      <input value={problemNote} onChange={e=>{setProblemNote(e.target.value);setError('')}} placeholder={tr('के समस्या भयो लेख्नुहोस्','Explain the location problem')}/>
+     </label>
+    </>}
+   </div>}
   </>:<p className="chart-caption">
-   {tr('भ्रमण सम्पन्न नभएको हुँदा स्थान मिलान अनिवार्य छैन।','Location match is enforced when marking the visit completed.')}
+   {tr('भ्रमण सम्पन्न नभएको हुँदा स्थान मिलान अनिवार्य छैन।','Location match is checked when marking the visit completed.')}
   </p>}
   <MapPreview
    lat={linkedRequest.applicantLocation.lat}
