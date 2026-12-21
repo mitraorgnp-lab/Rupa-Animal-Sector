@@ -111,6 +111,20 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
  assert.equal(report.locationAlerts.length,1)
  assert.equal(report.recordReviews[0].reviewerId,tech)
  assert.equal(report.technicianRequests.find(c=>c.id===followId).completionLocationStatus,'gps_unavailable_override')
+ // Phase 2: farmer update with structured animals and server-calculated payment batches.
+ await send(admin,[cmd('farmer_update',{...farm,name:'Updated Test',animalDetails:[{tag:'T1',species:'cow',breed:'Jersey',ageMonths:36},{tag:'G1',species:'goat',breed:'Local',ageMonths:12}]})])
+ const updatedFarm=(await snapshot()).farmers.find(f=>f.id===fid)
+ assert.equal(updatedFarm.name,'Updated Test')
+ assert.ok(updatedFarm.animalDetails.some(a=>a.tag==='G1'&&a.species==='goat'&&a.ageMonths===12))
+ const batchId=id(),todayStr=(await db.query("select (now() at time zone 'Asia/Kathmandu')::date::text d")).rows[0].d
+ await send(admin,[cmd('payment_batch',{id:batchId,technicianId:tech,periodLabel:'Test batch',startDate:todayStr,endDate:todayStr,status:'draft'})])
+ await assert.rejects(send(admin,[cmd('payment_batch',{id:id(),technicianId:tech,periodLabel:'Dup',startDate:todayStr,endDate:todayStr,status:'draft'})]),/Overlapping/)
+ await send(admin,[cmd('payment_batch',{id:batchId,technicianId:tech,periodLabel:'Test batch',startDate:todayStr,endDate:todayStr,status:'paid'})])
+ const batches=(await snapshot()).paymentBatches
+ assert.equal(batches.length,1)
+ assert.equal(batches[0].totalApprovedCount,1)
+ assert.equal(Number(batches[0].totalAmountNpr),125)
+ assert.equal(batches[0].status,'paid')
  await assert.rejects(send(admin,[cmd('service',log)]),/scope/)
  await login(other)
  await assert.rejects(db.query("insert into storage.objects values('service-photos',$1)",[photo]),/row-level security/)

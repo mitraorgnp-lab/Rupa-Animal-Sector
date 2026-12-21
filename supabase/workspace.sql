@@ -114,7 +114,11 @@ begin
     'id',f.id,'name',f.full_name,'nameNe',coalesce(f.full_name_ne,''),'phone',coalesce(f.phone,''),
     'tole',coalesce(f.tole,''),'ward',f.ward_no,'gpsLat',f.gps_lat,'gpsLng',f.gps_lng,
     'animals',(select coalesce(jsonb_agg(a.tag_no order by a.tag_no),'[]') from public.animals a
-      where a.farmer_id=f.id and a.tag_no is not null)) order by f.created_at desc),'[]') from farms f),
+      where a.farmer_id=f.id and a.tag_no is not null),
+    'animalDetails',(select coalesce(jsonb_agg(jsonb_build_object(
+      'id',a.id,'tag',a.tag_no,'species',a.species,'breed',coalesce(a.breed,''),'ageMonths',a.age_months
+    ) order by a.tag_no),'[]') from public.animals a where a.farmer_id=f.id and a.tag_no is not null)
+  ) order by f.created_at desc),'[]') from farms f),
   'rates',jsonb_build_object('ai',null,'pd',null,'vaccination',null,'treatment',null,'other',null)||
     coalesce((select jsonb_object_agg(rupa_private.ui_kind(k.service_type),k.rate_npr) from (
       select distinct on (service_type) service_type,rate_npr from public.service_rates
@@ -166,6 +170,12 @@ begin
     'travelSpeedKmh',s.travel_speed_kmh,'reportedLocation',case when s.reported_lat is not null then
       jsonb_build_object('lat',s.reported_lat,'lng',s.reported_lng,'accuracy',s.reported_accuracy_m) end)
     order by s.detected_at desc),'[]') from public.location_security_alerts s where me.role='admin'),
+  'paymentBatches',(select coalesce(jsonb_agg(jsonb_build_object(
+    'id',b.id,'technicianId',b.technician_id,'periodLabel',coalesce(b.period_label,''),
+    'startDate',b.start_date,'endDate',b.end_date,'totalApprovedCount',coalesce(b.total_approved_count,0),
+    'totalAmountNpr',coalesce(b.total_amount_npr,0),'status',b.status,'generatedBy',b.generated_by,
+    'generatedAt',b.generated_at) order by b.generated_at desc),'[]') from public.payment_batches b
+    where me.role='admin' or (me.role='technician' and b.technician_id=me.id)),
   'houseAreaRadiusMeters',cfg.radius,'requireAndroidAppForCompletion',cfg.android_only
  ) into result from rupa_private.settings cfg;
  return result;

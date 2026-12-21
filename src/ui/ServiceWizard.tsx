@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowRight,Camera,MapPin,Plus,Check,ShieldAlert,ShieldCheck,TriangleAlert} from 'lucide-react'
+import {ArrowLeft,ArrowRight,Camera,MapPin,Pencil,Plus,Check,ShieldAlert,ShieldCheck,TriangleAlert} from 'lucide-react'
 import {serviceTypes,localDate,wardLabel,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
-import {captureCurrentLocation,geolocationErrorMessage} from '../lib/geolocation'
+import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
 import {captureCheckout,checkoutError,checkoutTime,needsCheckout} from '../lib/checkout'
 import {ServicePhoto} from './ServicePhoto'
 import {compressImage} from '../lib/imageCompress'
@@ -30,19 +30,20 @@ import {FarmerModal} from './FarmerModal'
 import {AiDateSummary} from './AiDateSummary'
 import {useVisitTracker} from './LiveVisits'
 import {LOCATION_PROBLEM_REASONS} from './TechnicianCallPanel'
+import type {FollowUpVisitPreset} from './FollowUpInbox'
 import './easy-use.css'
 
 type Details={breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string}
 const detailKeys=['breed','bull','symptoms','medicine','vaccine','dose','notes'] as const
-export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;initialRequest?:TechnicianRequest;onSaved:()=>void}){
+export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing?:Log;initialRequest?:TechnicianRequest;preset?:FollowUpVisitPreset;onSaved:()=>void}){
  const {state,setState,saveVisit,shared,t,lang,notify,activeUserId}=useApp()
  const original=useRef(existing)
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
- const [step,setStep]=useState(0),[error,setError]=useState(''),[adding,setAdding]=useState(false)
- const [farmer,setFarmer]=useState(existing?.farmerId||initialRequest?.farmerId||''),[search,setSearch]=useState(''),[ward,setWard]=useState('all')
+ const [step,setStep]=useState(0),[error,setError]=useState(''),[adding,setAdding]=useState(false),[editingFarmer,setEditingFarmer]=useState(false)
+ const [farmer,setFarmer]=useState(existing?.farmerId||initialRequest?.farmerId||preset?.farmerId||''),[search,setSearch]=useState(''),[ward,setWard]=useState('all')
  const [linkedRequestId,setLinkedRequestId]=useState(existing?.requestId||initialRequest?.id||'')
- const [species,setSpecies]=useState(existing?.species||'cow'),[tag,setTag]=useState(existing?.animalTag||initialRequest?.animalTag||'')
- const [type,setType]=useState<ServiceType>(existing?.type||initialRequest?.serviceType||'ai'),[date,setDate]=useState(existing?.date||localDate())
+ const [species,setSpecies]=useState(existing?.species||preset?.species||'cow'),[tag,setTag]=useState(existing?.animalTag||initialRequest?.animalTag||preset?.animalTag||'')
+ const [type,setType]=useState<ServiceType>(existing?.type||initialRequest?.serviceType||preset?.type||'ai'),[date,setDate]=useState(existing?.date||localDate())
  const [feedback,setFeedback]=useState(existing?.feedback||'completed')
  const [details,setDetails]=useState<Details>(()=>Object.fromEntries(detailKeys.map(k=>[k,existing?.[k]||(k==='notes'?initialRequest?.notes||'':'')])) as Details)
  const [gps,setGps]=useState<VerifiedGeoPoint|null>(
@@ -171,9 +172,13 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
    const logId=existing?.id||id()
 
    if(requiresLocationMatch&&linkedRequest){
-    const request=locationRequest.current+1
-    location=await capture()
-    if(request!==locationRequest.current)return
+    const runtimeSource=detectLocationBridge()
+    const skipRedundantGps=overrideProblem&&gpsProblem&&!location&&!isNativeAndroidSource(runtimeSource)
+    if(!skipRedundantGps){
+     const request=locationRequest.current+1
+     location=await capture()
+     if(request!==locationRequest.current)return
+    }
     const check=verifyCompletionLocation(linkedRequest.applicantLocation,location,permittedRadius)
     const baseOptions={
      permittedRadiusMeters:permittedRadius,
@@ -347,7 +352,7 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
    {farmerOpenRequests.map(r=><option key={r.id} value={r.id}>{t(r.serviceType)}{r.animalTag?` · ${r.animalTag}`:''} · {r.requestedDate} ({tr(`दायरा ${permittedRadius} मि.`,`Range ${permittedRadius} m`)})</option>)}
   </select>
  </label>}
- <button type="button" className="secondary" onClick={()=>setAdding(true)}><Plus size={18}/>{t('addFarmer')}</button></>}
+ <div className="inline-actions"><button type="button" className="secondary" onClick={()=>setAdding(true)}><Plus size={18}/>{t('addFarmer')}</button>{selected&&<button type="button" className="secondary" onClick={()=>setEditingFarmer(true)}><Pencil size={16}/>{tr('किसान / पशु सम्पादन','Edit farmer / animals')}</button>}</div></>}
  {step===1&&<><h2>{tr('पशु छान्नुहोस्','Choose the animal')}</h2><div className="easy-choices">{[['cow',tr('गाई','Cow')],['buffalo',tr('भैंसी','Buffalo')],['goat',tr('बाख्रा','Goat')]].map(([v,label])=><button type="button" key={v} aria-pressed={species===v} className={species===v?'easy-choice selected':'easy-choice'} onClick={()=>setSpecies(v)}>{label}</button>)}</div>
  <div className="easy-choices">{selected?.animals.map(a=><button type="button" key={a} aria-pressed={tag===a} className={tag===a?'easy-choice selected':'easy-choice'} onClick={()=>setTag(a)}>{a}</button>)}</div>
  <label>{tr('पशुको ट्याग नम्बर','Animal tag number')}<input value={tag} onChange={e=>setTag(e.target.value)} placeholder={tr('नयाँ ट्याग भए लेख्नुहोस्','Enter a new tag if needed')}/></label></>}
@@ -424,5 +429,5 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
  {state.rates[type]===null&&<p className="reason">{tr('प्रशासनको रिपोर्ट पृष्ठमा यो सेवाको दर तोक्नुहोस्।','Set this service rate in administration reports first.')}</p>}</>}
  {error&&<p className="reason" role="alert">{error}</p>}
  <div className="wizard-actions">{step>0&&<button type="button" disabled={checkingOut||locating} className="secondary" onClick={back}><ArrowLeft size={20}/>{tr('पछाडि','Back')}</button>}<button className="primary" type="submit" disabled={checkingOut||locating}>{step===3?<><Check size={20}/>{checkingOut?tr('स्थान लिँदै…','Locating…'):checkout?tr('चेकआउट र सुरक्षित','Check out and save'):t('save')}</>:<>{tr('अगाडि','Next')} <ArrowRight size={20}/></>}</button></div>
- </form>{adding&&<FarmerModal onClose={()=>setAdding(false)} onAdded={chooseFarmer}/>}</>
+ </form>{adding&&<FarmerModal onClose={()=>setAdding(false)} onAdded={chooseFarmer}/>}{editingFarmer&&selected&&<FarmerModal existing={selected} onClose={()=>setEditingFarmer(false)}/>}</>
 }

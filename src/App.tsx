@@ -15,7 +15,8 @@ const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=
 const fieldNav=[['home',Home],['log',ClipboardPlus],['logs',FileText],['profile',UserRound]] as const
 const adminNav=[['overview',LayoutDashboard],['queue',ClipboardCheck],['users',Users],['directory',Contact],['reports',ChartNoAxesCombined]] as const
 function Shell(){
- const {t,lang,install,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
+ const {state,t,lang,install,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
+ const pendingApprovals=state.logs.filter(l=>l.status==='pending').length
  const [path,setPath]=useState(location.pathname)
  const [drawer,setDrawer]=useState(false),[collapsed,setCollapsed]=useState(false)
  const profile=workspaceUsers.find(u=>u.id===activeUserId&&u.active)
@@ -33,7 +34,7 @@ function Shell(){
  return <div className={'app '+(admin?'admin-app':'field-app')}>
  <header className="topbar"><div className="brand-lockup">{admin&&<button className="icon-button menu-toggle" aria-label={t('menu')} onClick={()=>{if(window.innerWidth<900)setDrawer(!drawer);else setCollapsed(!collapsed)}}><Menu/></button>}<img src="/icon.svg" alt=""/><div><strong>{t('brand')}</strong><small>{t('subtitle')}</small></div></div><div className="header-actions"><LanguageSwitch/><button className="secondary compact" onClick={shared?shared.signOut:()=>navigate('/start')}><UserRound size={17}/>{shared?t('logout'):lang==='ne'?'कार्य क्षेत्र बदल्नुहोस्':'Change workspace'}</button></div></header>
  <SyncBar/>
- {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span></button>)}</aside></>}
+ {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}</aside></>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
  {farmer?<FarmerScreen/>:admin?<AdminScreen page={adminPage}/>:<FieldScreen page={fieldPage} navigate={p=>navigate('/field/'+p)} onLogout={shared?shared.signOut:()=>navigate('/start')} install={install}/>}
  </motion.main></AnimatePresence>

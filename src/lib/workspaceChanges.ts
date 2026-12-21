@@ -1,5 +1,5 @@
 import type {State} from '../ui/store'
-import type {Log,Farmer,ServiceType} from '../data/records'
+import type {Log,Farmer,PaymentBatchRecord,ServiceType} from '../data/records'
 import type {TechnicianRequest} from './technicianRequests'
 import type {FollowUpResponse} from './followUps'
 import type {RecordReview} from './recordReviews'
@@ -8,6 +8,7 @@ import type {LocationSecurityAlert} from './locationIntegrity'
 export type Versioned<T>=T&{revision?:string}
 export type Change=
  |{kind:'farmer';data:Farmer}
+ |{kind:'farmer_update';data:Farmer}
  |{kind:'rate';data:{type:ServiceType;amount:number|null}}
  |{kind:'service';data:Versioned<Log>}
  |{kind:'decision';data:Pick<Versioned<Log>,'id'|'status'|'reason'|'revision'>}
@@ -16,6 +17,7 @@ export type Change=
  |{kind:'read';data:{eventId:string}}
  |{kind:'review';data:RecordReview}
  |{kind:'alert';data:LocationSecurityAlert}
+ |{kind:'payment_batch';data:PaymentBatchRecord}
  |{kind:'settings';data:{radius?:number;android?:boolean}}
 
 export interface Batch {
@@ -25,14 +27,35 @@ export interface Batch {
  operation:string
  commands:Change[]
  offline:boolean
+ queuedAt?:string
+}
+
+function farmerEditedDirectly(before:Farmer,after:Farmer,serviceFarmers:Set<string>):boolean{
+ if(before.name!==after.name||before.nameNe!==after.nameNe||before.phone!==after.phone||
+    before.ward!==after.ward||before.tole!==after.tole)return true
+ if(JSON.stringify(before.animalDetails||[])!==JSON.stringify(after.animalDetails||[]))return true
+ if(!serviceFarmers.has(after.id)&&JSON.stringify(before.animals)!==JSON.stringify(after.animals))return true
+ return false
 }
 
 export function changes(prev:State,next:State):Change[]{
  const result:Change[]=[]
  if(prev.users!==next.users)throw new Error('Manage identities through Supabase')
+
+ const prevLogs=new Map(prev.logs.map(l=>[l.id,l as Versioned<Log>]))
+ const serviceFarmers=new Set<string>()
+ for(const log of next.logs){
+  const before=prevLogs.get(log.id)
+  if(log!==before&&!(before&&log.status!=='pending'))serviceFarmers.add(log.farmerId)
+ }
+
  if(prev.farmers!==next.farmers){
-  const known=new Set(prev.farmers.map(f=>f.id))
-  for(const data of next.farmers)if(!known.has(data.id))result.push({kind:'farmer',data})
+  const byId=new Map(prev.farmers.map(f=>[f.id,f]))
+  for(const data of next.farmers){
+   const before=byId.get(data.id)
+   if(!before)result.push({kind:'farmer',data})
+   else if(data!==before&&farmerEditedDirectly(before,data,serviceFarmers))result.push({kind:'farmer_update',data})
+  }
  }
  for(const type of Object.keys(next.rates) as ServiceType[]){
   if(next.rates[type]!==prev.rates[type])result.push({kind:'rate',data:{type,amount:next.rates[type]}})
@@ -43,9 +66,8 @@ export function changes(prev:State,next:State):Change[]{
  for(const data of next.technicianRequests||[]){
   if(data!==calls.get(data.id))result.push({kind:'call',data})
  }
- const logs=new Map(prev.logs.map(l=>[l.id,l as Versioned<Log>]))
  for(const log of next.logs){
-  const before=logs.get(log.id)
+  const before=prevLogs.get(log.id)
   if(log===before)continue
   if(before&&log.status!=='pending')result.push({kind:'decision',data:{id:log.id,status:log.status,reason:log.reason,revision:before.revision}})
   else result.push({kind:'service',data:{...log,revision:before?.revision}})
@@ -58,6 +80,10 @@ export function changes(prev:State,next:State):Change[]{
  for(const data of next.recordReviews||[])if(!reviews.has(data))result.push({kind:'review',data})
  const alerts=new Set(prev.locationAlerts)
  for(const data of next.locationAlerts||[])if(!alerts.has(data))result.push({kind:'alert',data})
+ const prevBatches=new Map(prev.paymentBatches?.map(b=>[b.id,b]))
+ for(const data of next.paymentBatches||[]){
+  if(data!==prevBatches.get(data.id))result.push({kind:'payment_batch',data})
+ }
  return result
 }
 

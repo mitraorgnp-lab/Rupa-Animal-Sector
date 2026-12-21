@@ -6,6 +6,8 @@ declare
  item jsonb; x jsonb; action_name text;
  key_id uuid; fid uuid; tag text; c public.technician_requests;
  loc jsonb; info jsonb; event_kind_value text;
+ animal_item jsonb; farm_row public.farmers; batch_row public.payment_batches;
+ b_tech uuid; b_start date; b_end date; b_count int; b_total numeric(12,2);
 begin
  if actor is distinct from auth.uid() or actor is null then raise exception 'Wrong session'; end if;
  select * into strict me from public.profiles where id=actor and is_active for share;
@@ -26,9 +28,52 @@ begin
    then raise exception 'Invalid farmer or ward'; end if;
    insert into public.farmers(id,full_name,full_name_ne,phone,tole,ward_no,created_by)
     values(key_id,trim(x->>'name'),x->>'nameNe',x->>'phone',x->>'tole',(x->>'ward')::int,me.id);
-   for tag in select distinct trim(value) from jsonb_array_elements_text(x->'animals') where trim(value)<>'' loop
-    insert into public.animals(farmer_id,tag_no,species,species_pending) values(key_id,tag,'other',true);
-   end loop;
+   if jsonb_typeof(x->'animalDetails')='array' and jsonb_array_length(x->'animalDetails')>0 then
+    for animal_item in select value from jsonb_array_elements(x->'animalDetails') loop
+     tag:=nullif(trim(animal_item->>'tag'),'');
+     if tag is not null then
+      insert into public.animals(farmer_id,tag_no,species,breed,age_months,species_pending)
+      values(key_id,tag,coalesce(nullif(animal_item->>'species',''),'other')::public.animal_species,
+       nullif(trim(animal_item->>'breed'),''),nullif(trim(coalesce(animal_item->>'ageMonths','')),'')::int,false);
+     end if;
+    end loop;
+   else
+    for tag in select distinct trim(value) from jsonb_array_elements_text(x->'animals') where trim(value)<>'' loop
+     insert into public.animals(farmer_id,tag_no,species,species_pending) values(key_id,tag,'other',true);
+    end loop;
+   end if;
+  when 'farmer_update' then
+   if me.role='farmer' or nullif(trim(x->>'name'),'') is null or (x->>'ward') is null then
+    raise exception 'Invalid farmer details'; end if;
+   select * into farm_row from public.farmers where id=key_id for update;
+   if farm_row.id is null or (me.role='technician' and (
+     not coalesce(farm_row.ward_no=any(me.assigned_wards),false) or
+     not coalesce((x->>'ward')::int=any(me.assigned_wards),false)))
+   then raise exception 'Farmer outside assigned ward'; end if;
+   update public.farmers set full_name=trim(x->>'name'),full_name_ne=x->>'nameNe',
+    phone=x->>'phone',tole=x->>'tole',ward_no=(x->>'ward')::int where id=key_id;
+   if jsonb_typeof(x->'animalDetails')='array' then
+    for animal_item in select value from jsonb_array_elements(x->'animalDetails') loop
+     tag:=nullif(trim(animal_item->>'tag'),'');
+     if tag is not null then
+      if exists(select 1 from public.animals where lower(trim(tag_no))=lower(tag) and farmer_id=key_id) then
+       update public.animals set species=coalesce(nullif(animal_item->>'species',''),'other')::public.animal_species,
+        breed=nullif(trim(animal_item->>'breed'),''),age_months=nullif(trim(coalesce(animal_item->>'ageMonths','')),'')::int,species_pending=false
+        where farmer_id=key_id and lower(trim(tag_no))=lower(tag);
+      else
+       insert into public.animals(farmer_id,tag_no,species,breed,age_months,species_pending)
+       values(key_id,tag,coalesce(nullif(animal_item->>'species',''),'other')::public.animal_species,
+        nullif(trim(animal_item->>'breed'),''),(animal_item->>'ageMonths')::int,false);
+      end if;
+     end if;
+    end loop;
+   else
+    for tag in select distinct trim(value) from jsonb_array_elements_text(x->'animals') where trim(value)<>'' loop
+     if not exists(select 1 from public.animals where lower(trim(tag_no))=lower(tag) and farmer_id=key_id) then
+      insert into public.animals(farmer_id,tag_no,species,species_pending) values(key_id,tag,'other',true);
+     end if;
+    end loop;
+   end if;
   when 'rate' then
    if me.role<>'admin' then raise exception 'Administrator required'; end if;
    if x->>'amount' is null then
@@ -120,6 +165,30 @@ begin
     insert into public.registry_reviews(farmer_id,reviewer_id,result,note,record_snapshot)
      values(key_id,me.id,x->>'result',x->>'note',x->'recordSnapshot');
    else raise exception 'Review outside assigned scope'; end if;
+  when 'payment_batch' then
+   if me.role<>'admin' then raise exception 'Administrator required'; end if;
+   select * into batch_row from public.payment_batches where id=key_id for update;
+   if batch_row.id is null then
+    b_tech:=(x->>'technicianId')::uuid;
+    b_start:=(x->>'startDate')::date;
+    b_end:=(x->>'endDate')::date;
+    if b_tech is null or b_start is null or b_end is null or b_end<b_start
+     or not exists(select 1 from public.profiles where id=b_tech and role='technician')
+    then raise exception 'Invalid payment batch period or technician'; end if;
+    if exists(select 1 from public.payment_batches where technician_id=b_tech and not (end_date<b_start or start_date>b_end))
+    then raise exception 'Overlapping payment batch already exists'; end if;
+    select count(*)::int, coalesce(sum(applied_rate),0)::numeric(12,2) into b_count, b_total
+     from public.service_logs
+     where technician_id=b_tech and status='approved' and not is_historical and service_date between b_start and b_end;
+    if b_count=0 then raise exception 'No approved services in selected payout period'; end if;
+    insert into public.payment_batches(id,technician_id,period_label,start_date,end_date,total_approved_count,total_amount_npr,status,generated_by)
+    values(key_id,b_tech,coalesce(nullif(trim(x->>'periodLabel'),''),b_start::text||' - '||b_end::text),
+     b_start,b_end,b_count,b_total,'draft',me.id);
+   elsif batch_row.status='draft' and x->>'status'='paid' then
+    update public.payment_batches set status='paid' where id=key_id;
+   elsif batch_row.status='paid' and x->>'status'='paid' then
+    null;
+   else raise exception 'Invalid payment batch update'; end if;
   else raise exception 'Unknown workspace action';
   end case;
  end loop;

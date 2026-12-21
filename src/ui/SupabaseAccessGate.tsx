@@ -1,8 +1,9 @@
 import {useEffect,useEffectEvent,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {supabase} from '../lib/supabaseClient'
+import {clearOwnerSnapshot,loadSnapshot,saveCachedProfile,type CachedProfile} from '../lib/sharedDatabase'
 import {SharedCheckoutForm,SharedCheckoutHistory} from './SharedCheckouts'
-import {sharedWorkspace} from '../lib/supabaseConfig'
+import {sharedWorkspace,supabaseUrl} from '../lib/supabaseConfig'
 import {SharedWorkspace} from './SharedWorkspace'
 import {AccountSignIn} from './AccountSignIn'
 import './workspace-start.css'
@@ -40,16 +41,31 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    currentUser=session.user.id
    const {data,error:profileError}=await client.from('profiles').select('id,role,is_active,full_name,assigned_wards').eq('id',session.user.id).maybeSingle()
    if(!mounted||version!==request)return
-   if(profileError){setError(sessionText('Unable to verify your account. Check the database setup or contact an administrator.','तपाईंको खाता प्रमाणित गर्न सकिएन। डाटाबेस सेटअप जाँच्नुहोस् वा प्रशासकलाई सम्पर्क गर्नुहोस्।'));setStatus('signed_out');return}
+   const ownerKey=supabaseUrl+'|'+session.user.id
+   if(profileError){
+    if(sharedWorkspace&&!navigator.onLine){
+     const cached=await loadSnapshot(ownerKey)
+     if(mounted&&version===request&&cached?.profile&&cached.profile.id===session.user.id&&cached.state){
+      setError('')
+      setProfile(cached.profile)
+      setStatus('authenticated')
+      return
+     }
+    }
+    setError(sessionText('Unable to verify your account. Check the database setup or contact an administrator.','तपाईंको खाता प्रमाणित गर्न सकिएन। डाटाबेस सेटअप जाँच्नुहोस् वा प्रशासकलाई सम्पर्क गर्नुहोस्।'));setStatus('signed_out');return
+   }
    if(!data||typeof data.id!=='string'||data.is_active!==true||!isAccessRole(data.role)){
     setError(sessionText('This account is not active in this workspace. Contact an administrator.','यो खाता कार्यक्षेत्रमा सक्रिय छैन। प्रशासकलाई सम्पर्क गर्नुहोस्।'))
+    await clearOwnerSnapshot(ownerKey)
     await client.auth.signOut()
     if(mounted)setStatus('signed_out')
     return
    }
    setError('')
    const wards:number[]=Array.isArray(data.assigned_wards)?data.assigned_wards.filter(n=>Number.isInteger(n)&&n>=1&&n<=7):[]
-   setProfile({id:data.id,role:data.role,is_active:true,full_name:typeof data.full_name==='string'?data.full_name:null,wards})
+   const verifiedProfile:CachedProfile={id:data.id,role:data.role,is_active:true,full_name:typeof data.full_name==='string'?data.full_name:null,wards}
+   if(sharedWorkspace)await saveCachedProfile(ownerKey,verifiedProfile)
+   setProfile(verifiedProfile)
    setStatus('authenticated')
   }
   const {data:{subscription}}=client.auth.onAuthStateChange((_event,session)=>{
@@ -84,6 +100,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
 
  async function signOut(){
   if(!client)return
+  if(profile)await clearOwnerSnapshot(supabaseUrl+'|'+profile.id)
   sessionStorage.removeItem('rupa-edit-log')
   sessionStorage.removeItem('rupa-request-id')
   setProfile(null);setStatus('signed_out')

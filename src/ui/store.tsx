@@ -1,13 +1,14 @@
 import React,{createContext,useContext,useState,useEffect} from 'react'
-import {type User,type Farmer,type Log,type ServiceType} from '../data/records'
+import {type User,type Farmer,type Log,type PaymentBatchRecord,type ServiceType} from '../data/records'
 import {words,type Word} from './strings'
 import type {FollowUpResponse} from '../lib/followUps'
 import type {RecordReview} from '../lib/recordReviews'
 import type {TechnicianRequest} from '../lib/technicianRequests'
 import type {LocationSecurityAlert} from '../lib/locationIntegrity'
+import type {Batch} from '../lib/workspaceChanges'
 export type Language='ne'|'en'
-export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean}
-const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[]})
+export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean}
+const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[],paymentBatches:[]})
 function load():State{try{const raw=localStorage.getItem('rupa-workspace-v3');return raw?JSON.parse(raw):initial()}catch{return initial()}}
 function useStoreValue(){
  const [state,setState]=useState<State>(load)
@@ -60,7 +61,7 @@ function useStoreValue(){
 }
 interface InstallEvent extends Event {prompt:()=>Promise<void>}
 export type Store=ReturnType<typeof useStoreValue>&{shared?:{
- signOut:()=>void;refresh:()=>void;busy:boolean;pending:number;error:string;discard:()=>void
+ signOut:()=>void;refresh:()=>void;busy:boolean;pending:number;error:string;discard:()=>void;lastSyncedAt:string|null;queuedBatches:Batch[]
 }}
 export const Context=createContext<Store|null>(null)
 export function StoreProvider({children}:{children:React.ReactNode}){const value=useStoreValue();return <Context.Provider value={value}>{children}</Context.Provider>}

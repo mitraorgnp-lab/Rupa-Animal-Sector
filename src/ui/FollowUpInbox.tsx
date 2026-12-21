@@ -1,7 +1,8 @@
 import {useEffect,useState} from 'react'
-import {Bell,Check,MapPin,MessageCircle} from 'lucide-react'
-import {localDate,type ServiceType} from '../data/records'
-import {dueFollowUps,followUpMessages,followUpChoices,type FollowUpChoice,type FollowUpKind} from '../lib/followUps'
+import {Bell,CalendarClock,Check,ClipboardPlus,MapPin,MessageCircle} from 'lucide-react'
+import {localDate,wardLabel,type ServiceType} from '../data/records'
+import {dueFollowUps,upcomingFollowUps,followUpKindLabels,followUpMessages,followUpChoices,type FollowUpChoice,type FollowUpKind} from '../lib/followUps'
+import {formatBilingualDate} from '../lib/nepaliDates'
 import {captureCurrentLocation,geolocationErrorMessage} from '../lib/geolocation'
 import {clampHouseRadius,createTechnicianRequest,formatCoordinates} from '../lib/technicianRequests'
 import {useApp,displayName,id} from './store'
@@ -109,4 +110,58 @@ export function FollowUpResponses({technicianId}:{technicianId?:string}){
  return <section className="panel follow-up-panel"><h2><MessageCircle size={20}/> {l===0?'किसानका जवाफ':'Farmer responses'}</h2>
  {!responses.length&&<p>{l===0?'अहिलेसम्म कुनै जवाफ छैन।':'No responses yet.'}</p>}
  <div className="follow-up-list">{responses.map(r=>{const farmer=state.farmers.find(f=>f.id===r.farmerId);const log=state.logs.find(x=>x.id===r.logId);return <article className="follow-up-card" key={r.eventId+':'+r.choice}><b>{displayName(farmer,lang)}</b><p>{r.respondedOn} · {followUpChoices[r.choice][l]}</p>{r.applicantLat!=null&&r.applicantLng!=null&&<p className="location-meta"><MapPin size={14}/> {formatCoordinates({lat:r.applicantLat,lng:r.applicantLng})}</p>}<small>{log?.animalTag||log?.species||'—'} · AI {log?.date||'—'}</small></article>})}</div></section>
+}
+
+export interface FollowUpVisitPreset {
+ farmerId:string
+ animalTag?:string
+ type:ServiceType
+ species?:string
+}
+
+export function UpcomingFollowUps({farmerId,technicianId,onStartVisit}:{farmerId?:string;technicianId?:string;onStartVisit?:(preset:FollowUpVisitPreset)=>void}){
+ const {state,lang}=useApp()
+ const tr=(ne:string,en:string)=>lang==='ne'?ne:en
+ const l=lang==='ne'?0:1
+ const [daysAhead,setDaysAhead]=useState(14)
+ const scopedLogs=state.logs.filter(log=>(!farmerId||log.farmerId===farmerId)&&(!technicianId||log.userId===technicianId))
+ const events=upcomingFollowUps(scopedLogs,localDate(),daysAhead,state.followUpResponses)
+ return <section className="panel follow-up-panel">
+  <div className="row-between">
+   <h2><CalendarClock size={20}/> {tr('आगामी AI फलोअप तालिका','AI follow-up schedule')} {events.length>0&&<span className="follow-up-count">{events.length}</span>}</h2>
+   <div className="chips">
+    {[7,14,30].map(d=><button key={d} type="button" className={daysAhead===d?'chip chosen':'chip'} onClick={()=>setDaysAhead(d)}>{tr(`${d} दिन`,`${d}d`)}</button>)}
+   </div>
+  </div>
+  {!events.length?<p>{tr(`आगामी ${daysAhead} दिनभित्र कुनै AI फलोअप छैन।`,`No AI follow-ups due within the next ${daysAhead} days.`)}</p>:<div className="follow-up-list">
+   {events.map(ev=>{
+    const farmer=state.farmers.find(f=>f.id===ev.farmerId)
+    const timing=ev.daysUntil<0
+     ?tr(`${Math.abs(ev.daysUntil)} दिन ढिलो`,`${Math.abs(ev.daysUntil)}d overdue`)
+     :ev.daysUntil===0?tr('आज','Today')
+     :tr(`${ev.daysUntil} दिन बाँकी`,`In ${ev.daysUntil}d`)
+    return <article className="follow-up-card" key={ev.id}>
+     <div className="row-between">
+      <b>{followUpKindLabels[ev.kind][l]}{ev.animalTag?` · ${ev.animalTag}`:''}</b>
+      <span className={'status '+(ev.daysUntil<=0?'rejected':'pending')}>{timing}</span>
+     </div>
+     <p><small>{formatBilingualDate(ev.date,lang)}</small></p>
+     {!farmerId&&farmer&&<p>
+      <b>{displayName(farmer,lang)}</b> · {wardLabel(farmer.ward,lang)}
+      {farmer.phone?<> · <a className="phone-link" href={`tel:${farmer.phone}`}>{farmer.phone}</a></>:null}
+     </p>}
+     {onStartVisit&&<div className="inline-actions">
+      <button type="button" className="secondary compact" onClick={()=>onStartVisit({
+       farmerId:ev.farmerId,
+       animalTag:ev.animalTag,
+       type:serviceForFollowUp(ev.kind),
+       species:ev.species
+      })}>
+       <ClipboardPlus size={15}/> {ev.kind==='non_return'?tr('गर्भ परीक्षण (PD) दर्ता','Log PD check'):tr('फलोअप सेवा दर्ता','Log follow-up visit')}
+      </button>
+     </div>}
+    </article>
+   })}
+  </div>}
+ </section>
 }

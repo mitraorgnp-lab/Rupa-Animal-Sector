@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {changes,versioned,withVisit,type Batch} from '../lib/workspaceChanges'
-import {outbox,readWorkspace,sendBatch} from '../lib/sharedDatabase'
+import {listQueuedBatches,loadSnapshot,outbox,readWorkspace,saveSnapshot,sendBatch} from '../lib/sharedDatabase'
 import {supabaseUrl} from '../lib/supabaseConfig'
 import {Context,id,type State,type Store,type Language} from './store'
 import {words} from './strings'
@@ -18,6 +18,8 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
  const [online,setOnline]=useState(navigator.onLine)
  const [busy,setBusy]=useState(true)
  const [pending,setPending]=useState(0)
+ const [queuedBatches,setQueuedBatches]=useState<Batch[]>([])
+ const [lastSyncedAt,setLastSyncedAt]=useState<string|null>(null)
  const [error,setError]=useState('')
  const [verify,setVerify]=useState(false)
  const failedKey=useRef<number|null>(null)
@@ -34,14 +36,34 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
  }
  const queue=()=>outbox.where('owner').equals(owner)
  const failure=tr('सिङ्क हुन सकेन। जडान, अनुमति र अभिलेख जाँच्नुहोस्।','Sync failed. Check your connection, permissions and records.')
+
+ async function syncQueueCounts(){
+  const batches=await listQueuedBatches(owner)
+  if(!mounted.current)return batches.length
+  setQueuedBatches(batches)
+  setPending(batches.length)
+  return batches.length
+ }
+
+ async function hydrateFromCache(){
+  if(current.current)return
+  const cached=await loadSnapshot(owner)
+  if(!mounted.current||current.current)return
+  if(cached?.state){
+   current.current=cached.state
+   show(cached.state)
+   if(cached.lastSyncedAt)setLastSyncedAt(cached.lastSyncedAt)
+  }
+ }
+
  async function refresh(){
   if(!mounted.current)return
   if(running.current||writing.current){wake.current=true;return}
   running.current=true;setBusy(true)
   let sending:Batch|undefined
   try{
-   let count=await queue().count()
-   setPending(count)
+   await hydrateFromCache()
+   let count=await syncQueueCounts()
    if(!navigator.onLine)return
    while(count&&mounted.current){
     const batch=await queue().first()
@@ -51,14 +73,15 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
     await outbox.delete(batch.key!)
     sending=undefined
     failedKey.current=null
-    count=await queue().count()
-    setPending(count)
+    count=await syncQueueCounts()
    }
    if(!mounted.current||writing.current)return
    const version=generation.current
    const snapshot=await readWorkspace(client,actor)
    if(!mounted.current||generation.current!==version)return
-   current.current=snapshot;show(snapshot);setError('');setVerify(false)
+   const syncedAt=new Date().toISOString()
+   current.current=snapshot;show(snapshot);setLastSyncedAt(syncedAt);setError('');setVerify(false)
+   await saveSnapshot(owner,snapshot,{lastSyncedAt:syncedAt})
   }catch(e){
    const code=(e as {code?:string}).code
    const message=(e as {message?:string}).message
@@ -74,17 +97,21 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
    if(wake.current&&!writing.current){wake.current=false;void refresh()}
   }
  }
+
  useEffect(()=>{
   mounted.current=true
   const update=()=>{setOnline(navigator.onLine);void refresh()}
+  const onVisible=()=>{if(!document.hidden&&navigator.onLine)void refresh()}
   const install=(e:Event)=>{e.preventDefault();setInstall(e as Event&{prompt:()=>Promise<void>})}
-  const timer=window.setInterval(()=>{if(!document.hidden)void refresh()},30000)
+  const timer=window.setInterval(()=>{if(!document.hidden&&navigator.onLine)void refresh()},30000)
   window.addEventListener('online',update);window.addEventListener('offline',update)
+  document.addEventListener('visibilitychange',onVisible)
   window.addEventListener('beforeinstallprompt',install)
   void refresh()
   return ()=>{
    mounted.current=false;window.clearInterval(timer);clearTimeout(toast.current)
    window.removeEventListener('online',update);window.removeEventListener('offline',update)
+   document.removeEventListener('visibilitychange',onVisible)
    window.removeEventListener('beforeinstallprompt',install)
   }
  },[owner,lang])
@@ -97,14 +124,15 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
    const next=typeof update==='function'?update(before):update
    const commands=changes(before,next)
    if(!commands.length)return true
-   const batch:Batch={owner,actor,commands,operation:id(),offline:!navigator.onLine}
+   const batch:Batch={owner,actor,commands,operation:id(),offline:!navigator.onLine,queuedAt:new Date().toISOString()}
    const optimistic=versioned(next,batch)
    current.current=optimistic
    await outbox.add(batch)
+   await saveSnapshot(owner,optimistic)
    if(mounted.current){
     show(current.current)
-    setPending(n=>n+1)
-    notify(tr('सिङ्कका लागि राखियो।','Queued for sync.'))
+    await syncQueueCounts()
+    notify(navigator.onLine?tr('सिङ्कका लागि राखियो।','Queued for sync.'):tr('अफलाइन सुरक्षित भयो — इन्टरनेट आएपछि स्वतः सिङ्क हुन्छ।','Saved offline — will sync automatically when online.'))
    }
    return true
   }catch{
@@ -116,13 +144,15 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
    if(!writing.current)void refresh()
   }
  }
+
  async function discard(){
   if(running.current||writing.current||failedKey.current===null||!navigator.onLine)return
   if(!window.confirm(tr('असफल भएको पहिलो परिवर्तन समूह त्याग्ने हो? यो कार्य उल्टाउन सकिँदैन।','Discard the first failed submission, including any rows imported together? This cannot be undone.')))return
   await outbox.delete(failedKey.current)
   failedKey.current=null;current.current=undefined;show(undefined);void refresh()
  }
- const shared={signOut,refresh,busy,pending,error,discard}
+
+ const shared={signOut,refresh,busy,pending,error,discard,lastSyncedAt,queuedBatches}
  if(verify)return <AdminVerification client={client} lang={lang} verified={()=>{setVerify(false);void refresh()}} signOut={signOut}/>
  if(!state)return <main className="workspace-start"><section className="workspace-body auth-card">
   <h1>{t('brand')}</h1>
@@ -134,7 +164,7 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
  const value:Store={state,setState:update=>{void enqueue(update)},saveVisit:(log,existing,linked,completion)=>
    enqueue(s=>withVisit(s,log,existing,linked,completion)),
   lang,setLang,t,online,activeUserId:actor,workspaceUsers:state.users,setActiveUserId:()=>{},
-  install:async()=>{if(installEvent)await installEvent.prompt();else notify(t('installGuide'))},
+  install:async()=>{if(installEvent){await installEvent.prompt();setInstall(null)}else notify(t('installGuide'))},
   notice,notify,shared}
  return <Context.Provider value={value}>{children}</Context.Provider>
 }
