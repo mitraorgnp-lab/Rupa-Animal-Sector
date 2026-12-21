@@ -4,8 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test scripts/*.test.mjs",
+    "db:setup": "node scripts/setup-sql.mjs",
+    "backup:photos": "node scripts/backup-photos.mjs",
     "dev": "vite",
+    "dev:phase1": "vite --mode phase1 --host localhost --port 3000 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
@@ -33,6 +36,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/leaflet": "^1.9.23",

@@ -4,6 +4,7 @@ import {serviceTypes,localDate,wardLabel,type Log,type ServiceType} from '../dat
 import {estimateAiDates} from '../lib/aiDates'
 import {captureCurrentLocation,geolocationErrorMessage} from '../lib/geolocation'
 import {captureCheckout,checkoutError,checkoutTime,needsCheckout} from '../lib/checkout'
+import {ServicePhoto} from './ServicePhoto'
 import {compressImage} from '../lib/imageCompress'
 import {
  evaluateWebIntegrity,
@@ -34,7 +35,8 @@ import './easy-use.css'
 type Details={breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string}
 const detailKeys=['breed','bull','symptoms','medicine','vaccine','dose','notes'] as const
 export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;initialRequest?:TechnicianRequest;onSaved:()=>void}){
- const {state,setState,saveVisit,t,lang,notify,activeUserId}=useApp()
+ const {state,setState,saveVisit,shared,t,lang,notify,activeUserId}=useApp()
+ const original=useRef(existing)
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const [step,setStep]=useState(0),[error,setError]=useState(''),[adding,setAdding]=useState(false)
  const [farmer,setFarmer]=useState(existing?.farmerId||initialRequest?.farmerId||''),[search,setSearch]=useState(''),[ward,setWard]=useState('all')
@@ -136,6 +138,10 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
  }
 
  async function save(){
+  if(shared&&original.current?.revision!==existing?.revision){
+   setError(tr('अभिलेख फेरिएको छ। फेरि खोल्नुहोस्।','The record changed while editing. Reopen it to continue.'))
+   return
+  }
   for(let i=0;i<3;i++){const issue=validate(i);if(issue){setStep(i);setError(issue);return}}
   if(state.rates[type]===null){setError(tr('प्रशासनले पहिले यस सेवाको दर तोक्नुपर्छ।','Administration must set the service rate first.'));return}
   if(saving.current||locating)return
@@ -307,13 +313,13 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
     ...(linkedRequest?{requestId:linkedRequest.id}:{}),
     ...(verifiedMeta?{locationVerification:verifiedMeta}:{})
    }
-   if(!saveVisit(log,existing,linkedRequest,completedRequestUpdate)){
+   if(!await saveVisit(log,existing,linkedRequest,completedRequestUpdate)){
     setError(tr('सुरक्षित भएन। भण्डारण र अभिलेखमा भएका परिवर्तन जाँच्नुहोस्।','Could not save. Check browser storage and whether the record, call or rate changed.'))
     return
    }
    tracker.stop()
    completed=true
-   notify(completedRequestUpdate
+   if(!shared)notify(completedRequestUpdate
     ?(isFlaggedCompletion(completedRequestUpdate)
      ?tr('सम्पन्न सुरक्षित गरियो। तपाईंले सम्पन्न गरेको स्थान प्रशासनले हेर्न सक्नेछ।','Completed and saved. Your completion location is recorded for administration review.')
      :tr('स्थान प्रमाणित भयो र सेवा सुरक्षित गरियो।','Location verified and service saved.'))
@@ -410,11 +416,11 @@ export function ServiceWizard({existing,initialRequest,onSaved}:{existing?:Log;i
    height={190}
   />
  </div>}
- {checkout?<p className="checkout-note"><MapPin size={20}/>{tr('चेकआउट गर्दा अहिलेको GPS स्थान, समय र शुद्धता यस ब्राउजरमा प्रशासनलाई देखिने गरी सुरक्षित हुन्छ।','Checkout records your current GPS location, time and accuracy for administration on this browser only.')}</p>
+ {checkout?<p className="checkout-note"><MapPin size={20}/>{shared?tr('चेकआउट गर्दा स्थान, समय र शुद्धता प्रशासनलाई पठाइन्छ।','Checkout sends your location, time and accuracy to administration when synced.'):tr('चेकआउट गर्दा अहिलेको GPS स्थान, समय र शुद्धता यस ब्राउजरमा प्रशासनलाई देखिने गरी सुरक्षित हुन्छ।','Checkout records your current GPS location, time and accuracy for administration on this browser only.')}</p>
  :keepCheckout?<p className="checkout-note"><MapPin size={20}/>{tr('पहिलेको चेकआउट स्थान र समय कायम रहनेछ।','Original checkout location and time will be retained.')} {checkoutTime(existing!.checkedOutAt!,lang)}</p>:null}
  {!keepCheckout&&(!checkout||requiresLocationMatch)&&<><button type="button" className="secondary" disabled={locating||checkingOut} onClick={()=>void capture()}><MapPin size={20}/>{locating?tr('GPS लिइँदैछ…','Capturing GPS…'):tr('GPS लिनुहोस्','Capture GPS')}</button>{gps&&<small>{formatCoordinates(gps)}{gps.accuracy!==null?` · ±${Math.round(gps.accuracy)} m`:''}</small>}</>}
- {!keepCheckout&&<button type="button" disabled={checkingOut} className="secondary" onClick={tracker.sharing?tracker.stop:tracker.start}>{tracker.sharing?tr('स्थान साझा गर्न रोक्नुहोस्','Stop sharing location'):tr('भ्रमणको स्थान साझा गर्नुहोस्','Share visit location')}</button>}
- <label className="photo-input"><Camera size={20}/>{t('photo')}<input type="file" accept="image/*" capture="environment" onChange={async e=>{const f=e.target.files?.[0];if(f)try{setPhoto(await compressImage(f))}catch{notify(t('error'))}}}/></label>{photo&&<img className="preview" src={photo} alt={t('photo')}/>}
+ {!shared&&!keepCheckout&&<button type="button" disabled={checkingOut} className="secondary" onClick={tracker.sharing?tracker.stop:tracker.start}>{tracker.sharing?tr('स्थान साझा गर्न रोक्नुहोस्','Stop sharing location'):tr('भ्रमणको स्थान साझा गर्नुहोस्','Share visit location')}</button>}
+ <label className="photo-input"><Camera size={20}/>{t('photo')}<input type="file" accept="image/*" capture="environment" onChange={async e=>{const f=e.target.files?.[0];if(f)try{setPhoto(await compressImage(f))}catch{notify(t('error'))}}}/></label>{photo&&<ServicePhoto value={photo}/>}
  {state.rates[type]===null&&<p className="reason">{tr('प्रशासनको रिपोर्ट पृष्ठमा यो सेवाको दर तोक्नुहोस्।','Set this service rate in administration reports first.')}</p>}</>}
  {error&&<p className="reason" role="alert">{error}</p>}
  <div className="wizard-actions">{step>0&&<button type="button" disabled={checkingOut||locating} className="secondary" onClick={back}><ArrowLeft size={20}/>{tr('पछाडि','Back')}</button>}<button className="primary" type="submit" disabled={checkingOut||locating}>{step===3?<><Check size={20}/>{checkingOut?tr('स्थान लिँदै…','Locating…'):checkout?tr('चेकआउट र सुरक्षित','Check out and save'):t('save')}</>:<>{tr('अगाडि','Next')} <ArrowRight size={20}/></>}</button></div>

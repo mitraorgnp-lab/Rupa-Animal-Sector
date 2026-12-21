@@ -6,7 +6,7 @@ import {FollowUpInbox} from './FollowUpInbox'
 import {FarmerCallPanel} from './TechnicianCallPanel'
 
 export function FarmerScreen(){
- const {state,activeUserId,workspaceUsers,t,lang}=useApp()
+ const {state,activeUserId,workspaceUsers,t,lang,shared}=useApp()
  const user=workspaceUsers.find(u=>u.id===activeUserId)
  const farmerId=user?.farmerId
  const farmer=state.farmers.find(f=>f.id===farmerId)
@@ -20,5 +20,5 @@ export function FarmerScreen(){
  {farmer?.animals.length?<div className="easy-choices">{farmer.animals.map(tag=><article className="easy-choice animal-card" key={tag}><Beef size={24}/><b>{tag}</b><small>{tr('पछिल्लो सेवा','Latest service')} · {logs.find(l=>l.animalTag===tag)?.date||'—'}</small></article>)}</div>:<p>{tr('पशु विवरण दर्ता भएको छैन।','No animals recorded yet.')}</p>}</section>
  <details className="easy-secondary" id="farmer-history"><summary><ClipboardList size={19}/> {tr('सेवा इतिहास','Service history')}</summary><div className="log-list">{logs.map(l=><article className="log-card" key={l.id}><div className="row-between"><b>{t(l.type)}</b><Status status={l.status}/></div><p>{l.date} · {l.animalTag||'—'}</p><AiDateSummary log={l} lang={lang}/>{l.reason&&<p>{l.reason}</p>}</article>)}{!logs.length&&<Empty/>}</div></details>
  <details className="easy-secondary"><summary><UserRound size={19}/> {tr('मेरो विवरण','My details')}</summary><p>{displayName(farmer,lang)}</p><p>{t('phone')} · {farmer?.phone||'—'}</p><p>{t('ward')} · {farmer?.ward||'—'} · {farmer?.tole}</p></details>
- <p className="chart-caption">{tr('यो स्थानीय कार्यक्षेत्र हो।','This view uses local records only.')}</p></>
+ {!shared&&<p className="chart-caption">{tr('यो स्थानीय कार्यक्षेत्र हो।','This view uses local records only.')}</p>}</>
 }

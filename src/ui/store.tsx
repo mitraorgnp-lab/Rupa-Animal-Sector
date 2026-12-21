@@ -6,7 +6,7 @@ import type {RecordReview} from '../lib/recordReviews'
 import type {TechnicianRequest} from '../lib/technicianRequests'
 import type {LocationSecurityAlert} from '../lib/locationIntegrity'
 export type Language='ne'|'en'
-interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean}
+export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean}
 const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[]})
 function load():State{try{const raw=localStorage.getItem('rupa-workspace-v3');return raw?JSON.parse(raw):initial()}catch{return initial()}}
 function useStoreValue(){
@@ -15,7 +15,7 @@ function useStoreValue(){
  React.useLayoutEffect(()=>{latest.current=state},[state])
  // A checkout may take several seconds. Include intervening changes and confirm
  // storage succeeded before dismissing the form.
- function saveVisit(log:Log,existing?:Log,linked?:TechnicianRequest,completion?:TechnicianRequest|null){
+ async function saveVisit(log:Log,existing?:Log,linked?:TechnicianRequest,completion?:TechnicianRequest|null){
   const current=latest.current
   if(linked&&JSON.stringify(current.technicianRequests?.find(r=>r.id===linked.id))!==JSON.stringify(linked))return false
   if(!current.farmers.some(f=>f.id===log.farmerId)||current.rates[log.type]!==log.rate||
@@ -59,8 +59,10 @@ function useStoreValue(){
  return {state,setState,saveVisit,lang,setLang,online,t,notify,notice,install,activeUserId,setActiveUserId,workspaceUsers}
 }
 interface InstallEvent extends Event {prompt:()=>Promise<void>}
-type Store=ReturnType<typeof useStoreValue>
-const Context=createContext<Store|null>(null)
+export type Store=ReturnType<typeof useStoreValue>&{shared?:{
+ signOut:()=>void;refresh:()=>void;busy:boolean;pending:number;error:string;discard:()=>void
+}}
+export const Context=createContext<Store|null>(null)
 export function StoreProvider({children}:{children:React.ReactNode}){const value=useStoreValue();return <Context.Provider value={value}>{children}</Context.Provider>}
 export function useApp(){const c=useContext(Context);if(!c)throw Error('Missing provider');return c}
 export const id=()=>crypto.randomUUID()

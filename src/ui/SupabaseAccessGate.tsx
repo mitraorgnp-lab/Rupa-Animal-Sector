@@ -2,6 +2,9 @@ import {useEffect,useEffectEvent,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {supabase} from '../lib/supabaseClient'
 import {SharedCheckoutForm,SharedCheckoutHistory} from './SharedCheckouts'
+import {sharedWorkspace} from '../lib/supabaseConfig'
+import {SharedWorkspace} from './SharedWorkspace'
+import {AccountSignIn} from './AccountSignIn'
 import './workspace-start.css'
 
 type AccessProfile={id:string;role:'admin'|'technician'|'farmer';is_active:boolean;full_name:string|null;wards:number[]}
@@ -10,7 +13,7 @@ function isAccessRole(value:unknown):value is AccessProfile['role']{
  return value==='admin'||value==='technician'||value==='farmer'
 }
 
-export function SupabaseAccessGate(){
+export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const [lang,setLang]=useState<'ne'|'en'>('ne')
  const [status,setStatus]=useState<AccessStatus>('loading')
  const [profile,setProfile]=useState<AccessProfile|null>(null)
@@ -22,6 +25,7 @@ export function SupabaseAccessGate(){
  const text=(english:string,nepali:string)=>en?english:nepali
  const sessionText=useEffectEvent(text)
  const client=supabase
+ useEffect(()=>{document.documentElement.lang=lang},[lang])
 
  useEffect(()=>{
   if(!client)return
@@ -80,10 +84,17 @@ export function SupabaseAccessGate(){
 
  async function signOut(){
   if(!client)return
+  sessionStorage.removeItem('rupa-edit-log')
+  sessionStorage.removeItem('rupa-request-id')
+  setProfile(null);setStatus('signed_out')
   setBusy(true);setError('')
-  const {error:authError}=await client.auth.signOut()
+  const {error:authError}=await client.auth.signOut({scope:'local'})
   setBusy(false)
   if(authError)setError(text('Sign-out failed. Please retry.','लगआउट भएन। फेरि प्रयास गर्नुहोस्।'))
+ }
+
+ if(sharedWorkspace&&client&&status==='authenticated'&&profile){
+  return <SharedWorkspace key={profile.id+profile.role} client={client} actor={profile.id} lang={lang} setLang={setLang} signOut={()=>void signOut()}>{children}</SharedWorkspace>
  }
 
  return <main className="workspace-start"><div className="workspace-brand"><div className="brand-lockup"><img src="/icon.svg" alt=""/><div><strong>{text('Rupa Rural Municipality','रूपा गाउँपालिका')}</strong><small>{text('Livestock services','पशु सेवा व्यवस्थापन')}</small></div></div><div className="language-switch" aria-label="Language"><button className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button><button className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button></div></div>
@@ -91,13 +102,15 @@ export function SupabaseAccessGate(){
    <span className="workspace-badge">{text('Secure sign-in','सुरक्षित लगइन')}</span>
    {!client?<><h1>{text('Secure sign-in is not configured','सुरक्षित लगइन सेटअप गरिएको छैन')}</h1><p role="alert">{text('Set both the Supabase project URL and publishable key to enable sign-in. The app will not fall back to local workspaces while a Supabase setting is present.','लगइन सुरु गर्न Supabase प्रोजेक्ट URL र publishable key दुवै सेट गर्नुहोस्। Supabase सेटिङमध्ये कुनै एक दिइएको अवस्थामा एप स्थानीय कार्यक्षेत्रमा फर्कँदैन।')}</p></>:status==='loading'?<p>{text('Checking your session…','तपाईंको सत्र जाँच हुँदैछ…')}</p>:status==='signed_out'?<>
     <h1>{text('Sign in to your workspace','आफ्नो कार्यक्षेत्रमा लगइन गर्नुहोस्')}</h1>
-    <p>{text('Access is by invitation only. Enter your invited email and we will send a secure sign-in link.','निमन्त्रणा पाएका व्यक्तिले मात्र प्रवेश गर्न सक्छन्। आफ्नो इमेल लेख्नुहोस्, हामी सुरक्षित लगइन लिङ्क पठाउनेछौँ।')}</p>
+    <p>{text('Use the account assigned by your administrator.','प्रशासनले दिएको खाता प्रयोग गर्नुहोस्।')}</p>
+    <AccountSignIn client={client} lang={lang}>
     <form className="workspace-form" onSubmit={sendSignInLink}>
      <label>{text('Email address','इमेल ठेगाना')}<input type="email" autoComplete="email" required maxLength={254} value={email} onChange={event=>setEmail(event.target.value)} /></label>
      {error&&<p role="alert" className="workspace-error">{error}</p>}
      {message&&<p role="status" className="workspace-success">{message}</p>}
      <button className="primary" disabled={busy}>{busy?text('Sending…','पठाउँदै…'):text('Send sign-in link','लगइन लिङ्क पठाउनुहोस्')}</button>
     </form>
+    </AccountSignIn>
    </>:<>
     <h1>{text('You are signed in','तपाईं लगइन हुनुभयो')}</h1>
     <p>{profile?.full_name||text('Your account','तपाईंको खाता')} · {profile?.role}</p>

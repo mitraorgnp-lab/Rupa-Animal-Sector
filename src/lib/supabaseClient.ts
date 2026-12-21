@@ -2,7 +2,7 @@ import {createClient} from '@supabase/supabase-js'
 import type {ServiceRate} from './supabaseTypes'
 import {supabaseKey,supabaseUrl} from './supabaseConfig'
 
-// The auth foundation uses this client; service workflows remain local-only until migrated.
+// Only public browser credentials belong in Vite's build-time environment.
 export const supabase=supabaseUrl&&supabaseKey?createClient(supabaseUrl,supabaseKey):null
 
 export async function checkProjectConnection():Promise<'unconfigured'|'reachable'|'unavailable'>{

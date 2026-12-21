@@ -11,7 +11,7 @@ function downloadCsv(name:string,lines:string[]){
 }
 const emptyRow=(technician:string):HistoryRow=>({reference:'',farmer_id:'',animal_tag:'',species:'cow',service_date:'',technician_id:technician,breed:'',bull_reference:'',source_date_bs:'',outcome:'unknown',outcome_date:'',notes:''})
 export function HistoricalAiEntry(){
- const {state,setState,activeUserId,lang,notify}=useApp()
+ const {state,setState,activeUserId,lang,notify,shared}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const [mode,setMode]=useState<'single'|'csv'>('single')
  const [draft,setDraft]=useState<HistoryRow>(()=>emptyRow(activeUserId))
@@ -32,7 +32,7 @@ export function HistoricalAiEntry(){
  function save(){const fresh=validateHistoryRows(rows,state.farmers,state.users,state.logs.filter(l=>l.id!==editing),activeUserId,localDate());if(!fresh.length||fresh.some(r=>r.errors.length)){setError(tr('पहिले त्रुटि सुधार्नुहोस्।','Correct the errors first.'));return}
   const logs=fresh.map(r=>historicalLog(r.row,r.technician,r.outcome,editing||id()))
   setState(s=>({...s,logs:editing?s.logs.map(l=>l.id===editing?logs[0]:l):[...logs,...s.logs],farmers:s.farmers.map(f=>({...f,animals:[...new Set([...f.animals,...logs.filter(l=>l.farmerId===f.id).map(l=>l.animalTag!).filter(Boolean)])]}))}))
-  notify(tr('ऐतिहासिक अभिलेख स्थानीय रूपमा सुरक्षित भयो।','Historical records saved locally.'));setEditing(null);setRows([]);setError('');setFileName('');setDraft(d=>({...d,reference:'',animal_tag:'',service_date:'',source_date_bs:'',outcome:'unknown',outcome_date:'',notes:''}))
+  if(!shared)notify(tr('ऐतिहासिक अभिलेख स्थानीय रूपमा सुरक्षित भयो।','Historical records saved locally.'));setEditing(null);setRows([]);setError('');setFileName('');setDraft(d=>({...d,reference:'',animal_tag:'',service_date:'',source_date_bs:'',outcome:'unknown',outcome_date:'',notes:''}))
  }
  function template(){downloadCsv('rupa-ai-history-template.csv',[csvLine(historyColumns)])}
  function roster(){downloadCsv('rupa-history-reference-ids.csv',[csvLine(['record_type','id','name','ward','animal_tags']),...state.farmers.map(f=>csvLine(['farmer',f.id,displayName(f,lang),String(f.ward),f.animals.join(' | ')])),...state.users.filter(u=>u.role==='technician').map(u=>csvLine(['technician',u.id,displayName(u,lang),u.wards.join(' | '),'']))])}
@@ -42,7 +42,7 @@ export function HistoricalAiEntry(){
  const field=(key:keyof HistoryRow,label:string,required=false,type='text')=><label>{label}<input type={type} required={required&&!(key==='service_date'&&draft.source_date_bs)} value={draft[key]} placeholder={key==='source_date_bs'?'2083-04-01':undefined} min={key==='service_date'?FY_2083_START:key==='outcome_date'?draft.service_date:undefined} max={type==='date'?today:undefined} onChange={e=>update(key,e.target.value)}/></label>
  return <section className="panel history-entry"><h2><ClipboardList size={22}/> {tr('पुराना AI सेवा अभिलेख','Historical AI records')}</h2>
  <p>{tr('आ.व. २०८३/८४ · १ साउन २०८३ देखि आजसम्म','FY 2083/84 · 17 July 2026 through today')}</p>
- <p className="chart-caption">{tr('अहिले स्थानीय भण्डारण मात्र उपलब्ध छ। वास्तविक व्यक्तिगत विवरण नराख्नुहोस्। पुराना सेवाले सूचना वा भत्ता सिर्जना गर्दैनन्।','Storage is local only. Do not enter real personal data. Historical services do not create reminders or payments.')}</p>
+ <p className="chart-caption">{shared?tr('पुराना सेवाले सूचना वा भत्ता सिर्जना गर्दैनन्।','Historical services do not generate reminders or payments.'):tr('अहिले स्थानीय भण्डारण मात्र उपलब्ध छ। वास्तविक व्यक्तिगत विवरण नराख्नुहोस्। पुराना सेवाले सूचना वा भत्ता सिर्जना गर्दैनन्।','Storage is local only. Do not enter real personal data. Historical services do not create reminders or payments.')}</p>
  {editing&&<p className="selection-note">{tr('अभिलेख सम्पादन गर्दै','Editing record')} · {draft.reference} <button className="secondary compact" onClick={()=>{setEditing(null);setRows([]);setDraft(emptyRow(activeUserId));setError('')}}>{tr('रद्द','Cancel')}</button></p>}
  <div className="inline-actions"><button className={mode==='single'?'primary':'secondary'} onClick={()=>{setMode('single');setRows([]);setError('')}}>{tr('एक–एक गरी','Enter one')}</button><button disabled={!!editing} className={mode==='csv'?'primary':'secondary'} onClick={()=>{setMode('csv');setRows([]);setError('')}}>{tr('CSV बाट धेरै','Import CSV')}</button></div>
  {mode==='single'?<form className="form-grid" onSubmit={preview}>
@@ -65,6 +65,6 @@ export function HistoricalAiEntry(){
  {checked.length>100&&<small>{tr('पहिलो १०० पङ्क्ति देखाइएको छ।','Showing the first 100 rows.')}</small>}
  <button className="primary" disabled={!valid} onClick={save}>{tr('समीक्षाका लागि सुरक्षित गर्नुहोस्','Save for review')}</button></section>}
  <button className="secondary" onClick={exportHistory}><Download size={18}/>{tr('आफ्ना ऐतिहासिक अभिलेख निर्यात','Export my historical records')}</button>
- <details className="easy-secondary"><summary>{tr('आफ्ना ऐतिहासिक अभिलेख सम्पादन','Edit my historical records')} ({own.length})</summary><label>{tr('खोज्नुहोस्','Search')}<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>{own.slice(0,100).map(l=><article className="follow-up-card" key={l.id}><b>{l.historical?.reference}</b><p>{l.date} · {l.animalTag} · {l.status}</p><button className="secondary" onClick={()=>edit(l)}>{tr('सम्पादन','Edit')}</button></article>)}{own.length>100&&<p>{tr('थपका लागि खोज प्रयोग गर्नुहोस्।','Search to find more records.')}</p>}</details>
+ <details className="easy-secondary"><summary>{tr('आफ्ना ऐतिहासिक अभिलेख सम्पादन','Edit my historical records')} ({own.length})</summary><label>{tr('खोज्नुहोस्','Search')}<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>{own.slice(0,100).map(l=><article className="follow-up-card" key={l.id}><b>{l.historical?.reference}</b><p>{l.date} · {l.animalTag} · {l.status}</p><button className="secondary" disabled={!!shared&&l.status==='approved'} onClick={()=>edit(l)}>{tr('सम्पादन','Edit')}</button></article>)}{own.length>100&&<p>{tr('थपका लागि खोज प्रयोग गर्नुहोस्।','Search to find more records.')}</p>}</details>
  </section>
 }
