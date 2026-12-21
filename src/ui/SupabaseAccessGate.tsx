@@ -143,7 +143,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
      {error&&<p role="alert" className="workspace-error">{error}</p>}
      {message&&<p role="status" className="workspace-success">{message}</p>}
      <button className="primary" disabled={busy|| (codeSent&&otp.trim().length!==6)}>{busy?text('Please wait…','कृपया पर्खनुहोस्…'):codeSent?text('Verify code','कोड प्रमाणित गर्नुहोस्'):text('Send code','कोड पठाउनुहोस्')}</button>
-     {codeSent&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setCodeSent(false);setOtp('');setMessage('');setError('')}}>{text('Use a different email','अर्को इमेल प्रयोग गर्नुहोस्')}</button>
+     {codeSent&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setCodeSent(false);setOtp('');setMessage('');setError('')}}>{text('Use a different email','अर्को इमेल प्रयोग गर्नुहोस्')}</button>}
     </form>
     </AccountSignIn>
    </>:<>
