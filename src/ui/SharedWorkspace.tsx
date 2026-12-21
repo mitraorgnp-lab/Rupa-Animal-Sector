@@ -165,6 +165,6 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
    enqueue(s=>withVisit(s,log,existing,linked,completion)),
   lang,setLang,t,online,activeUserId:actor,workspaceUsers:state.users,setActiveUserId:()=>{},
   install:async()=>{if(installEvent){await installEvent.prompt();setInstall(null)}else notify(t('installGuide'))},
-  notice,notify,shared}
+  notice,notify,client,shared}
  return <Context.Provider value={value}>{children}</Context.Provider>
 }

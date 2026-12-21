@@ -94,7 +94,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    if(authError){
     const detail=authError.message.toLowerCase()
     if(detail.includes('user not found')||detail.includes('signup is disabled')||detail.includes('not allowed')){
-     setMessage(text('If this email has been invited, a verification code will arrive shortly.','यदि यो इमेलमा निमन्त्रणा दिइएको छ भने, केही बेरमा प्रमाणीकरण कोड आउनेछ।'))
+     setError(text('This email is not registered or has not been invited. Please contact the Super Admin.','यो इमेल दर्ता भएको छैन वा निमन्त्रणा गरिएको छैन। कृपया सुपर एडमिनलाई सम्पर्क गर्नुहोस्।'))
     }else setError(text('Could not send the verification code. Check your connection and try again.','प्रमाणीकरण कोड पठाउन सकिएन। इन्टरनेट जडान जाँचेर फेरि प्रयास गर्नुहोस्।'))
     return
    }
