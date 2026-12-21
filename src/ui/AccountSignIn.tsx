@@ -12,7 +12,7 @@ export function AccountSignIn({client,lang,children}:{client:SupabaseClient;lang
  const ne=lang==='ne'
  const options:Method[]=['email','password']
  if(import.meta.env.VITE_PHONE_OTP==='true')options.push('sms')
- const labels={email:ne?'इमेल लिङ्क':'Email link',password:ne?'पासवर्ड':'Password',sms:ne?'मोबाइल कोड':'SMS code'}
+ const labels={email:ne?'इमेल कोड':'Email code',password:ne?'पासवर्ड':'Password',sms:ne?'मोबाइल कोड':'SMS code'}
  async function login(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault()
   const fields=new FormData(event.currentTarget)

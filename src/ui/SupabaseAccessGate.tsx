@@ -19,6 +19,8 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const [status,setStatus]=useState<AccessStatus>('loading')
  const [profile,setProfile]=useState<AccessProfile|null>(null)
  const [email,setEmail]=useState('')
+ const [otp,setOtp]=useState('')
+ const [codeSent,setCodeSent]=useState(false)
  const [message,setMessage]=useState('')
  const [error,setError]=useState('')
  const [busy,setBusy]=useState(false)
@@ -83,21 +85,35 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
   event.preventDefault()
   if(!client)return
   setBusy(true);setError('');setMessage('')
-  const {error:authError}=await client.auth.signInWithOtp({
-   email:email.trim(),
-   options:{shouldCreateUser:false,emailRedirectTo:window.location.origin}
-  })
-  setBusy(false)
-  if(authError){
-   const detail=authError.message.toLowerCase()
-   if(detail.includes('user not found')||detail.includes('signup is disabled')||detail.includes('not allowed')){
-    setMessage(text('If this email has been invited, a sign-in link will arrive shortly.','यदि यो इमेलमा निमन्त्रणा दिइएको छ भने, केही बेरमा लगइन लिङ्क आउनेछ।'))
-   }else setError(text('Could not send the sign-in link. Check your connection and try again.','लगइन लिङ्क पठाउन सकिएन। इन्टरनेट जडान जाँचेर फेरि प्रयास गर्नुहोस्।'))
+  if(!codeSent){
+   const {error:authError}=await client.auth.signInWithOtp({
+    email:email.trim(),
+    options:{shouldCreateUser:false}
+   })
+   setBusy(false)
+   if(authError){
+    const detail=authError.message.toLowerCase()
+    if(detail.includes('user not found')||detail.includes('signup is disabled')||detail.includes('not allowed')){
+     setMessage(text('If this email has been invited, a verification code will arrive shortly.','यदि यो इमेलमा निमन्त्रणा दिइएको छ भने, केही बेरमा प्रमाणीकरण कोड आउनेछ।'))
+    }else setError(text('Could not send the verification code. Check your connection and try again.','प्रमाणीकरण कोड पठाउन सकिएन। इन्टरनेट जडान जाँचेर फेरि प्रयास गर्नुहोस्।'))
+    return
+   }
+   setCodeSent(true)
+   setMessage(text('Enter the six-digit code sent to your email.','तपाईंको इमेलमा पठाइएको ६ अङ्कको कोड राख्नुहोस्।'))
    return
   }
-  setMessage(text('If this email has been invited, a sign-in link will arrive shortly.','यदि यो इमेलमा निमन्त्रणा दिइएको छ भने, केही बेरमा लगइन लिङ्क आउनेछ।'))
+  const {error:verifyError}=await client.auth.verifyOtp({
+   email:email.trim(),
+   token:otp.trim(),
+   type:'email'
+  })
+  setBusy(false)
+  if(verifyError){
+   setError(text('The code is invalid or expired. Please try again.','कोड मिलेन वा यसको म्याद सकियो। कृपया फेरि प्रयास गर्नुहोस्।'))
+   return
+  }
+  setOtp('')
  }
-
  async function signOut(){
   if(!client)return
   if(profile)await clearOwnerSnapshot(supabaseUrl+'|'+profile.id)
@@ -122,10 +138,12 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
     <p>{text('Use the account assigned by your administrator.','प्रशासनले दिएको खाता प्रयोग गर्नुहोस्।')}</p>
     <AccountSignIn client={client} lang={lang}>
     <form className="workspace-form" onSubmit={sendSignInLink}>
-     <label>{text('Email address','इमेल ठेगाना')}<input type="email" autoComplete="email" required maxLength={254} value={email} onChange={event=>setEmail(event.target.value)} /></label>
+     <label>{text('Email address','इमेल ठेगाना')}<input type="email" autoComplete="email" required maxLength={254} value={email} disabled={codeSent||busy} onChange={event=>setEmail(event.target.value)} /></label>
+     {codeSent&&<label>{text('Six-digit verification code','६ अङ्कको प्रमाणीकरण कोड')}<input type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} onChange={event=>setOtp(event.target.value.replace(/\\D/g,'').slice(0,6))} /></label>}
      {error&&<p role="alert" className="workspace-error">{error}</p>}
      {message&&<p role="status" className="workspace-success">{message}</p>}
-     <button className="primary" disabled={busy}>{busy?text('Sending…','पठाउँदै…'):text('Send sign-in link','लगइन लिङ्क पठाउनुहोस्')}</button>
+     <button className="primary" disabled={busy|| (codeSent&&otp.trim().length!==6)}>{busy?text('Please wait…','कृपया पर्खनुहोस्…'):codeSent?text('Verify code','कोड प्रमाणित गर्नुहोस्'):text('Send code','कोड पठाउनुहोस्')}</button>
+     {codeSent&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setCodeSent(false);setOtp('');setMessage('');setError('')}}>{text('Use a different email','अर्को इमेल प्रयोग गर्नुहोस्')}</button>}
     </form>
     </AccountSignIn>
    </>:<>
