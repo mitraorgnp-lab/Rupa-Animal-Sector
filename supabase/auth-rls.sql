@@ -56,6 +56,10 @@ alter table public.service_logs enable row level security;
 alter table public.follow_up_responses enable row level security;
 alter table public.registry_reviews enable row level security;
 alter table public.payment_batches enable row level security;
+-- Farmer calls and location alerts are local-only until their own policies exist.
+alter table public.technician_requests enable row level security;
+alter table public.location_security_alerts enable row level security;
+revoke all on public.technician_requests, public.location_security_alerts from public, anon, authenticated;
 
 create policy "Profiles are visible to self or admins"
  on public.profiles for select to authenticated

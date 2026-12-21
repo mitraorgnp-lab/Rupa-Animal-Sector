@@ -1,0 +1,223 @@
+import type {ServiceType} from '../data/records'
+import {distanceMeters,formatCoordinates,formatDistance,isValidCoordinates,type GeoPoint} from './geoMath.ts'
+import {
+ enrichIntegrityWithHistory,
+ isNativeAndroidSource,
+ isSpoofedIntegrity,
+ isSuspiciousIntegrity,
+ type LocationIntegrity,
+ type PriorCompletionSample
+} from './locationIntegrity.ts'
+
+export {distanceMeters,formatCoordinates,formatDistance,isValidCoordinates,type GeoPoint}
+
+export const DEFAULT_HOUSE_AREA_RADIUS_METERS=50
+export const MIN_HOUSE_AREA_RADIUS_METERS=10
+export const MAX_HOUSE_AREA_RADIUS_METERS=100
+
+export type TechnicianRequestStatus='pending'|'completed'|'cancelled'
+export type CompletionLocationStatus='verified'|'out_of_range_override'|'gps_unavailable_override'
+
+export interface TechnicianRequest {
+ id:string
+ farmerId:string
+ requestedByUserId:string
+ serviceType:ServiceType
+ animalTag?:string
+ notes:string
+ followUpEventId?:string
+ requestedDate:string
+ requestedAt:string
+ applicantLocation:GeoPoint
+ permittedRadiusMeters:number
+ status:TechnicianRequestStatus
+ completedByUserId?:string
+ completedAt?:string
+ completionLocation?:GeoPoint
+ completionDistanceMeters?:number
+ completionLocationStatus?:CompletionLocationStatus
+ completionProblemNote?:string
+ completionIntegrity?:LocationIntegrity
+ linkedLogId?:string
+}
+
+export type LocationCheckReason=
+ |'within_range'
+ |'missing_applicant_location'
+ |'missing_technician_location'
+ |'out_of_range'
+
+export interface LocationCheckResult {
+ allowed:boolean
+ reason:LocationCheckReason
+ distanceMeters:number|null
+ permittedRadiusMeters:number
+}
+
+export interface CreateRequestInput {
+ farmerId:string
+ requestedByUserId:string
+ serviceType:ServiceType
+ animalTag?:string
+ notes?:string
+ followUpEventId?:string
+ requestedDate:string
+ requestedAt:string
+ applicantLocation:GeoPoint|null|undefined
+ permittedRadiusMeters?:number|null
+}
+
+export type CreateRequestResult=
+ |{ok:true;request:TechnicianRequest}
+ |{ok:false;reason:'missing_farmer'|'missing_location'}
+
+export type CompleteRequestFailureReason=
+ |'not_pending'
+ |'missing_problem_note'
+ |'mock_location_detected'
+ |'android_app_required'
+ |LocationCheckReason
+
+export type CompleteRequestResult=
+ |{ok:true;request:TechnicianRequest;check:LocationCheckResult;integrity?:LocationIntegrity}
+ |{ok:false;reason:CompleteRequestFailureReason;check?:LocationCheckResult;integrity?:LocationIntegrity}
+
+export function clampHouseRadius(radius:number|null|undefined):number{
+ if(radius==null||!Number.isFinite(radius))return DEFAULT_HOUSE_AREA_RADIUS_METERS
+ return Math.round(Math.min(MAX_HOUSE_AREA_RADIUS_METERS,Math.max(MIN_HOUSE_AREA_RADIUS_METERS,radius)))
+}
+
+export function verifyCompletionLocation(
+ applicantLocation:{lat:number;lng:number}|null|undefined,
+ technicianLocation:{lat:number;lng:number}|null|undefined,
+ permittedRadiusMeters?:number|null
+):LocationCheckResult{
+ const radius=clampHouseRadius(permittedRadiusMeters)
+ if(!isValidCoordinates(applicantLocation)){
+  return {allowed:false,reason:'missing_applicant_location',distanceMeters:null,permittedRadiusMeters:radius}
+ }
+ if(!isValidCoordinates(technicianLocation)){
+  return {allowed:false,reason:'missing_technician_location',distanceMeters:null,permittedRadiusMeters:radius}
+ }
+ const rawDistance=distanceMeters(applicantLocation,technicianLocation)
+ const roundedDistance=Math.round(rawDistance*10)/10
+ if(rawDistance<=radius){
+  return {allowed:true,reason:'within_range',distanceMeters:roundedDistance,permittedRadiusMeters:radius}
+ }
+ return {allowed:false,reason:'out_of_range',distanceMeters:roundedDistance,permittedRadiusMeters:radius}
+}
+
+export function createTechnicianRequest(input:CreateRequestInput,newId:()=>string):CreateRequestResult{
+ if(!input.farmerId.trim())return {ok:false,reason:'missing_farmer'}
+ if(!isValidCoordinates(input.applicantLocation))return {ok:false,reason:'missing_location'}
+ const accuracy=input.applicantLocation.accuracy
+ const cleanAccuracy=accuracy!=null&&Number.isFinite(accuracy)&&accuracy>=0?Math.round(accuracy*10)/10:null
+ const request:TechnicianRequest={
+  id:newId(),
+  farmerId:input.farmerId,
+  requestedByUserId:input.requestedByUserId,
+  serviceType:input.serviceType,
+  ...(input.animalTag?.trim()?{animalTag:input.animalTag.trim()}:{}),
+  notes:(input.notes||'').trim(),
+  ...(input.followUpEventId?{followUpEventId:input.followUpEventId}:{}),
+  requestedDate:input.requestedDate,
+  requestedAt:input.requestedAt,
+  applicantLocation:{lat:input.applicantLocation.lat,lng:input.applicantLocation.lng,accuracy:cleanAccuracy},
+  permittedRadiusMeters:clampHouseRadius(input.permittedRadiusMeters),
+  status:'pending'
+ }
+ return {ok:true,request}
+}
+
+export function completeTechnicianRequest(
+ request:TechnicianRequest,
+ technicianUserId:string,
+ technicianLocation:GeoPoint|null|undefined,
+ completedAt:string,
+ options?:{
+  permittedRadiusMeters?:number|null
+  linkedLogId?:string
+  allowProblemOverride?:boolean
+  problemNote?:string
+  integrity?:LocationIntegrity
+  priorCompletions?:PriorCompletionSample[]
+  requireAndroidApp?:boolean
+ }
+):CompleteRequestResult{
+ if(request.status!=='pending')return {ok:false,reason:'not_pending'}
+ const radius=clampHouseRadius(options?.permittedRadiusMeters??request.permittedRadiusMeters)
+ const check=verifyCompletionLocation(request.applicantLocation,technicianLocation,radius)
+ const hasValidTechLocation=isValidCoordinates(technicianLocation)
+ const cleanPoint=hasValidTechLocation?{
+  lat:technicianLocation.lat,
+  lng:technicianLocation.lng,
+  accuracy:technicianLocation.accuracy!=null&&Number.isFinite(technicianLocation.accuracy)&&technicianLocation.accuracy>=0
+   ?Math.round(technicianLocation.accuracy*10)/10
+   :null
+ }:undefined
+
+ const enrichedIntegrity=enrichIntegrityWithHistory(
+  options?.integrity,
+  technicianUserId,
+  cleanPoint,
+  completedAt,
+  options?.priorCompletions||[]
+ )
+
+ // Enforce native Android wrapper policy when enabled by administration.
+ if(options?.requireAndroidApp&&!isNativeAndroidSource(enrichedIntegrity?.source)){
+  return {ok:false,reason:'android_app_required',check,integrity:enrichedIntegrity}
+ }
+
+ // OS-detected mock locations or failed Play Integrity are always blocked — never overridden.
+ if(isSpoofedIntegrity(enrichedIntegrity)){
+  return {ok:false,reason:'mock_location_detected',check,integrity:enrichedIntegrity}
+ }
+
+ if(check.allowed&&cleanPoint&&check.distanceMeters!==null){
+  const updated:TechnicianRequest={
+   ...request,
+   status:'completed',
+   permittedRadiusMeters:radius,
+   completedByUserId:technicianUserId,
+   completedAt,
+   completionLocation:cleanPoint,
+   completionDistanceMeters:check.distanceMeters,
+   completionLocationStatus:'verified',
+   ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
+   ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
+  }
+  return {ok:true,request:updated,check,integrity:enrichedIntegrity}
+ }
+
+ if(!options?.allowProblemOverride){
+  return {ok:false,reason:check.reason,check,integrity:enrichedIntegrity}
+ }
+
+ const note=(options.problemNote||'').trim()
+ if(!note){
+  return {ok:false,reason:'missing_problem_note',check,integrity:enrichedIntegrity}
+ }
+
+ const locationStatus:CompletionLocationStatus=cleanPoint?'out_of_range_override':'gps_unavailable_override'
+ const updated:TechnicianRequest={
+  ...request,
+  status:'completed',
+  permittedRadiusMeters:radius,
+  completedByUserId:technicianUserId,
+  completedAt,
+  ...(cleanPoint?{completionLocation:cleanPoint}:{}),
+  ...(check.distanceMeters!==null?{completionDistanceMeters:check.distanceMeters}:{}),
+  completionLocationStatus:locationStatus,
+  completionProblemNote:note,
+  ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
+  ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
+ }
+ return {ok:true,request:updated,check,integrity:enrichedIntegrity}
+}
+
+export function isFlaggedCompletion(request:Pick<TechnicianRequest,'status'|'completionLocationStatus'|'completionIntegrity'>):boolean{
+ if(request.status!=='completed')return false
+ if(request.completionLocationStatus==='out_of_range_override'||request.completionLocationStatus==='gps_unavailable_override')return true
+ return isSuspiciousIntegrity(request.completionIntegrity)
+}

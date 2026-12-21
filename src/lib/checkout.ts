@@ -1,4 +1,5 @@
 import type {Log} from '../data/records'
+import {captureCurrentLocation,detectLocationBridge} from './geolocation.ts'
 
 export interface CheckoutPoint {
  lat:number
@@ -15,7 +16,13 @@ export function needsCheckout(feedback:string,farmerId:string,userId:string,exis
 }
 
 // A checkout always requests its own fix. A previous live visit or manual pin is insufficient.
-export function captureCheckout(gps:Geolocation|undefined):Promise<CheckoutPoint>{
+export async function captureCheckout(gps:Geolocation|undefined):Promise<CheckoutPoint>{
+ if(detectLocationBridge()!=='web_browser'){
+  const result=await captureCurrentLocation()
+  if(!result.ok||result.point.accuracy==null||result.point.integrity.riskLevel==='spoofed')throw new Error('invalid')
+  const {lat,lng,accuracy}=result.point
+  return {lat,lng,accuracy,checkedOutAt:new Date().toISOString()}
+ }
  return new Promise((resolve,reject)=>{
   if(!gps){reject(new Error('unavailable'));return}
   gps.getCurrentPosition(({coords,timestamp})=>{

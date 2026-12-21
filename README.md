@@ -56,6 +56,12 @@ Each record needs a unique source reference, an existing farmer ID, animal tag a
 
 These features still use browser-local storage. The SQL model is a draft and has not been applied to a live database. Do not enter real personal data until shared storage is operational.
 
+## Location-verified technician calls & Android OS anti-spoofing
+
+From the farmer workspace, farmers can call a technician (or click **Request technician** on an AI follow-up reminder), which saves the applicant's current GPS coordinates along with the request. When a technician ticks the request as completed (or saves a linked service log as completed), the app captures live GPS and verifies that the technician is within the permitted house-area coordinate range (50 m by default, configurable between 10 m and 100 m in Administration → Rates & reports). If a problem occurs (out-of-range coordinates or unavailable GPS), the technician can still mark the work completed with a reason; the completion is accepted, flagged for administration, and stores the exact location from where the technician answered/marked it completed for map review.
+
+For mobile deployment, [`android-wrapper/`](./android-wrapper/README.md) provides native Android **Capacitor** (`RupaLocationPlugin.kt`) and **WebView** (`RupaWebViewLocationBridge.kt`) bridges that detect Android OS mock locations (`Location.isMock` / `isFromMockProvider`), mock-location apps, and rooted devices. Detected mock GPS attempts are hard-blocked (cannot be overridden) and recorded in the Administration **Mock GPS / security alerts** log. Impossible travel speeds between consecutive visits are also automatically flagged for administrative review, and Administration can enable **Require Android App wrapper** in Rates & reports once technicians move to the Android APK.
+
 ## Deployment
 
 Vercel builds the Vite app using `vercel.json`. The optional Supabase connection check uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Successful deployment alone does not establish database synchronization.

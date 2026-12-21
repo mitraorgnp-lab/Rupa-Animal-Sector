@@ -1,3 +1,4 @@
+import type {LocationIntegrity} from '../lib/locationIntegrity'
 export const serviceTypes=['ai','pd','vaccination','treatment','other'] as const
 export type ServiceType=typeof serviceTypes[number]
 export type LogStatus='pending'|'approved'|'rejected'
@@ -10,8 +11,9 @@ export function feedbackLabel(value:string,lang:'ne'|'en'){
  return labels[value]?.[lang==='ne'?0:1]||'—'
 }
 export interface User {id:string;name:string;nameNe:string;phone:string;email:string;role:'admin'|'technician'|'farmer';wards:number[];active:boolean;farmerId?:string;licenseNumber?:string}
-export interface Farmer {id:string;name:string;nameNe:string;phone:string;ward:number;tole:string;animals:string[]}
+export interface Farmer {id:string;name:string;nameNe:string;phone:string;ward:number;tole:string;animals:string[];gpsLat?:number|null;gpsLng?:number|null}
 export type HistoricalOutcome='unknown'|'pregnant'|'not_pregnant'|'calved'
 export interface HistoricalAi {reference:string;sourceDateBs?:string;outcome:HistoricalOutcome;outcomeDate?:string}
-export interface Log {id:string;farmerId:string;userId:string;type:ServiceType;date:string;species:string;breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string;lat:number|null;lng:number|null;accuracy:number|null;checkedOutAt?:string;photo:string|null;status:LogStatus;reason:string;rate:number;feedback?:string;animalTag?:string;nonReturnCheckDate?:string;nonReturnReviewDate?:string;expectedCalvingDate?:string;historical?:HistoricalAi}
+export interface LocationVerification {applicantLat:number;applicantLng:number;distanceMeters:number|null;permittedRadiusMeters:number;verified:boolean;status?:'verified'|'out_of_range_override'|'gps_unavailable_override';problemNote?:string;integrity?:LocationIntegrity}
+export interface Log {id:string;farmerId:string;userId:string;type:ServiceType;date:string;species:string;breed:string;bull:string;symptoms:string;medicine:string;vaccine:string;dose:string;notes:string;lat:number|null;lng:number|null;accuracy:number|null;checkedOutAt?:string;photo:string|null;status:LogStatus;reason:string;rate:number;feedback?:string;animalTag?:string;nonReturnCheckDate?:string;nonReturnReviewDate?:string;expectedCalvingDate?:string;historical?:HistoricalAi;requestId?:string;locationVerification?:LocationVerification}
 export const localDate=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}

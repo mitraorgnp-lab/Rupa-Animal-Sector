@@ -3,6 +3,7 @@ import {Heading,Status,Empty} from './common'
 import {useApp,displayName} from './store'
 import {AiDateSummary} from './AiDateSummary'
 import {FollowUpInbox} from './FollowUpInbox'
+import {FarmerCallPanel} from './TechnicianCallPanel'
 
 export function FarmerScreen(){
  const {state,activeUserId,workspaceUsers,t,lang}=useApp()
@@ -13,6 +14,7 @@ export function FarmerScreen(){
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  return <><Heading title="farmer"/>
  {farmer&&<p className="farmer-greeting">{tr('नमस्ते','Hello')} · {displayName(farmer,lang)}</p>}
+ {farmerId&&<FarmerCallPanel farmerId={farmerId}/>}
  {farmerId?<FollowUpInbox farmerId={farmerId}/>:<Empty/>}
  <section className="panel"><h2><Beef size={21}/> {tr('मेरा पशु','My animals')}</h2>
  {farmer?.animals.length?<div className="easy-choices">{farmer.animals.map(tag=><article className="easy-choice animal-card" key={tag}><Beef size={24}/><b>{tag}</b><small>{tr('पछिल्लो सेवा','Latest service')} · {logs.find(l=>l.animalTag===tag)?.date||'—'}</small></article>)}</div>:<p>{tr('पशु विवरण दर्ता भएको छैन।','No animals recorded yet.')}</p>}</section>
