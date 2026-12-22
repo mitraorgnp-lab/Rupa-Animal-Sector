@@ -24,9 +24,9 @@ The function accepts pre-login requests, so [config.toml](supabase/config.toml) 
 
 ## Password recovery
 
-Open `/admin/reset-password` for an administrator or `/reset-password` for a member. Request a new email and copy the **unopened** Reset Password link from that email into the form on the official Rupa site. If the template provides a recovery code, enter it instead. Never share either with support. The link is single use. Request a fresh email if it was opened or expired.
+Open `/admin/reset-password` for an administrator or `/reset-password` for a member. Request a six-digit code on the site and enter the newest code there. Do not open a reset link from a previous request. The email provider can rewrite links and send users to an older deployment.
 
-The page accepts only Supabase recovery links for the configured project or a numeric recovery code. It verifies the proof directly through Supabase Auth without following the email redirect. The in-memory recovery session checks the account before updating the password, then signs out. Existing dashboard permissions and the password plus email OTP login still apply. No migration, private key or new environment variable is required. For a code-only email, a project owner can put `{{ .Token }}` in the Supabase **Reset Password** template.
+Recovery uses the same Supabase **Magic Link or OTP** email template with `{{ .Token }}` as sign-in. It requests an email OTP with account creation disabled. Supabase enforces code expiration and rate limits. The in-memory Auth session checks the account before updating its password and signs out afterwards. It never calls the application's login completion step or grants workspace access. Sign in again with the new password and a fresh code. No migration, private key or new environment variable is required.
 
 ## Settings
 

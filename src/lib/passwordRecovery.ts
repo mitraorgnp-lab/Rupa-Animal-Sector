@@ -1,18 +1,5 @@
-import {createClient,type VerifyOtpParams} from '@supabase/supabase-js'
+import {createClient} from '@supabase/supabase-js'
 import {checkPasswordStrength,isValidEmail} from './authValidation'
-
-// Treat the link as proof only. Never open it or follow its redirect_to parameter.
-export function recoveryProof(project:string,email:string,input:string):VerifyOtpParams|null{
- const value=input.trim()
- if(/^\d{6,10}$/.test(value))return {type:'recovery',email,token:value}
- try{
-  const url=new URL(value)
-  if(url.protocol!=='https:'||url.origin!==new URL(project).origin||url.username||url.password||
-     url.pathname!=='/auth/v1/verify'||url.searchParams.get('type')!=='recovery')return null
-  const token=url.searchParams.get('token')
-  return token&&/^[A-Za-z0-9_-]{20,256}$/.test(token)?{type:'recovery',token_hash:token}:null
- }catch{return null}
-}
 
 export function createRecovery(project:string,key:string){
  // Recovery credentials must never become a workspace session.
@@ -31,15 +18,17 @@ export function createRecovery(project:string,key:string){
    if(verifiedId)await close()
    const target=address.trim().toLowerCase()
    if(!isValidEmail(target))return 'invalid'
-   const {error}=await auth.resetPasswordForEmail(target)
-   if(error)return error.status===429?'limit':'failed'
+   // Use the project's numeric email template. Never create accounts on this path.
+   const {error}=await auth.signInWithOtp({email:target,options:{shouldCreateUser:false}})
+   if(error?.status===429)return 'limit'
+   if(error&&error.code!=='otp_disabled'&&error.code!=='user_not_found')return 'failed'
    email=target
    return 'sent'
   },
   async verify(input:string){
-   const proof=recoveryProof(project,email,input)
-   if(!email||!proof||verifiedId)return false
-   const {data,error}=await auth.verifyOtp(proof)
+   const token=input.trim()
+   if(!email||!/^\d{6}$/.test(token)||verifiedId)return false
+   const {data,error}=await auth.verifyOtp({type:'email',email,token})
    if(error||!data.session||!data.user?.id||data.user.email?.toLowerCase()!==email){
     if(data.session)await close()
     return false
