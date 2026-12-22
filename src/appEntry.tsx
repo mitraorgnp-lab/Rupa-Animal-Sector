@@ -9,5 +9,13 @@ import App from './App'
 import './ui/app.css'
 import './ui/easy-use.css'
 import './ui/agri-theme.css'
-registerSW({immediate:true})
+if(import.meta.env.DEV){
+ void navigator.serviceWorker?.getRegistrations().then(list=>{
+  if(list.length){
+   Promise.all(list.map(r=>r.unregister())).then(()=>location.reload())
+  }
+ })
+}else{
+ registerSW({immediate:true})
+}
 createRoot(document.getElementById('root')!).render(<App/>)

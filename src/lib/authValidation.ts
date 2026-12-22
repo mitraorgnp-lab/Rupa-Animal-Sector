@@ -35,6 +35,10 @@ export function normalizePhone(raw:string):string {
  return toAsciiDigits(raw).trim()
 }
 
+export function normalizeLicense(raw:string):string {
+ return toAsciiDigits(raw).trim().replace(/\s+/g,'-')
+}
+
 export function getPhoneError(raw:string,lang:'en'|'ne'='en',liveOnly=false):string|undefined {
  const tr=(en:string,ne:string)=>lang==='ne'?ne:en
  const normalized=normalizePhone(raw)
@@ -193,7 +197,7 @@ export function validateRegistrationValues(values:RegistrationFormValues,lang:'e
  }
 
  if(values.role==='technician'){
-  const license=values.licenseNumber.trim()
+  const license=normalizeLicense(values.licenseNumber)
   if(!license){
    errors.licenseNumber=tr('License number is required for technicians.','प्राविधिकको लागि इजाजतपत्र (लाइसेन्स) नम्बर अनिवार्य छ।')
   }else if(!LICENSE_PATTERN.test(license)){

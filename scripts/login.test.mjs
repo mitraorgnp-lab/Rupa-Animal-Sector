@@ -178,27 +178,29 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   assert.equal((await query('select id from farmers where created_by=$1',[user.id])).length,1)
   await query('update auth.users set email_confirmed_at=now() where id in ($1,$2)',[admin.id,tech.id])
  })
- for(const role of roles)await t.test(role+' role-specific login → scoped workspace',async()=>{
+ for(const role of roles)await t.test(role+(role==='admin'?' password → email OTP → scoped workspace':' password → direct login → scoped workspace'),async()=>{
   const user=users[role+'@example.org'],isAdmin=role==='admin'
   const identifier=role==='technician'?'LICENSE-1':role==='farmer'?user.id:user.email
-  const previousEmails=emails
-  const initial=await start(identifier,isAdmin)
-  let session=initial.session
-  if(role==='farmer'){
-   assert.equal(emails,previousEmails)
-   assert.equal(initial.nonce,undefined)
-  }else{
-   const {nonce}=initial
+  const emailsBefore=emails
+  let session
+  if(isAdmin){
+   const {nonce}=await start(identifier,true)
    assert.ok(nonce)
-   assert.equal(session,undefined)
-   assert.equal((await start(identifier,isAdmin)).error,'cooldown')
-   assert.equal((await run({action:'resend'},isAdmin,nonce)).error,'cooldown')
-   assert.equal((await verify(nonce,!isAdmin)).error,'expired')
-   assert.equal((await verify(nonce,isAdmin,'000000')).error,'code')
-   session=(await verify(nonce,isAdmin)).session
-   assert.equal((await verify(nonce,isAdmin)).error,'expired')
+   assert.equal(emails,emailsBefore+1)
+   assert.equal((await start(identifier,true)).error,'cooldown')
+   assert.equal((await run({action:'resend'},true,nonce)).error,'cooldown')
+   assert.equal((await verify(nonce,false)).error,'expired')
+   assert.equal((await verify(nonce,true,'000000')).error,'code')
+   ;({session}=await verify(nonce,true))
+   assert.ok(session)
+   assert.equal((await verify(nonce,true)).error,'expired')
+  }else{
+   const res=await start(identifier,false)
+   assert.equal(res.nonce,undefined)
+   assert.equal(emails,emailsBefore)
+   session=res.session
+   assert.ok(session)
   }
-  assert.ok(session)
   const {session_id}=JSON.parse(Buffer.from(session.access_token.split('.')[1],'base64url'))
   await actor(user.id,id())
   await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
@@ -251,19 +253,64 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
   await reset()
  })
- await t.test('locked and expired challenges cannot be used, resend rotates nonce',async()=>{
-  const {nonce}=await start(tech.email)
-  for(let n=0;n<5;n++)assert.equal((await verify(nonce,false,'111111')).error,'code')
-  assert.equal((await verify(nonce)).error,'limit')
+ await t.test('locked and expired admin challenges cannot be used, resend rotates nonce',async()=>{
+  await db.exec("delete from rupa_private.login_challenges")
+  const {nonce}=await start(admin.email,true)
+  for(let n=0;n<5;n++)assert.equal((await verify(nonce,true,'111111')).error,'code')
+  assert.equal((await verify(nonce,true)).error,'limit')
   await db.exec("update rupa_private.login_challenges set sent_at=now()-interval '6 minutes'")
-  assert.equal((await verify(nonce)).error,'expired')
-  const second=await start(tech.email)
+  assert.equal((await verify(nonce,true)).error,'expired')
+  const second=await start(admin.email,true)
   await db.exec("update rupa_private.login_challenges set sent_at=now()-interval '61 seconds'")
-  const next=await run({action:'resend'},false,second.nonce)
+  const next=await run({action:'resend'},true,second.nonce)
   assert.ok(next.nonce)
-  assert.equal((await verify(second.nonce)).error,'expired')
-  await db.exec("update profiles set is_active=false where role='technician'")
-  assert.equal((await verify(next.nonce)).error,'expired')
+  assert.equal((await verify(second.nonce,true)).error,'expired')
+  await db.exec("update profiles set is_active=false where role='admin'")
+  assert.equal((await verify(next.nonce,true)).error,'expired')
+  await db.exec("update profiles set is_active=true where role='admin'")
+ })
+ await t.test('unconfirmed and re-submitted technician registrations immediately reach Admin queue',async()=>{
+  const unconfirmedId=id(),unconfirmedEmail='newtech@example.org'
+  users[unconfirmedEmail]={id:unconfirmedId,email:unconfirmedEmail}
+  // Simulate real Supabase signUp before email link click (email_confirmed_at is NULL)
+  await query(
+   'insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,null,$3)',
+   [unconfirmedId,unconfirmedEmail,JSON.stringify({full_name:'Kiran Gurung',ward:4,phone:'9800000044',tole:'Deurali',requested_role:'technician',requested_license:'VET 901'})]
+  )
+  // Also simulate an unconfirmed farmer re-submitting metadata as technician (UPDATE on auth.users)
+  const updatedId=id(),updatedEmail='resubmit@example.org'
+  users[updatedEmail]={id:updatedId,email:updatedEmail}
+  await query(
+   'insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,null,$3)',
+   [updatedId,updatedEmail,JSON.stringify({full_name:'Mina Thapa',ward:5,phone:'9800000055',tole:'Ramkot'})]
+  )
+  await query(
+   'update auth.users set raw_user_meta_data=$2 where id=$1',
+   [updatedId,JSON.stringify({full_name:'Mina Thapa',ward:5,phone:'9800000055',tole:'Ramkot',requested_role:'technician',requested_license:'LIC-777'})]
+  )
+
+  const adminSid=id()
+  await query('insert into auth.sessions(id,user_id) values($1,$2)',[adminSid,admin.id])
+  await query("insert into rupa_private.verified_sessions(session_id,actor,account_role) values($1,$2,'admin')",[adminSid,admin.id])
+  await actor(admin.id,adminSid)
+
+  const pendingApps=await query('select * from technician_applications()')
+  const kiranApp=pendingApps.find(a=>a.email===unconfirmedEmail)
+  const minaApp=pendingApps.find(a=>a.email===updatedEmail)
+  assert.ok(kiranApp,'Expected unconfirmed technician registration to be visible to Admin')
+  assert.equal(kiranApp.license,'VET-901')
+  assert.equal(kiranApp.phone,'9800000044')
+  assert.equal(kiranApp.tole,'Deurali')
+  assert.equal(kiranApp.email_confirmed,false)
+  assert.ok(minaApp,'Expected re-submitted technician registration to be visible to Admin')
+  assert.equal(minaApp.license,'LIC-777')
+
+  // Admin approval automatically confirms the technician account so they can log in immediately
+  await query("select review_technician_application($1,true,'{2,4}')",[kiranApp.id])
+  await reset()
+  const {session,nonce}=await start('VET-901')
+  assert.equal(nonce,undefined)
+  assert.ok(session)
  })
 })
 

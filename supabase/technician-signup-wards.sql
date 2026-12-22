@@ -5,12 +5,7 @@ alter table rupa_private.technician_applications alter column ward drop not null
 create or replace function rupa_private.record_technician_application() returns trigger
  language plpgsql security definer set search_path='' as $$
 begin
- insert into rupa_private.technician_applications(applicant,license,ward)
- select new.id,trim(u.raw_user_meta_data->>'requested_license'),
-  case when u.raw_user_meta_data->>'ward' ~ '^[1-7]$' then (u.raw_user_meta_data->>'ward')::int end
- from auth.users u where u.id=new.id and new.role='farmer'
- and u.raw_user_meta_data->>'requested_role'='technician'
- and trim(u.raw_user_meta_data->>'requested_license') ~ '^[A-Za-z0-9][A-Za-z0-9 ./_-]{1,79}$';
+ perform rupa_private.upsert_signup_technician_application(new.id);
  return new;
 end $$;
 

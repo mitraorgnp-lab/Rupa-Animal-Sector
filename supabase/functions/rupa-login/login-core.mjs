@@ -17,6 +17,11 @@ export function normalizePhone10(raw){
  return phonePattern.test(cleaned)?cleaned:''
 }
 
+export function normalizeLicense(raw){
+ if(typeof raw!=='string')return ''
+ return toAsciiDigits(raw).trim().replace(/\s+/g,'-')
+}
+
 // Used only to compare existing legacy database values during duplicate phone detection.
 export function extractLegacyPhone10(raw){
  if(typeof raw!=='string')return ''
@@ -109,7 +114,7 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
    let cleanLicense=''
    if(requestedRole==='technician'){
     if(typeof licenseNumber!=='string')return fail('registration')
-    cleanLicense=licenseNumber.trim()
+    cleanLicense=normalizeLicense(licenseNumber)
     if(!licensePattern.test(cleanLicense))return fail('registration')
    }
    // Fail closed if the verified-login DB migration isn't installed.
@@ -138,6 +143,17 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
     }
     return fail(errCode)
    }
+   if(requestedRole==='technician'&&data?.user?.id){
+    try{
+     await rpc('record_signup_technician_application',{
+      applicant_id:data.user.id,
+      license_number:cleanLicense,
+      requested_ward:null
+     })
+    }catch(err){
+     if(!isMissingFunctionError(err))throw err
+    }
+   }
    return {registered:true}
   }
   const email=id.includes('@')?id:await rpc('login_address',{identifier:id})
@@ -163,20 +179,20 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
    const {access_token,refresh_token}=data.session
    let grant
    try{
-    grant=await rpc('farmer_password_login',{
+    grant=await step('direct',{
      actor_id:data.user.id,login_email:data.user.email,verified_id:sessionId(access_token)
     })
    }catch(err){
     await auth.signOut({scope:'local'})
     throw err
    }
-   if(grant?.role==='farmer')return {session:{access_token,refresh_token}}
-   if(grant?.otp!==true){
+   if(grant?.error){
     await auth.signOut({scope:'local'})
-    return fail('credentials')
+    return grant
    }
+   return {session:{access_token,refresh_token}}
   }
-  // Privileged roles must complete a separate OTP challenge.
+  // Admin login requires email OTP second factor. Destroy the first-factor session before challenging.
   const logout=await auth.signOut({scope:'local'})
   if(logout.error)return fail('unavailable')
   challenge=await step('begin',{actor_id:data.user.id,login_email:data.user.email})

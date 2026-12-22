@@ -79,7 +79,7 @@ language sql stable security definer set search_path='' as $$
 $$;
 
 -- The row lock serializes sends, attempt reservations and one-time consumption.
-create function public.login_step(step text, admin_portal boolean, actor_id uuid default null,
+create or replace function public.login_step(step text, admin_portal boolean, actor_id uuid default null,
  challenge uuid default null, verified_id uuid default null, login_email text default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
@@ -91,7 +91,29 @@ declare
  reg_phone text;
  reg_tole text;
 begin
- if step='begin' then
+ if step='direct' then
+  if admin_portal then return '{"error":"credentials"}'; end if;
+  select * into p from public.profiles where id=actor_id and is_active for update;
+  select * into u from auth.users where id=actor_id;
+  if p.id is null or p.role='admin' or u.email is distinct from login_email
+    or u.email_confirmed_at is null or verified_id is null
+    or not exists(select 1 from auth.sessions where id=verified_id and user_id=actor_id)
+    then return '{"error":"credentials"}'; end if;
+  ward:=u.raw_user_meta_data->>'ward';
+  reg_phone:=coalesce(p.phone,public.normalize_phone_10(u.raw_user_meta_data->>'phone'));
+  reg_tole:=nullif(left(trim(coalesce(u.raw_user_meta_data->>'tole','')),120),'');
+  if p.role='farmer' and p.farmer_id is null and ward ~ '^[1-7]$' and p.full_name is not null then
+   insert into public.farmers(full_name,ward_no,tole,phone,created_by)
+   values(p.full_name,ward::int,reg_tole,reg_phone,p.id) returning id into farm;
+   update public.profiles set farmer_id=farm,
+    phone=coalesce(p.phone,case when reg_phone is not null and not exists(select 1 from public.profiles x where x.id<>p.id and public.normalize_phone_10(x.phone)=public.normalize_phone_10(reg_phone)) then reg_phone end)
+    where id=p.id;
+  end if;
+  delete from rupa_private.verified_sessions where expires_at<=now();
+  insert into rupa_private.verified_sessions(session_id,actor,account_role) values(verified_id,p.id,p.role)
+   on conflict(session_id) do update set actor=excluded.actor,account_role=excluded.account_role,expires_at=now()+interval '8 hours';
+  return jsonb_build_object('role',p.role);
+ elsif step='begin' then
   select * into p from public.profiles where id=actor_id and is_active for update;
   select * into u from auth.users where id=actor_id;
   if p.id is null or (p.role='admin')<>admin_portal or u.email is distinct from login_email
