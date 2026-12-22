@@ -94,7 +94,9 @@ export function RegisterForm({
 
  const strength=checkPasswordStrength(values.password)
  const isTechnician=values.role==='technician'
- const displayErrors:RegistrationFieldErrors={...serverFieldErrors,...errors}
+ const fieldError=(field:keyof RegistrationFormValues)=>errors[field]??serverFieldErrors?.[field]
+ const phoneError=fieldError('phone')
+ const passwordError=fieldError('password')
 
  return <div className="portal-form-shell">
   <div className="portal-form-header">
@@ -151,7 +153,7 @@ export function RegisterForm({
    </div>
 
    {/* 3. Phone Number */}
-   <div className={'portal-field '+(displayErrors.phone?'has-error':'')}>
+   <div className={'portal-field '+(phoneError?'has-error':'')}>
     <label htmlFor="reg-phone">{tr('Phone Number','फोन / मोबाइल नम्बर')}</label>
     <input
      id="reg-phone"
@@ -164,12 +166,12 @@ export function RegisterForm({
      disabled={busy}
      placeholder={tr('10-digit mobile number (e.g. 98XXXXXXXX)','१० अङ्कको मोबाइल नम्बर (जस्तै ९८XXXXXXXX)')}
      value={values.phone}
-     aria-invalid={Boolean(displayErrors.phone)}
-     aria-describedby={displayErrors.phone?'reg-phone-error':undefined}
+     aria-invalid={Boolean(phoneError)}
+     aria-describedby={phoneError?'reg-phone-error':undefined}
      onChange={e=>updateField('phone',e.target.value)}
      onBlur={()=>validateSingleField('phone')}
     />
-    {displayErrors.phone&&<small id="reg-phone-error" className="field-error" role="alert">{displayErrors.phone}</small>}
+    {phoneError&&<small id="reg-phone-error" className="field-error" role="alert">{phoneError}</small>}
    </div>
 
    {/* 4. Ward Number */}
@@ -240,7 +242,7 @@ export function RegisterForm({
     placeholder={tr('At least 8 characters with letters & numbers','अक्षर र अङ्कसहित कम्तीमा ८ अक्षर')}
     autoComplete="new-password"
     disabled={busy}
-    error={displayErrors.password}
+    error={passwordError}
     showLabel={tr('Show password','पासवर्ड देखाउनुहोस्')}
     hideLabel={tr('Hide password','पासवर्ड लुकाउनुहोस्')}
     hint={<span className="password-rules">
