@@ -2,12 +2,15 @@ import {createClient} from '@supabase/supabase-js'
 
 const clientOptions={auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}}
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+const emailPattern=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const phonePattern=/^\+?[0-9]{7,15}$/
+const licensePattern=/^[A-Za-z0-9][A-Za-z0-9./_-]{1,79}$/
 const fail=error=>({error})
 const authFailure=(error,fallback)=>fail(error?.status===429?'cooldown':fallback)
 
 // Only sessions returned directly by Supabase after email verification are released.
 export async function login(body,admin,nonce,auth,rpc){
- const {action,identifier,password,code,name,ward}=body
+ const {action,identifier,password,confirmPassword,code,name,phone,ward,tole,requestedRole,licenseNumber}=body
  const step=(step,fields={})=>rpc('login_step',{step,admin_portal:admin,...fields})
  let challenge
  if(action==='login'||action==='register'){
@@ -15,11 +18,38 @@ export async function login(body,admin,nonce,auth,rpc){
    typeof password!=='string'||!password.length||password.length>1024)return fail('credentials')
   const id=identifier.trim()
   if(action==='register'){
-   if(admin||!id.includes('@')||typeof name!=='string'||!name.trim()||name.length>100||
+   if(admin||!emailPattern.test(id)||typeof name!=='string'||!name.trim()||name.length>100||
     !Number.isInteger(ward)||ward<1||ward>7||password.length<12||Buffer.byteLength(password)>72)return fail('registration')
+   if(confirmPassword!==undefined&&(typeof confirmPassword!=='string'||confirmPassword!==password))return fail('registration')
+   let cleanPhone=''
+   if(phone!==undefined){
+    if(typeof phone!=='string')return fail('registration')
+    cleanPhone=phone.trim().replace(/[\s()-]/g,'').replace(/-/g,'')
+    if(!phonePattern.test(cleanPhone))return fail('registration')
+   }
+   let cleanTole=''
+   if(tole!==undefined){
+    if(typeof tole!=='string')return fail('registration')
+    cleanTole=tole.trim()
+    if(!cleanTole||cleanTole.length>120)return fail('registration')
+   }
+   if(requestedRole!==undefined&&requestedRole!=='farmer'&&requestedRole!=='technician')return fail('registration')
+   let cleanLicense=''
+   if(requestedRole==='technician'){
+    if(typeof licenseNumber!=='string')return fail('registration')
+    cleanLicense=licenseNumber.trim()
+    if(!licensePattern.test(cleanLicense))return fail('registration')
+   }
    // Fail closed if the new DB migration isn't installed.
    await rpc('login_address',{identifier:''})
-   const {data,error}=await auth.signUp({email:id,password,options:{data:{full_name:name.trim(),ward}}})
+   const meta={
+    full_name:name.trim(),
+    ward,
+    ...(cleanPhone?{phone:cleanPhone}:{}),
+    ...(cleanTole?{tole:cleanTole}:{}),
+    ...(requestedRole==='technician'?{requested_role:'technician',requested_license:cleanLicense}:{})
+   }
+   const {data,error}=await auth.signUp({email:id,password,options:{data:meta}})
    if(data.session)await auth.signOut({scope:'local'})
    return error?authFailure(error,'registration'):{registered:true}
   }

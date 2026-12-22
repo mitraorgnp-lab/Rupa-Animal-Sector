@@ -1,0 +1,290 @@
+import {useState} from 'react'
+import {UserPlus} from 'lucide-react'
+import {wardLabel} from '../data/records'
+import {
+ checkPasswordStrength,
+ normalizePhone,
+ validateRegistrationValues,
+ type RegistrationFieldErrors,
+ type RegistrationFormValues,
+ type RegistrationRole
+} from '../lib/authValidation'
+import {PasswordField} from './PasswordField'
+import type {Language} from './store'
+
+interface RegisterFormProps {
+ lang:Language
+ busy:boolean
+ serverError?:string
+ onSubmit:(values:RegistrationFormValues)=>Promise<void>|void
+ onSwitchToLogin:()=>void
+}
+
+const initialValues:RegistrationFormValues={
+ fullName:'',
+ email:'',
+ phone:'',
+ ward:'',
+ tole:'',
+ role:'farmer',
+ password:'',
+ confirmPassword:'',
+ licenseNumber:''
+}
+
+export function RegisterForm({
+ lang,
+ busy,
+ serverError='',
+ onSubmit,
+ onSwitchToLogin
+}:RegisterFormProps){
+ const tr=(en:string,ne:string)=>lang==='ne'?ne:en
+ const [values,setValues]=useState<RegistrationFormValues>(initialValues)
+ const [errors,setErrors]=useState<RegistrationFieldErrors>({})
+
+ function updateField<K extends keyof RegistrationFormValues>(key:K,value:RegistrationFormValues[K]){
+  setValues(prev=>{
+   const next={...prev,[key]:value}
+   if(key==='role'&&value==='farmer')next.licenseNumber=''
+   return next
+  })
+  setErrors(prev=>{
+   if(!prev[key]&&!(key==='role'&&prev.licenseNumber)&&!(key==='password'&&prev.confirmPassword))return prev
+   const next={...prev,[key]:undefined}
+   if(key==='role'&&value==='farmer')next.licenseNumber=undefined
+   if(key==='password'&&prev.confirmPassword)next.confirmPassword=undefined
+   return next
+  })
+ }
+
+ function validateSingleField(field:keyof RegistrationFormValues){
+  const result=validateRegistrationValues(values,lang)
+  setErrors(prev=>({...prev,[field]:result.errors[field]}))
+ }
+
+ function handleSubmit(event:React.FormEvent<HTMLFormElement>){
+  event.preventDefault()
+  const validation=validateRegistrationValues(values,lang)
+  if(!validation.ok){
+   setErrors(validation.errors)
+   return
+  }
+  setErrors({})
+  void onSubmit({
+   ...values,
+   fullName:values.fullName.trim(),
+   email:values.email.trim(),
+   phone:normalizePhone(values.phone),
+   tole:values.tole.trim(),
+   licenseNumber:values.role==='technician'?values.licenseNumber.trim():''
+  })
+ }
+
+ const strength=checkPasswordStrength(values.password)
+ const isTechnician=values.role==='technician'
+
+ return <div className="portal-form-shell">
+  <div className="portal-form-header">
+   <h2>{tr('Create Account','नयाँ खाता दर्ता गर्नुहोस्')}</h2>
+   <p className="portal-form-subtitle">
+    {tr('Fill in your details below to register for Rupa Livestock Services.','रूपा पशु सेवा प्रणालीमा दर्ता हुन तलका विवरण भर्नुहोस्।')}
+   </p>
+  </div>
+
+  {serverError&&<div className="portal-alert portal-alert-error" role="alert">{serverError}</div>}
+
+  <form className="portal-form portal-register-form" noValidate onSubmit={handleSubmit}>
+   {/* 1. Full Name */}
+   <div className={'portal-field '+(errors.fullName?'has-error':'')}>
+    <label htmlFor="reg-full-name">{tr('Full Name','पूरा नाम')}</label>
+    <input
+     id="reg-full-name"
+     name="name"
+     type="text"
+     autoComplete="name"
+     maxLength={100}
+     required
+     disabled={busy}
+     placeholder={tr('Enter your full name','आफ्नो पूरा नाम लेख्नुहोस्')}
+     value={values.fullName}
+     aria-invalid={Boolean(errors.fullName)}
+     aria-describedby={errors.fullName?'reg-full-name-error':undefined}
+     onChange={e=>updateField('fullName',e.target.value)}
+     onBlur={()=>validateSingleField('fullName')}
+    />
+    {errors.fullName&&<small id="reg-full-name-error" className="field-error" role="alert">{errors.fullName}</small>}
+   </div>
+
+   {/* 2. Email / Username */}
+   <div className={'portal-field '+(errors.email?'has-error':'')}>
+    <label htmlFor="reg-email">{tr('Email / Username','इमेल / प्रयोगकर्ता नाम')}</label>
+    <input
+     id="reg-email"
+     name="identifier"
+     type="email"
+     autoComplete="email"
+     autoCapitalize="none"
+     maxLength={254}
+     required
+     disabled={busy}
+     placeholder={tr('name@example.com','name@example.com')}
+     value={values.email}
+     aria-invalid={Boolean(errors.email)}
+     aria-describedby={errors.email?'reg-email-error':undefined}
+     onChange={e=>updateField('email',e.target.value)}
+     onBlur={()=>validateSingleField('email')}
+    />
+    {errors.email&&<small id="reg-email-error" className="field-error" role="alert">{errors.email}</small>}
+   </div>
+
+   {/* 3. Phone Number */}
+   <div className={'portal-field '+(errors.phone?'has-error':'')}>
+    <label htmlFor="reg-phone">{tr('Phone Number','फोन / मोबाइल नम्बर')}</label>
+    <input
+     id="reg-phone"
+     name="phone"
+     type="tel"
+     autoComplete="tel"
+     maxLength={20}
+     required
+     disabled={busy}
+     placeholder={tr('98XXXXXXXX or +97798XXXXXXXX','९८XXXXXXXX वा +97798XXXXXXXX')}
+     value={values.phone}
+     aria-invalid={Boolean(errors.phone)}
+     aria-describedby={errors.phone?'reg-phone-error':undefined}
+     onChange={e=>updateField('phone',e.target.value)}
+     onBlur={()=>validateSingleField('phone')}
+    />
+    {errors.phone&&<small id="reg-phone-error" className="field-error" role="alert">{errors.phone}</small>}
+   </div>
+
+   {/* 4. Ward Number */}
+   <div className={'portal-field '+(errors.ward?'has-error':'')}>
+    <label htmlFor="reg-ward">{tr('Ward Number','वडा नम्बर')}</label>
+    <select
+     id="reg-ward"
+     name="ward"
+     required
+     disabled={busy}
+     value={values.ward}
+     aria-invalid={Boolean(errors.ward)}
+     aria-describedby={errors.ward?'reg-ward-error':undefined}
+     onChange={e=>updateField('ward',e.target.value)}
+     onBlur={()=>validateSingleField('ward')}
+    >
+     <option value="">{tr('Select ward (1–7)','वडा छान्नुहोस् (१–७)')}</option>
+     {[1,2,3,4,5,6,7].map(n=><option key={n} value={String(n)}>{wardLabel(n,lang)}</option>)}
+    </select>
+    {errors.ward&&<small id="reg-ward-error" className="field-error" role="alert">{errors.ward}</small>}
+   </div>
+
+   {/* 5. Tole / Address */}
+   <div className={'portal-field '+(errors.tole?'has-error':'')}>
+    <label htmlFor="reg-tole">{tr('Tole / Address','टोल / ठेगाना')}</label>
+    <input
+     id="reg-tole"
+     name="tole"
+     type="text"
+     autoComplete="street-address"
+     maxLength={120}
+     required
+     disabled={busy}
+     placeholder={tr('Enter your tole or village address','टोल वा गाउँको ठेगाना लेख्नुहोस्')}
+     value={values.tole}
+     aria-invalid={Boolean(errors.tole)}
+     aria-describedby={errors.tole?'reg-tole-error':undefined}
+     onChange={e=>updateField('tole',e.target.value)}
+     onBlur={()=>validateSingleField('tole')}
+    />
+    {errors.tole&&<small id="reg-tole-error" className="field-error" role="alert">{errors.tole}</small>}
+   </div>
+
+   {/* 6. Role (Dropdown selection: Farmer default, Technician) */}
+   <div className={'portal-field '+(errors.role?'has-error':'')}>
+    <label htmlFor="reg-role">{tr('Role','भूमिका')}</label>
+    <select
+     id="reg-role"
+     name="requestedRole"
+     required
+     disabled={busy}
+     value={values.role}
+     aria-invalid={Boolean(errors.role)}
+     onChange={e=>updateField('role',e.target.value as RegistrationRole)}
+    >
+     <option value="farmer">{tr('Farmer','किसान (Farmer)')}</option>
+     <option value="technician">{tr('Technician','प्राविधिक (Technician)')}</option>
+    </select>
+    {errors.role&&<small className="field-error" role="alert">{errors.role}</small>}
+   </div>
+
+   {/* 7. Password */}
+   <PasswordField
+    id="reg-password"
+    name="password"
+    label={tr('Password','पासवर्ड')}
+    value={values.password}
+    placeholder={tr('At least 12 characters with letters & numbers','अक्षर र अङ्कसहित कम्तीमा १२ अक्षर')}
+    autoComplete="new-password"
+    disabled={busy}
+    error={errors.password}
+    showLabel={tr('Show password','पासवर्ड देखाउनुहोस्')}
+    hideLabel={tr('Hide password','पासवर्ड लुकाउनुहोस्')}
+    hint={<span className="password-rules">
+     <em className={strength.minLength?'met':''}>{tr('12+ chars','१२+ अक्षर')}</em>
+     <em className={strength.hasLetter&&strength.hasNumber?'met':''}>{tr('Letters & numbers','अक्षर र अङ्क')}</em>
+    </span>}
+    onChange={val=>updateField('password',val)}
+    onBlur={()=>validateSingleField('password')}
+   />
+
+   {/* 8. Confirm Password */}
+   <PasswordField
+    id="reg-confirm-password"
+    name="confirmPassword"
+    label={tr('Confirm Password','पासवर्ड पुष्टि गर्नुहोस्')}
+    value={values.confirmPassword}
+    placeholder={tr('Re-enter your password','पासवर्ड फेरि लेख्नुहोस्')}
+    autoComplete="new-password"
+    disabled={busy}
+    error={errors.confirmPassword}
+    showLabel={tr('Show confirm password','पुष्टि पासवर्ड देखाउनुहोस्')}
+    hideLabel={tr('Hide confirm password','पुष्टि पासवर्ड लुकाउनुहोस्')}
+    onChange={val=>updateField('confirmPassword',val)}
+    onBlur={()=>validateSingleField('confirmPassword')}
+   />
+
+   {/* 9. License Number (Conditional field: shown & mandatory ONLY when Technician is selected) */}
+   {isTechnician&&<div className={'portal-field conditional-field '+(errors.licenseNumber?'has-error':'')}>
+    <label htmlFor="reg-license">{tr('License Number','इजाजतपत्र (लाइसेन्स) नम्बर')}</label>
+    <input
+     id="reg-license"
+     name="licenseNumber"
+     type="text"
+     maxLength={80}
+     required
+     disabled={busy}
+     placeholder={tr('Enter your veterinary / AI license number','आफ्नो पशु सेवा / AI लाइसेन्स नम्बर लेख्नुहोस्')}
+     value={values.licenseNumber}
+     aria-invalid={Boolean(errors.licenseNumber)}
+     aria-describedby={errors.licenseNumber?'reg-license-error':undefined}
+     onChange={e=>updateField('licenseNumber',e.target.value)}
+     onBlur={()=>validateSingleField('licenseNumber')}
+    />
+    {errors.licenseNumber&&<small id="reg-license-error" className="field-error" role="alert">{errors.licenseNumber}</small>}
+   </div>}
+
+   <button type="submit" className="portal-submit-btn" disabled={busy}>
+    <UserPlus size={18}/>
+    <span>{busy?tr('Creating account…','दर्ता हुँदैछ…'):tr('Register','दर्ता गर्नुहोस्')}</span>
+   </button>
+
+   <p className="portal-switch-row">
+    <span>{tr('Already have an account?','पहिले नै खाता छ?')}</span>{' '}
+    <button type="button" className="portal-switch-link" disabled={busy} onClick={onSwitchToLogin}>
+     {tr('Login','लगइन गर्नुहोस्')}
+    </button>
+   </p>
+  </form>
+ </div>
+}

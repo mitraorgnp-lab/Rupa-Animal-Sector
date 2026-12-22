@@ -1,8 +1,6 @@
 import {useEffect,useEffectEvent,useState} from 'react'
-import {CalendarDays,ClipboardPlus,Landmark,MapPin,ShieldCheck,Tractor,WifiOff} from 'lucide-react'
+import {MapPin,ShieldCheck} from 'lucide-react'
 import type {Session} from '@supabase/supabase-js'
-import {localDate,wardLabel} from '../data/records'
-import {formatBilingualDate} from '../lib/nepaliDates'
 import {sessionKey,supabase} from '../lib/supabaseClient'
 import {clearOwnerSnapshot,saveCachedProfile,type CachedProfile} from '../lib/sharedDatabase'
 import {SharedCheckoutForm,SharedCheckoutHistory} from './SharedCheckouts'
@@ -18,8 +16,9 @@ function isAccessRole(value:unknown):value is AccessProfile['role']{
 }
 
 export function SupabaseAccessGate({children}:{children:React.ReactNode}){
- const [lang,setLang]=useState<'ne'|'en'>('ne')
- const [status,setStatus]=useState<AccessStatus>('loading')
+ const client=supabase
+ const [lang,setLang]=useState<'ne'|'en'>('en')
+ const [status,setStatus]=useState<AccessStatus>(()=>client?'loading':'signed_out')
  const [profile,setProfile]=useState<AccessProfile|null>(null)
  const [admin,setAdmin]=useState(()=>/^\/admin(?:\/|$)/.test(location.pathname))
  const [error,setError]=useState('')
@@ -27,11 +26,10 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const en=lang==='en'
  const text=(english:string,nepali:string)=>en?english:nepali
  const sessionText=useEffectEvent(text)
- const client=supabase
  useEffect(()=>{document.documentElement.lang=lang},[lang])
 
  useEffect(()=>{
-  if(!client)return
+  if(!client){setStatus('signed_out');return}
   let mounted=true
   const pop=()=>setAdmin(/^\/admin(?:\/|$)/.test(location.pathname))
   window.addEventListener('popstate',pop)
@@ -68,7 +66,6 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    const wards:number[]=Array.isArray(data.assigned_wards)?data.assigned_wards.filter(n=>Number.isInteger(n)&&n>=1&&n<=7):[]
    const verifiedProfile:CachedProfile={id:data.id,role:data.role,is_active:true,full_name:typeof data.full_name==='string'?data.full_name:null,wards}
    if(sharedWorkspace){
-    // Don't show data from an earlier login with different wards or permissions.
     if(opening)await clearOwnerSnapshot(ownerKey)
     await saveCachedProfile(ownerKey,verifiedProfile)
    }
@@ -112,91 +109,73 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
   return <SharedWorkspace key={profile.id+profile.role} client={client} actor={profile.id} lang={lang} setLang={setLang} signOut={()=>void signOut()}>{children}</SharedWorkspace>
  }
 
- const pillars=[
-  {art:'/services/ai.svg',title:text('AI & Breeding Calendar','कृत्रिम गर्भाधान र प्रजनन पात्रो'),desc:text('21-day heat watch, 56-day non-return, cow/buffalo calving dates in BS & AD, plus FY 2083/84 historical registry.','२१-दिन हिट जाँच, ५६-दिन गर्भ फलोअप, गाई/भैंसी ब्याउने वि.सं./ई.सं. मिति र आ.व. २०८३/८४ ऐतिहासिक अभिलेख।')},
-  {art:'/services/pd.svg',title:text('GPS-Verified Home Calls','GPS प्रमाणित घरदैलो सेवा'),desc:text('Farmers request technicians with live coordinates; visits verify 50 m house-area checkout & anti-spoofing.','किसानले GPS सहित प्राविधिक बोलाउने र सेवा स्थलमै ५० मिटर क्षेत्रभित्र प्रमाणित चेकआउट।')},
-  {art:'/services/vaccination.svg',title:text('Vaccination & Treatment','खोप तथा पशु उपचार अभिलेख'),desc:text('Guided mobile visit wizard with animal tags, compressed photo proof and offline-capable field sync queue.','पशु ट्याग, कम्प्रेस गरिएको तस्बिर प्रमाण र अफलाइनमा पनि सुरक्षित हुने मैदानी सिङ्क।')},
-  {art:'/services/treatment.svg',title:text('Ward 1–7 Review & Payouts','वडा १–७ अनुगमन र भुक्तानी'),desc:text('Ward-scoped registry, administrative verification queue, live map audit and printable technician payout batches.','वडागत किसान दर्ता, प्रमाणीकरण कक्ष, नक्सा जाँच र प्रिन्टयोग्य प्राविधिक भत्ता प्रतिवेदन।')}
- ]
-
- return <main className="workspace-start">
-  <header className="workspace-brand">
-   <div className="brand-lockup">
-    <img src="/icon.svg" alt=""/>
-    <div>
-     <span className="civic-kicker">{text('Kaski District · Gandaki Province','कास्की जिल्ला · गण्डकी प्रदेश')}</span>
-     <strong>{text('Rupa Rural Municipality','रूपा गाउँपालिका')}</strong>
-     <small>{text('Livestock Service Management Section','पशु सेवा शाखा · डिजिटल सेवा व्यवस्थापन')}</small>
-    </div>
-   </div>
-   <div className="portal-top-meta">
-    <span className="portal-date-pill"><CalendarDays size={15}/> {formatBilingualDate(localDate(),lang)}</span>
-    <div className="language-switch" aria-label="Language">
-     <button className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button>
-     <button className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
-    </div>
-   </div>
-  </header>
-
-  <div className="portal-grid">
-   <section className="portal-showcase" aria-label={text('Municipal service overview','गाउँपालिका पशु सेवा परिचय')}>
-    <div className="portal-hero-card">
-     <div className="portal-hero-copy">
-      <span className="workspace-badge">{text('Bilingual Municipal Livestock Workspace','द्विभाषिक गाउँपालिका पशु सेवा पोर्टल')}</span>
-      <h1>{text(' Ward-level veterinary & AI services from farm doorstep to municipal review','घरदैलो पशु सेवा, कृत्रिम गर्भाधान र वडा १–७ को एकीकृत डिजिटल अभिलेख')}</h1>
-      <p>{text('Installable field-ready PWA connecting farmers, licensed veterinary technicians and municipal administration across all 7 wards of Rupa Rural Municipality.','रूपा गाउँपालिकाका सातै वडाका किसान, इजाजतप्राप्त प्राविधिक र पशु सेवा शाखालाई जोड्ने मोबाइल तथा कम्प्युटरमै चल्ने एकीकृत प्रणाली।')}</p>
-      <div className="portal-role-strip">
-       {!admin&&<><span><Tractor size={15}/> {text('Farmer Portal','किसान पोर्टल')}</span>
-       <span><ClipboardPlus size={15}/> {text('Field Technician','प्राविधिक कार्यक्षेत्र')}</span></>}
-       {admin&&<span><Landmark size={15}/> {text('Administration','प्रशासन र प्रतिवेदन')}</span>}
-      </div>
-     </div>
-     <div className="portal-hero-art">
-      <img src="/rupa-landscape.svg" alt={text('Terraced hills and livestock farms of Rupa','रूपाका पहाड र पशुपालन फार्मको चित्र')}/>
+ return <main className="portal-page">
+  <div className="portal-container">
+   {/* Left Section: Large rectangular panel with rounded corners for branding, illustration & welcome message */}
+   <section className="portal-left-panel" aria-label={text('Project branding and welcome','परियोजना परिचय र स्वागत')}>
+    <div className="portal-brand-top">
+     <img className="portal-logo" src="/icon.svg" alt={text('Rupa Livestock Services logo','रूपा पशु सेवा लोगो')}/>
+     <div>
+      <span className="portal-kicker">{text('Rupa Rural Municipality · Kaski','रूपा गाउँपालिका · कास्की')}</span>
+      <strong className="portal-brand-title">{text('Rupa Livestock Services','रूपा पशु सेवा व्यवस्थापन')}</strong>
      </div>
     </div>
 
-    <div className="portal-pillars">
-     {pillars.map(p=><article className="portal-pillar" key={p.title}>
-      <img src={p.art} alt="" aria-hidden="true"/>
-      <div>
-       <h2>{p.title}</h2>
-       <p>{p.desc}</p>
-      </div>
-     </article>)}
+    <div className="portal-illustration-box">
+     <img
+      src="/rupa-landscape.svg"
+      alt={text('Illustration of terraced hills and livestock farming in Rupa','रूपाका पहाड र पशुपालन फार्मको चित्र')}
+     />
     </div>
 
-    <div className="portal-wards-bar">
-     <span className="portal-wards-title"><MapPin size={15}/> {text('Service coverage','सेवा क्षेत्र')}:</span>
-     <div className="portal-ward-pills">
-      {[1,2,3,4,5,6,7].map(n=><span className="portal-ward-pill" key={n}>{wardLabel(n,lang)}</span>)}
+    <div className="portal-welcome-copy">
+     <h1>{text('Welcome to the Municipal Livestock Portal','गाउँपालिका पशु सेवा पोर्टलमा स्वागत छ')}</h1>
+     <p>
+      {text(
+       'Access ward-level veterinary care, artificial insemination schedules, and verified field technician services across Wards 1–7.',
+       'वडा १ देखि ७ सम्म पशु स्वास्थ्य सेवा, कृत्रिम गर्भाधान तालिका र प्रमाणित प्राविधिक सेवाको एकीकृत डिजिटल पोर्टल।'
+      )}
+     </p>
+     <div className="portal-brand-badges">
+      <span><MapPin size={14}/> {text('Wards 1–7 · Kaski','वडा १–७ · कास्की')}</span>
+      <span><ShieldCheck size={14}/> {text('Verified Role Access','प्रमाणित भूमिका प्रवेश')}</span>
      </div>
     </div>
    </section>
 
-   <section className="auth-card" aria-live="polite">
-    <div className="auth-card-head">
-     <span className="workspace-badge"><ShieldCheck size={14}/> {text('Secure access','सुरक्षित प्रवेश')}</span>
-     <span className="offline-ready-pill"><WifiOff size={13}/> {text('Offline-ready PWA','अफलाइन मैत्री PWA')}</span>
-    </div>
-    {!client?<>
-     <h2>{text('Secure sign-in is not configured','सुरक्षित लगइन सेटअप गरिएको छैन')}</h2>
-     <p role="alert">{text('Set both the Supabase project URL and publishable key to enable sign-in. The app will not fall back to local workspaces while a Supabase setting is present.','लगइन सुरु गर्न Supabase प्रोजेक्ट URL र publishable key दुवै सेट गर्नुहोस्। Supabase सेटिङमध्ये कुनै एक दिइएको अवस्थामा एप स्थानीय कार्यक्षेत्रमा फर्कँदैन।')}</p>
-    </>:status==='loading'?<p className="auth-loading">{text('Checking your session…','तपाईंको सत्र जाँच हुँदैछ…')}</p>:status==='signed_out'?<>
-     {error&&<p className="workspace-error" role="alert">{error}</p>}
-     <AccountSignIn key={String(admin)} client={client} lang={lang} admin={admin}/>
-    </>:<>
-     <h2>{text('You are signed in','तपाईं लगइन हुनुभयो')}</h2>
-     <p>{profile?.full_name||text('Your account','तपाईंको खाता')} · {profile?.role}</p>
-     {profile?.role==='technician'&&<SharedCheckoutForm key={profile.id} client={client} lang={lang} wards={profile.wards} userId={profile.id}/>}
-     {profile?.role==='admin'&&<SharedCheckoutHistory key={profile.id} client={client} lang={lang}/>}
-     <div className="auth-notice" role="status">
-      <strong>{text('Standalone checkout pilot active','चेकआउट पाइलट मोड सक्रिय छ')}</strong>
-      <p>{text('Only technician GPS checkouts are connected in standalone mode. Enable VITE_SHARED_WORKSPACE=true for full farmer, service log, follow-up and payout synchronization.','अहिले प्राविधिक GPS चेकआउट मात्र जोडिएको छ। पूर्ण किसान, सेवा अभिलेख र भुक्तानी सिङ्कका लागि VITE_SHARED_WORKSPACE=true सक्रिय गर्नुहोस्।')}</p>
+   {/* Right Section: Clean Login & Registration Form Area */}
+   <section className="portal-right-panel" aria-live="polite">
+    <div className="portal-right-topbar">
+     <span className="portal-mode-tag">
+      {admin?text('Admin Portal','प्रशासन पोर्टल'):text('Member Portal','सेवा पोर्टल')}
+     </span>
+     <div className="language-switch" aria-label="Language">
+      <button type="button" className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
+      <button type="button" className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button>
      </div>
-     {error&&<p role="alert" className="workspace-error">{error}</p>}
-     <button className="secondary" disabled={busy} onClick={()=>void signOut()}>{text('Sign out','लगआउट')}</button>
-    </>}
+    </div>
+
+    {status==='loading'?<div className="portal-loading-box" role="status">
+     <p>{text('Checking your session…','तपाईंको सत्र जाँच हुँदैछ…')}</p>
+    </div>:status==='signed_out'?<>
+     {error&&<div className="portal-alert portal-alert-error" role="alert">{error}</div>}
+     <AccountSignIn key={String(admin)} client={client} lang={lang} admin={admin}/>
+    </>:client?<>
+     <div className="portal-form-shell">
+      <div className="portal-form-header">
+       <h2>{text('You are signed in','तपाईं लगइन हुनुभयो')}</h2>
+       <p className="portal-form-subtitle">{profile?.full_name||text('Your account','तपाईंको खाता')} · {profile?.role}</p>
+      </div>
+      {profile?.role==='technician'&&<SharedCheckoutForm key={profile.id} client={client} lang={lang} wards={profile.wards} userId={profile.id}/>}
+      {profile?.role==='admin'&&<SharedCheckoutHistory key={profile.id} client={client} lang={lang}/>}
+      <div className="auth-notice" role="status">
+       <strong>{text('Standalone checkout pilot active','चेकआउट पाइलट मोड सक्रिय छ')}</strong>
+       <p>{text('Only technician GPS checkouts are connected in standalone mode. Enable VITE_SHARED_WORKSPACE=true for full workspace synchronization.','अहिले प्राविधिक GPS चेकआउट मात्र जोडिएको छ। पूर्ण कार्यक्षेत्र सिङ्कका लागि VITE_SHARED_WORKSPACE=true सक्रिय गर्नुहोस्।')}</p>
+      </div>
+      {error&&<div className="portal-alert portal-alert-error" role="alert">{error}</div>}
+      <button className="secondary" disabled={busy} onClick={()=>void signOut()}>{text('Sign out','लगआउट')}</button>
+     </div>
+    </>:null}
    </section>
   </div>
  </main>

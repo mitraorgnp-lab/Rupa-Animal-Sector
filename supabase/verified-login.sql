@@ -50,6 +50,8 @@ declare
  u auth.users;
  farm uuid;
  ward text;
+ reg_phone text;
+ reg_tole text;
 begin
  if step='begin' then
   select * into p from public.profiles where id=actor_id and is_active for update;
@@ -76,9 +78,14 @@ begin
     then return '{"error":"expired"}'; end if;
    -- Provision a new registry row only after mailbox verification. Never claim a pre-existing farm.
    ward:=u.raw_user_meta_data->>'ward';
+   reg_phone:=nullif(left(trim(coalesce(u.raw_user_meta_data->>'phone','')),25),'');
+   reg_tole:=nullif(left(trim(coalesce(u.raw_user_meta_data->>'tole','')),120),'');
    if p.role='farmer' and p.farmer_id is null and ward ~ '^[1-7]$' and p.full_name is not null then
-    insert into public.farmers(full_name,ward_no,created_by) values(p.full_name,ward::int,p.id) returning id into farm;
-    update public.profiles set farmer_id=farm where id=p.id;
+    insert into public.farmers(full_name,ward_no,tole,phone,created_by)
+    values(p.full_name,ward::int,reg_tole,reg_phone,p.id) returning id into farm;
+    update public.profiles set farmer_id=farm,
+     phone=coalesce(p.phone,case when reg_phone is not null and not exists(select 1 from public.profiles x where x.phone=reg_phone) then reg_phone end)
+     where id=p.id;
    end if;
    delete from rupa_private.login_challenges where nonce=challenge;
    delete from rupa_private.verified_sessions where expires_at<=now();
