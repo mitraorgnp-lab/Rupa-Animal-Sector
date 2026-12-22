@@ -54,7 +54,7 @@ test('Login and Registration portal views, field order, conditional license, and
   }
   assert.match(html,/<option value="farmer" selected="">Farmer<\/option>/)
   assert.doesNotMatch(html,/name="licenseNumber"/)
-  assert.match(html,/name="captcha"/)
+  assert.doesNotMatch(html,/name="captcha"/)
   assert.match(html,/Already have an account\?/)
  })
 

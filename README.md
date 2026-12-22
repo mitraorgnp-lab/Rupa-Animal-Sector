@@ -8,7 +8,7 @@ See [Authentication and rollout](AUTH.md) for the existing project and [Phase 1]
 
 | Entry | Access |
 | --- | --- |
-| `/` | Shared password and email code login for farmers and technicians. New registrations start as farmers. |
+| `/` | Farmers sign in with their password. Technicians also enter an email code. Technician access requires administrator approval. |
 | `/admin` | Administrator password and email code login. |
 | `npm run dev:demo` | Explicit local demonstration with browser-only role selection when Supabase is absent. Never use real data here. |
 

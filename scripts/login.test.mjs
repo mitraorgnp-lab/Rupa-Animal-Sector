@@ -87,6 +87,12 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
  }
  const users={},password=id()+'a1'
  let emails=0
+ async function makeSession(user){
+  const session_id=id()
+  await query('insert into auth.sessions(id,user_id) values($1,$2)',[session_id,user.id])
+  const access_token='test.'+Buffer.from(JSON.stringify({session_id})).toString('base64url')+'.test'
+  return {data:{user,session:{access_token,refresh_token:id()}}}
+ }
  const auth={
   async signUp({email,options}){
    const user={id:id(),email}
@@ -96,19 +102,31 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   },
   async signInWithPassword(input){
    if(input.password!==password||!users[input.email])return {error:{status:400}}
-   return {data:{user:users[input.email],session:{}}}
+   const user=users[input.email]
+   const [account]=await query('select email_confirmed_at from auth.users where id=$1',[user.id])
+   if(!account.email_confirmed_at)return {error:{code:'email_not_confirmed'}}
+   return makeSession(user)
   },
   async signOut(){return {}},
   async signInWithOtp(){emails++;return {}},
   async verifyOtp({email,token}){
    if(token!=='123456')return {error:{status:403}}
-   const user=users[email],session_id=id()
-   await query('insert into auth.sessions(id,user_id) values($1,$2)',[session_id,user.id])
-   const access_token='test.'+Buffer.from(JSON.stringify({session_id})).toString('base64url')+'.test'
-   return {data:{user,session:{access_token,refresh_token:id()}}}
+   return makeSession(users[email])
   }
  }
- const run=(body,admin=false,nonce)=>login(body,admin,nonce,auth,rpc)
+ const accounts={
+  async createUser({email,user_metadata,email_confirm}){
+   assert.equal(email_confirm,true)
+   assert.equal(user_metadata.requested_role,undefined)
+   return auth.signUp({email,options:{data:user_metadata}})
+  },
+  async updateUserById(uid,options){
+   assert.equal(options.email_confirm,true)
+   await query('update auth.users set email_confirmed_at=now() where id=$1',[uid])
+   return {}
+  }
+ }
+ const run=(body,admin=false,nonce)=>login(body,admin,nonce,auth,rpc,{accounts})
  const start=(identifier,admin=false)=>run({action:'login',identifier,password},admin)
  const verify=(nonce,admin=false,code='123456')=>run({action:'verify',code},admin,nonce)
  const roles=['admin','technician','farmer']
@@ -135,24 +153,52 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
   await assert.rejects(query("select login_step('begin',true)"),/permission denied/)
   await assert.rejects(query("select login_address('x')"),/permission denied/)
+  await assert.rejects(query("select pending_farmer_id('x')"),/permission denied/)
+  await assert.rejects(query("select farmer_password_login(null,'x',null)"),/permission denied/)
   await assert.rejects(query("select phone_is_registered('9800000003')"),/permission denied/)
   await assert.rejects(query("select authorize_technician('x','L1','{1}')"),/Administrator required/)
   assert.deepEqual(await query('select * from technician_applications()'),[])
   await assert.rejects(query("select request_technician_access('L1',1)"),/Verified farmer/)
   await reset()
  })
- for(const role of roles)await t.test(role+' password → email OTP → scoped workspace',async()=>{
+ await t.test('existing unconfirmed farmers can sign in after a valid password only',async()=>{
+  const email='original@example.org'
+  const {data:{user}}=await auth.signUp({email,options:{data:{ward:1,full_name:'Existing Farmer',phone:'9800000091'}}})
+  await query('update auth.users set email_confirmed_at=null where id in ($1,$2,$3)',[user.id,admin.id,tech.id])
+  assert.equal((await run({action:'login',identifier:email,password:'wrong'})).error,'credentials')
+  assert.equal(await rpc('pending_farmer_id',{login_email:email}),user.id)
+  assert.equal(await rpc('pending_farmer_id',{login_email:admin.email}),null)
+  assert.equal(await rpc('pending_farmer_id',{login_email:tech.email}),null)
+  assert.equal((await start(tech.email)).error,'confirmation')
+  assert.equal((await start(email,true)).error,'credentials')
+  assert.equal((await rpc('farmer_password_login',{actor_id:user.id,login_email:email,verified_id:id()})).error,'credentials')
+  assert.ok((await start(email)).session)
+  assert.ok((await start(email)).session)
+  assert.equal(emails,0)
+  assert.equal((await query('select id from farmers where created_by=$1',[user.id])).length,1)
+  await query('update auth.users set email_confirmed_at=now() where id in ($1,$2)',[admin.id,tech.id])
+ })
+ for(const role of roles)await t.test(role+' role-specific login → scoped workspace',async()=>{
   const user=users[role+'@example.org'],isAdmin=role==='admin'
   const identifier=role==='technician'?'LICENSE-1':role==='farmer'?user.id:user.email
-  const {nonce}=await start(identifier,isAdmin)
-  assert.ok(nonce)
-  assert.equal((await start(identifier,isAdmin)).error,'cooldown')
-  assert.equal((await run({action:'resend'},isAdmin,nonce)).error,'cooldown')
-  assert.equal((await verify(nonce,!isAdmin)).error,'expired')
-  assert.equal((await verify(nonce,isAdmin,'000000')).error,'code')
-  const {session}=await verify(nonce,isAdmin)
+  const previousEmails=emails
+  const initial=await start(identifier,isAdmin)
+  let session=initial.session
+  if(role==='farmer'){
+   assert.equal(emails,previousEmails)
+   assert.equal(initial.nonce,undefined)
+  }else{
+   const {nonce}=initial
+   assert.ok(nonce)
+   assert.equal(session,undefined)
+   assert.equal((await start(identifier,isAdmin)).error,'cooldown')
+   assert.equal((await run({action:'resend'},isAdmin,nonce)).error,'cooldown')
+   assert.equal((await verify(nonce,!isAdmin)).error,'expired')
+   assert.equal((await verify(nonce,isAdmin,'000000')).error,'code')
+   session=(await verify(nonce,isAdmin)).session
+   assert.equal((await verify(nonce,isAdmin)).error,'expired')
+  }
   assert.ok(session)
-  assert.equal((await verify(nonce,isAdmin)).error,'expired')
   const {session_id}=JSON.parse(Buffer.from(session.access_token.split('.')[1],'base64url'))
   await actor(user.id,id())
   await assert.rejects(query('select workspace_snapshot()'),/Second factor/)

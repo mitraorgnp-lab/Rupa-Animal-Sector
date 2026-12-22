@@ -56,7 +56,7 @@ export function PasswordReset({admin,lang}:{admin:boolean;lang:'en'|'ne'}){
     {step==='verify'&&tr('If this account exists, check your email for the latest six-digit code.','खाता दर्ता भएको छ भने इमेलमा आएको पछिल्लो ६ अङ्कको कोड लेख्नुहोस्।')}
     {step==='change'&&tr('Choose a new password for ','नयाँ पासवर्ड छान्नुहोस् · ')}
     {(step==='verify'||step==='change')&&<strong> {email}</strong>}
-    {step==='done'&&tr('Sign in with your new password and the email verification code.','नयाँ पासवर्ड र इमेलमा आउने कोड प्रयोग गरी लगइन गर्नुहोस्।')}
+    {step==='done'&&tr('Sign in with your new password.','नयाँ पासवर्ड प्रयोग गरी लगइन गर्नुहोस्।')}
    </p>
   </div>
   {(!recovery||error)&&<p className="portal-alert portal-alert-error" role="alert">{error||failed}</p>}

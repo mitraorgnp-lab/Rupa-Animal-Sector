@@ -40,7 +40,10 @@ export async function handle(request,createClient,env){
    if(error)throw error
    return data
   }
-  const result=await login(body,portal==='admin',nonce,auth,rpc,{fallbackPhoneCheck:phone=>fallbackPhoneCheck(db,phone)})
+  const result=await login(body,portal==='admin',nonce,auth,rpc,{
+   fallbackPhoneCheck:phone=>fallbackPhoneCheck(db,phone),
+   accounts:db.auth?.admin
+  })
   return reply(result,result.error?(result.error==='cooldown'?429:400):200)
  }catch(error){
   // Never log bodies, tokens or provider messages.

@@ -140,7 +140,13 @@ test('server login-core enforces single 10-digit phone, 8+ password, and duplica
  assert.equal(fallbackDup.error,'duplicate_phone')
 
  // Valid registration succeeds with canonical 10-digit phone and 8-char password
- const okRes=await login({...payload,phone:'९८०६६५२५२८'},false,undefined,auth,makeRpc(false))
+ const accounts={async createUser(args){
+  assert.equal(args.email_confirm,true)
+  assert.equal(args.user_metadata.role,undefined)
+  signedUpMeta=args.user_metadata
+  return {data:{user:{id:'u1'}}}
+ }}
+ const okRes=await login({...payload,phone:'९८०६६५२५२८'},false,undefined,auth,makeRpc(false),{accounts})
  assert.deepEqual(okRes,{registered:true})
  assert.equal(signedUpMeta.phone,'9806652528')
 })

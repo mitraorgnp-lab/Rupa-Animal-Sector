@@ -90,7 +90,7 @@ export function RegisterForm({
  function handleSubmit(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault()
   const validation=validateRegistrationValues(values,lang)
-  const captchaOk=verifyCaptchaAnswer(captcha.code,captchaInput)
+  const captchaOk=values.role==='farmer'||verifyCaptchaAnswer(captcha.code,captchaInput)
   if(!captchaOk){
    setCaptchaError(captchaInput.trim()
     ?tr('CAPTCHA code did not match. Try the new code shown.','क्याप्चा कोड मिलेन। नयाँ देखिएको कोड लेख्नुहोस्।')
@@ -318,8 +318,7 @@ export function RegisterForm({
     {errors.licenseNumber&&<small id="reg-license-error" className="field-error" role="alert">{errors.licenseNumber}</small>}
    </div>}
 
-   {/* 10. Human Verification CAPTCHA (Register only, never on Login) */}
-   <CaptchaField
+   {isTechnician&&<CaptchaField
     lang={lang}
     challenge={captcha}
     value={captchaInput}
@@ -327,7 +326,7 @@ export function RegisterForm({
     disabled={busy}
     onChange={val=>{setCaptchaInput(val);if(captchaError)setCaptchaError('')}}
     onRefresh={refreshCaptcha}
-   />
+   />}
 
    <button type="submit" className="portal-submit-btn" disabled={busy}>
     <UserPlus size={18}/>

@@ -36,7 +36,8 @@ export function AccountSignIn({
  },[seconds])
 
  const errors:Record<string,string>={
-  credentials:tr('Invalid email/username or password, or your email has not been confirmed yet.','इमेल/आईडी वा पासवर्ड मिलेन, वा तपाईंको इमेल अझै पुष्टि भएको छैन।'),
+  credentials:tr('Check your email or registered ID and password.','इमेल वा दर्ता आईडी र पासवर्ड जाँच्नुहोस्।'),
+  confirmation:tr('This account still needs email confirmation. Open the confirmation email and then return here to sign in.','यो खाताको इमेल पुष्टि गर्न बाँकी छ। इमेलबाट पुष्टि गरेर यहाँ फर्की लगइन गर्नुहोस्।'),
   registration:tr('Could not complete registration. Check your details, email, and password.','दर्ता पूरा हुन सकेन। आफ्नो विवरण, इमेल र पासवर्ड जाँच्नुहोस्।'),
   duplicate_phone:tr('This phone number is already registered to another account. Each phone number can register only one account.','यो मोबाइल नम्बरबाट पहिले नै अर्को खाता दर्ता भइसकेको छ। एउटा फोन नम्बरबाट एउटा मात्र खाता दर्ता गर्न मिल्छ।'),
   invalid_phone:tr('Phone number must be exactly 10 digits (one number only, no spaces or country code).','फोन नम्बर ठीक १० अङ्कको एउटा मात्र नम्बर हुनुपर्छ (खाली ठाउँ वा देश कोड नराख्नुहोस्)।'),
@@ -99,7 +100,7 @@ export function AccountSignIn({
     setMode('login')
     setMessage(techSubmitted
      ?tr('Confirm your email to submit a new application for review. If you already have an account, sign in and open Technician access on your farmer dashboard.','नयाँ आवेदनका लागि इमेल पुष्टि गर्नुहोस्। खाता छ भने लगइन गरी किसान पृष्ठमा प्राविधिक अनुमति खोल्नुहोस्।')
-     :tr('Account created! Check your email for a confirmation link, then log in with your password.','खाता दर्ता भयो! इमेलमा आएको लिङ्कबाट पुष्टि गरी पासवर्डले लगइन गर्नुहोस्।'))
+     :tr('Your farmer account is ready. Enter your password to sign in.','किसान खाता तयार भयो। लगइन गर्न पासवर्ड राख्नुहोस्।'))
    }else if(result.sent){
     setMode('verify')
     setOtpCode('')

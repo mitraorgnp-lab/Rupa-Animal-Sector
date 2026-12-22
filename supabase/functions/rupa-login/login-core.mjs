@@ -75,7 +75,13 @@ async function isPhoneTaken(phone,rpc,fallbackPhoneCheck){
  }
 }
 
-// Only sessions returned directly by Supabase after email verification are released.
+function sessionId(token){
+ const {session_id}=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString())
+ if(!uuid.test(session_id))throw new Error('Missing Supabase session')
+ return session_id
+}
+
+// Release a Supabase session only after the database binds it to the appropriate role.
 export async function login(body,admin,nonce,auth,rpc,options={}){
  const {action,identifier,password,confirmPassword,code,name,phone,ward,tole,requestedRole,licenseNumber}=body
  const step=(step,fields={})=>rpc('login_step',{step,admin_portal:admin,...fields})
@@ -118,7 +124,10 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
     ...(cleanTole?{tole:cleanTole}:{}),
     ...(isTechReg?{requested_role:'technician',requested_license:cleanLicense}:{})
    }
-   const {data,error}=await auth.signUp({email:id,password,options:{data:meta}})
+   const {data,error}=isTechReg
+    ?await auth.signUp({email:id,password,options:{data:meta}})
+    :await options.accounts.createUser({email:id,password,email_confirm:true,user_metadata:meta,
+      app_metadata:{farmer_self_registration:true}})
    if(data?.session)await auth.signOut({scope:'local'})
    if(error){
     let errCode=classifySignUpError(error)
@@ -133,9 +142,41 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
   }
   const email=id.includes('@')?id:await rpc('login_address',{identifier:id})
   if(!email)return fail('credentials')
-  const {data,error}=await auth.signInWithPassword({email,password})
+  let {data,error}=await auth.signInWithPassword({email,password})
+  if(!admin&&error?.code==='email_not_confirmed'){
+   const pending=await rpc('pending_farmer_id',{login_email:email})
+   if(!pending)return fail('confirmation')
+   const activated=await options.accounts.updateUserById(pending,{
+    email_confirm:true,app_metadata:{farmer_self_registration:true}
+   })
+   if(activated.error)return fail('unavailable')
+   const retry=await auth.signInWithPassword({email,password})
+   data=retry.data
+   error=retry.error
+   if(data?.session&&data.user?.id!==pending){
+    await auth.signOut({scope:'local'})
+    return fail('credentials')
+   }
+  }
   if(error||!data?.session||!data.user?.email)return fail(error?.status===429?'cooldown':'credentials')
-  // Destroy the first-factor session. Neither token is ever given to the browser.
+  if(!admin){
+   const {access_token,refresh_token}=data.session
+   let grant
+   try{
+    grant=await rpc('farmer_password_login',{
+     actor_id:data.user.id,login_email:data.user.email,verified_id:sessionId(access_token)
+    })
+   }catch(err){
+    await auth.signOut({scope:'local'})
+    throw err
+   }
+   if(grant?.role==='farmer')return {session:{access_token,refresh_token}}
+   if(grant?.otp!==true){
+    await auth.signOut({scope:'local'})
+    return fail('credentials')
+   }
+  }
+  // Privileged roles must complete a separate OTP challenge.
   const logout=await auth.signOut({scope:'local'})
   if(logout.error)return fail('unavailable')
   challenge=await step('begin',{actor_id:data.user.id,login_email:data.user.email})
@@ -149,8 +190,7 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
    const {data,error}=await auth.verifyOtp({email:c.email,token:code,type:'email'})
    if(error||!data?.session)return fail(error?.status===429?'cooldown':'code')
    const {access_token,refresh_token}=data.session
-   const {session_id}=JSON.parse(Buffer.from(access_token.split('.')[1],'base64url').toString())
-   const grant=await step('complete',{actor_id:data.user.id,login_email:data.user.email,verified_id:session_id,challenge:nonce})
+   const grant=await step('complete',{actor_id:data.user.id,login_email:data.user.email,verified_id:sessionId(access_token),challenge:nonce})
    if(grant.error){
     await auth.signOut({scope:'local'})
     return grant
