@@ -20,6 +20,17 @@ test('Login and Registration portal views, field order, conditional license, and
    assert.doesNotMatch(html,/<select|name="code"|name="requestedRole"|name="licenseNumber"|name="captcha"/)
    assert.equal(html.includes('Register'),!admin)
    assert.equal(html.includes('Administrator Login'),admin)
+   assert.ok(html.includes('href="'+(admin?'/admin/reset-password':'/reset-password')+'"'))
+  }
+ })
+
+ await t.test('reset page starts with email only and returns to the correct portal',async()=>{
+  const {PasswordReset}=await server.ssrLoadModule('/src/ui/PasswordReset.tsx')
+  for(const admin of [true,false]){
+   const html=renderToStaticMarkup(createElement(PasswordReset,{admin,lang:'en'}))
+   assert.match(html,/type="email"/)
+   assert.doesNotMatch(html,/name="proof"|name="password"/)
+   assert.ok(html.includes('href="'+(admin?'/admin':'/')+'"'))
   }
  })
 

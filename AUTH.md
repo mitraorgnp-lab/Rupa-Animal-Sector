@@ -22,6 +22,12 @@ npx supabase functions deploy rupa-login --project-ref fjnrhfufegqktzxfefwp --us
 The function accepts pre-login requests, so [config.toml](supabase/config.toml) disables the gateway JWT check **only for this function**. It verifies credentials and the portal, mediates email OTP, and binds grants to Supabase Auth sessions. It does not expose general RPC calls. The [Supabase runtime](https://supabase.com/docs/guides/functions/secrets) supplies project keys. The same-origin website endpoints forward requests to this fixed function and maintain HTTP-only challenge cookies. They need no private Supabase key.
 5. Configure email as below. Set the Auth Site URL to the public production domain `https://rupa-animal-sector.vercel.app` for Rupa. Use a public deployment for confirmation links. Enable registration after checking the signup trigger. Release the corresponding frontend and API endpoints together. Confirm that new signups receive farmer access only. On failure keep access closed and check function logs for provider error codes.
 
+## Password recovery
+
+Open `/admin/reset-password` for an administrator or `/reset-password` for a member. Request a new email and copy the **unopened** Reset Password link from that email into the form on the official Rupa site. If the template provides a recovery code, enter it instead. Never share either with support. The link is single use. Request a fresh email if it was opened or expired.
+
+The page accepts only Supabase recovery links for the configured project or a numeric recovery code. It verifies the proof directly through Supabase Auth without following the email redirect. The in-memory recovery session checks the account before updating the password, then signs out. Existing dashboard permissions and the password plus email OTP login still apply. No migration, private key or new environment variable is required. For a code-only email, a project owner can put `{{ .Token }}` in the Supabase **Reset Password** template.
+
 ## Settings
 
 Set the following for the intended Vercel environment and in the ignored `.env.phase1.local` for `npm run dev:phase1`. Restart Vite or redeploy after changes. Use a separate backend for preview sites. The static `dist` folder alone has no login server.

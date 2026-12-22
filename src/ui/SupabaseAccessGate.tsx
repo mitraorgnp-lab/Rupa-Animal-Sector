@@ -7,6 +7,7 @@ import {SharedCheckoutForm,SharedCheckoutHistory} from './SharedCheckouts'
 import {sharedWorkspace,supabaseUrl} from '../lib/supabaseConfig'
 import {SharedWorkspace} from './SharedWorkspace'
 import {AccountSignIn} from './AccountSignIn'
+import {PasswordReset} from './PasswordReset'
 import './workspace-start.css'
 
 type AccessProfile={id:string;role:'admin'|'technician'|'farmer';is_active:boolean;full_name:string|null;wards:number[]}
@@ -17,6 +18,7 @@ function isAccessRole(value:unknown):value is AccessProfile['role']{
 
 export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const client=supabase
+ const resetting=/^\/(?:admin\/)?reset-password\/?$/.test(location.pathname)
  const [lang,setLang]=useState<'ne'|'en'>('en')
  const [status,setStatus]=useState<AccessStatus>(()=>client?'loading':'signed_out')
  const [profile,setProfile]=useState<AccessProfile|null>(null)
@@ -29,6 +31,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  useEffect(()=>{document.documentElement.lang=lang},[lang])
 
  useEffect(()=>{
+  if(resetting)return
   if(!client){setStatus('signed_out');return}
   let mounted=true
   const pop=()=>setAdmin(/^\/admin(?:\/|$)/.test(location.pathname))
@@ -85,7 +88,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    void loadProfile(data.session)
   })
   return()=>{mounted=false;subscription.unsubscribe();window.removeEventListener('popstate',pop)}
- },[client])
+ },[client,resetting])
 
  async function signOut(){
   if(!client)return
@@ -105,7 +108,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
   }
  }
 
- if(sharedWorkspace&&client&&status==='authenticated'&&profile){
+ if(!resetting&&sharedWorkspace&&client&&status==='authenticated'&&profile){
   return <SharedWorkspace key={profile.id+profile.role} client={client} actor={profile.id} lang={lang} setLang={setLang} signOut={()=>void signOut()}>{children}</SharedWorkspace>
  }
 
@@ -155,7 +158,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
      </div>
     </div>
 
-    {status==='loading'?<div className="portal-loading-box" role="status">
+    {resetting?<PasswordReset admin={admin} lang={lang}/>:status==='loading'?<div className="portal-loading-box" role="status">
      <p>{text('Checking your session…','तपाईंको सत्र जाँच हुँदैछ…')}</p>
     </div>:status==='signed_out'?<>
      {error&&<div className="portal-alert portal-alert-error" role="alert">{error}</div>}
