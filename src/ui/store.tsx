@@ -80,7 +80,7 @@ function useStoreValue(){
 }
 interface InstallEvent extends Event {prompt:()=>Promise<void>}
 export type Store=ReturnType<typeof useStoreValue>&{client?:SupabaseClient;shared?:{
- signOut:()=>void;refresh:()=>void;busy:boolean;pending:number;error:string;discard:()=>void;lastSyncedAt:string|null;queuedBatches:Batch[]
+ signOut:()=>void;refresh:()=>Promise<void>|void;notifyPeers?:()=>void;busy:boolean;pending:number;error:string;discard:()=>void;lastSyncedAt:string|null;queuedBatches:Batch[]
 }}
 export const Context=createContext<Store|null>(null)
 export function StoreProvider({children}:{children:React.ReactNode}){const value=useStoreValue();return <Context.Provider value={value}>{children}</Context.Provider>}

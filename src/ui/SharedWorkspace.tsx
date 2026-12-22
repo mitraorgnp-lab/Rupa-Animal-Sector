@@ -23,6 +23,7 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
  const [error,setError]=useState('')
  const [verify,setVerify]=useState(false)
  const failedKey=useRef<number|null>(null)
+ const liveChannel=useRef<ReturnType<SupabaseClient['channel']>|null>(null)
  const [notice,setNotice]=useState('')
  const [installEvent,setInstall]=useState<{prompt:()=>Promise<void>}|null>(null)
  const mounted=useRef(true),running=useRef(false),writing=useRef(0),generation=useRef(0)
@@ -56,11 +57,18 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
   }
  }
 
+ function notifyPeers(){
+  try{
+   void liveChannel.current?.send({type:'broadcast',event:'changed',payload:{ts:Date.now(),actor}})
+  }catch{/* Realtime broadcast is best-effort; polling fallback still runs. */}
+ }
+
  async function refresh(){
   if(!mounted.current)return
   if(running.current||writing.current){wake.current=true;return}
   running.current=true;setBusy(true)
   let sending:Batch|undefined
+  let sentAny=false
   try{
    await hydrateFromCache()
    let count=await syncQueueCounts()
@@ -71,10 +79,12 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
     sending=batch
     await sendBatch(client,batch)
     await outbox.delete(batch.key!)
+    sentAny=true
     sending=undefined
     failedKey.current=null
     count=await syncQueueCounts()
    }
+   if(sentAny)notifyPeers()
    if(!mounted.current||writing.current)return
    const version=generation.current
    const snapshot=await readWorkspace(client,actor)
@@ -108,12 +118,21 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
   const onVisible=()=>{if(!document.hidden&&navigator.onLine)void refresh()}
   const install=(e:Event)=>{e.preventDefault();setInstall(e as Event&{prompt:()=>Promise<void>})}
   const timer=window.setInterval(()=>{if(!document.hidden&&navigator.onLine)void refresh()},10000)
+  const channel=client
+   .channel('rupa-workspace-sync',{config:{broadcast:{self:false}}})
+   .on('broadcast',{event:'changed'},()=>{
+    if(mounted.current&&navigator.onLine)void refresh()
+   })
+  liveChannel.current=channel
+  channel.subscribe()
   window.addEventListener('online',update);window.addEventListener('offline',update)
   document.addEventListener('visibilitychange',onVisible)
   window.addEventListener('beforeinstallprompt',install)
   void refresh()
   return ()=>{
    mounted.current=false;window.clearInterval(timer);clearTimeout(toast.current)
+   liveChannel.current=null
+   void client.removeChannel(channel)
    window.removeEventListener('online',update);window.removeEventListener('offline',update)
    document.removeEventListener('visibilitychange',onVisible)
    window.removeEventListener('beforeinstallprompt',install)
@@ -156,7 +175,7 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
   failedKey.current=null;current.current=undefined;show(undefined);void refresh()
  }
 
- const shared={signOut,refresh,busy,pending,error,discard,lastSyncedAt,queuedBatches}
+ const shared={signOut,refresh,notifyPeers,busy,pending,error,discard,lastSyncedAt,queuedBatches}
  if(verify)return <AdminVerification client={client} lang={lang} verified={()=>{setVerify(false);void refresh()}} signOut={signOut}/>
  if(!state)return <main className="workspace-start"><section className="workspace-body auth-card">
   <h1>{t('brand')}</h1>

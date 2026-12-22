@@ -471,12 +471,14 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   try{
    const nowIso=new Date().toISOString()
 
-   // Live Supabase shared mode: acquire PostgreSQL row-level FOR UPDATE lock via atomic RPC first.
+   // Live Supabase shared mode: acquire PostgreSQL row-level FOR UPDATE lock via atomic RPC.
+   // Fail closed if the DB migration isn't installed yet — NEVER show a fake local accept across devices.
    if(shared&&client){
     const {data,error}=await client.rpc('accept_technician_request',{request_id:req.id})
     if(!error&&data&&typeof data==='object'){
      const res=data as {ok?:boolean;reason?:string;assignedToUserId?:string;assignedToName?:string}
      if(res.ok){
+      shared.notifyPeers?.()
       await shared.refresh()
       setTechTab('completed_tab')
       notify(tr('अनुरोध स्वीकार गरियो। काम सकिएपछि Completed ट्याबबाट GPS सहित पठाउनुहोस्।','Request accepted! Use the Completed tab to submit with GPS once finished.'))
@@ -492,12 +494,16 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
     const errCode=String(error?.code||'')
     const errMsg=String(error?.message||'')
     const missingRpc=errCode==='PGRST202'||errCode==='42883'||/Could not find the function|does not exist/i.test(errMsg)
-    if(!missingRpc){
-     await shared.refresh()
-     notify(tr('अनुरोध स्वीकार गर्न सकिएन। सूची ताजा गरी फेरि हेर्नुहोस्।','Could not accept this request. The list has been refreshed.'))
+    if(missingRpc){
+     notify(tr(
+      'डाटाबेस अपडेट बाँकी छ: लाइभ Accept लक सक्रिय गर्न Supabase SQL Editor मा supabase/request-acceptance-lock.sql चलाउनुहोस्।',
+      'Database update required: run supabase/request-acceptance-lock.sql in Supabase SQL Editor to enable live Accept locking.'
+     ))
      return
     }
-    // Graceful fallback if the atomic RPC migration has not been applied to the remote DB yet.
+    await shared.refresh()
+    notify(tr('अनुरोध स्वीकार गर्न सकिएन। सूची ताजा गरी फेरि हेर्नुहोस्।','Could not accept this request. The list has been refreshed.'))
+    return
    }
 
    // Re-read freshest persisted workspace first so concurrent clicks across browser tabs cannot double-accept.
@@ -640,9 +646,11 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   setState(s=>({
    ...s,
    technicianRequests:(s.technicianRequests||[]).map(item=>item.id===req.id?completedReq:item),
-   logs:s.logs.some(l=>l.id===logId)
+   // In shared Supabase mode, complete the technician_requests record directly without creating
+   // an incomplete service_logs row that lacks service-specific fields (vaccine/medicine/bull).
+   logs:shared?s.logs:(s.logs.some(l=>l.id===logId)
     ?s.logs.map(l=>l.id===logId?linkedLog:l)
-    :[linkedLog,...s.logs]
+    :[linkedLog,...s.logs])
   }))
   broadcastWorkspaceUpdate('state')
   setBlockedAttempts(prev=>{const next={...prev};delete next[req.id];return next})
@@ -672,7 +680,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   setState(s=>({
    ...s,
    technicianRequests:(s.technicianRequests||[]).map(item=>item.id===req.id?reviewed.request:item),
-   logs:s.logs.map(l=>l.id===req.linkedLogId||l.requestId===req.id?{...l,status:decision,reason:decision==='rejected'?note:''}:l)
+   logs:shared&&!req.linkedLogId?s.logs:s.logs.map(l=>l.id===req.linkedLogId||l.requestId===req.id?{...l,status:decision,reason:decision==='rejected'?note:''}:l)
   }))
   setAdminNotes(prev=>{const next={...prev};delete next[req.id];return next})
   notify(decision==='approved'

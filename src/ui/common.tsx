@@ -45,6 +45,7 @@ export function SyncBar(){
    </span>
    <button className="secondary compact" disabled={shared.busy||!online} onClick={shared.refresh}>{shared.busy?'…':t('sync')}</button>
    {(shared.pending>0||shared.error)&&<button type="button" className="secondary compact" onClick={()=>setShowQueue(true)}><ListChecks size={15}/> {tr('सूची','Queue')} ({shared.pending})</button>}
+   {shared.pending>0&&shared.error&&<button type="button" className="danger compact" disabled={shared.busy||!online} onClick={shared.discard}>{tr('असफल हटाउनुहोस्','Discard failed')}</button>}
    {shared.error&&<span className="workspace-error" role="alert">{shared.error}</span>}
   </div>
   {showQueue&&<Modal title={tr('अफलाइन सिङ्क सूची','Offline sync queue')} onClose={()=>setShowQueue(false)}>
