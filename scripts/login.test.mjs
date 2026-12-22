@@ -90,7 +90,10 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   },
   async signInWithPassword(input){
    if(input.password!==password||!users[input.email])return {error:{status:400}}
-   return {data:{user:users[input.email],session:{}}}
+   const user=users[input.email],session_id=id()
+   await query('insert into auth.sessions(id,user_id) values($1,$2)',[session_id,user.id])
+   const access_token='test.'+Buffer.from(JSON.stringify({session_id})).toString('base64url')+'.test'
+   return {data:{user,session:{access_token,refresh_token:id()}}}
   },
   async signOut(){return {}},
   async signInWithOtp(){emails++;return {}},
@@ -135,18 +138,29 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   await assert.rejects(query("select request_technician_access('L1',1)"),/Verified farmer/)
   await reset()
  })
- for(const role of roles)await t.test(role+' password → email OTP → scoped workspace',async()=>{
+ for(const role of roles)await t.test(role+(role==='admin'?' password → email OTP → scoped workspace':' password → direct login → scoped workspace'),async()=>{
   const user=users[role+'@example.org'],isAdmin=role==='admin'
   const identifier=role==='technician'?'LICENSE-1':role==='farmer'?user.id:user.email
-  const {nonce}=await start(identifier,isAdmin)
-  assert.ok(nonce)
-  assert.equal((await start(identifier,isAdmin)).error,'cooldown')
-  assert.equal((await run({action:'resend'},isAdmin,nonce)).error,'cooldown')
-  assert.equal((await verify(nonce,!isAdmin)).error,'expired')
-  assert.equal((await verify(nonce,isAdmin,'000000')).error,'code')
-  const {session}=await verify(nonce,isAdmin)
-  assert.ok(session)
-  assert.equal((await verify(nonce,isAdmin)).error,'expired')
+  const emailsBefore=emails
+  let session
+  if(isAdmin){
+   const {nonce}=await start(identifier,true)
+   assert.ok(nonce)
+   assert.equal(emails,emailsBefore+1)
+   assert.equal((await start(identifier,true)).error,'cooldown')
+   assert.equal((await run({action:'resend'},true,nonce)).error,'cooldown')
+   assert.equal((await verify(nonce,false)).error,'expired')
+   assert.equal((await verify(nonce,true,'000000')).error,'code')
+   ;({session}=await verify(nonce,true))
+   assert.ok(session)
+   assert.equal((await verify(nonce,true)).error,'expired')
+  }else{
+   const res=await start(identifier,false)
+   assert.equal(res.nonce,undefined)
+   assert.equal(emails,emailsBefore)
+   session=res.session
+   assert.ok(session)
+  }
   const {session_id}=JSON.parse(Buffer.from(session.access_token.split('.')[1],'base64url'))
   await actor(user.id,id())
   await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
@@ -198,19 +212,21 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
   await reset()
  })
- await t.test('locked and expired challenges cannot be used, resend rotates nonce',async()=>{
-  const {nonce}=await start(tech.email)
-  for(let n=0;n<5;n++)assert.equal((await verify(nonce,false,'111111')).error,'code')
-  assert.equal((await verify(nonce)).error,'limit')
+ await t.test('locked and expired admin challenges cannot be used, resend rotates nonce',async()=>{
+  await db.exec("delete from rupa_private.login_challenges")
+  const {nonce}=await start(admin.email,true)
+  for(let n=0;n<5;n++)assert.equal((await verify(nonce,true,'111111')).error,'code')
+  assert.equal((await verify(nonce,true)).error,'limit')
   await db.exec("update rupa_private.login_challenges set sent_at=now()-interval '6 minutes'")
-  assert.equal((await verify(nonce)).error,'expired')
-  const second=await start(tech.email)
+  assert.equal((await verify(nonce,true)).error,'expired')
+  const second=await start(admin.email,true)
   await db.exec("update rupa_private.login_challenges set sent_at=now()-interval '61 seconds'")
-  const next=await run({action:'resend'},false,second.nonce)
+  const next=await run({action:'resend'},true,second.nonce)
   assert.ok(next.nonce)
-  assert.equal((await verify(second.nonce)).error,'expired')
-  await db.exec("update profiles set is_active=false where role='technician'")
-  assert.equal((await verify(next.nonce)).error,'expired')
+  assert.equal((await verify(second.nonce,true)).error,'expired')
+  await db.exec("update profiles set is_active=false where role='admin'")
+  assert.equal((await verify(next.nonce,true)).error,'expired')
+  await db.exec("update profiles set is_active=true where role='admin'")
  })
  await t.test('unconfirmed and re-submitted technician registrations immediately reach Admin queue',async()=>{
   const unconfirmedId=id(),unconfirmedEmail='newtech@example.org'
@@ -253,9 +269,8 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   await reset()
   assert.equal((await start(unconfirmedEmail)).error,'credentials')
   await query('update auth.users set email_confirmed_at=now() where id=$1',[unconfirmedId])
-  const {nonce}=await start('VET-901')
-  assert.ok(nonce)
-  const {session}=await verify(nonce)
+  const {session,nonce}=await start('VET-901')
+  assert.equal(nonce,undefined)
   assert.ok(session)
  })
 })

@@ -149,7 +149,23 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
   if(!email)return fail('credentials')
   const {data,error}=await auth.signInWithPassword({email,password})
   if(error||!data?.session||!data.user?.email)return fail(error?.status===429?'cooldown':'credentials')
-  // Destroy the first-factor session. Neither token is ever given to the browser.
+  if(!admin){
+   const {access_token,refresh_token}=data.session
+   let session_id
+   try{
+    ({session_id}=JSON.parse(Buffer.from(String(access_token||'').split('.')[1],'base64url').toString()))
+   }catch{
+    await auth.signOut({scope:'local'})
+    return fail('credentials')
+   }
+   const grant=await step('direct',{actor_id:data.user.id,login_email:data.user.email,verified_id:session_id})
+   if(grant.error){
+    await auth.signOut({scope:'local'})
+    return grant
+   }
+   return {session:{access_token,refresh_token}}
+  }
+  // Admin login requires email OTP second factor. Destroy the first-factor session before challenging.
   const logout=await auth.signOut({scope:'local'})
   if(logout.error)return fail('unavailable')
   challenge=await step('begin',{actor_id:data.user.id,login_email:data.user.email})
