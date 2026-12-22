@@ -1,5 +1,5 @@
-import {adminRegister,adminUpdateTechnician,classifyServerError,extractLegacyPhone10,login} from './login-core.mjs'
-export {adminRegister,adminUpdateTechnician,login}
+import {adminRegister,adminUpdateFarmer,adminUpdateTechnician,classifyServerError,extractLegacyPhone10,login} from './login-core.mjs'
+export {adminRegister,adminUpdateFarmer,adminUpdateTechnician,login}
 const clientOptions={auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}}
 const fail=error=>({error})
 
@@ -60,6 +60,64 @@ async function provisionAccount(db,input){
  return {farmerId:farm.id}
 }
 
+async function updateFarmerRecords(db,input){
+ let fid=input.farmerId
+ if(fid){
+  const {error}=await db.from('farmers').update({
+   full_name:input.name,
+   full_name_ne:input.nameNe||null,
+   phone:input.phone,
+   ward_no:input.ward,
+   tole:input.tole||null
+  }).eq('id',fid)
+  if(error)throw error
+ }else{
+  const {data:farm,error}=await db.from('farmers').insert({
+   full_name:input.name,
+   full_name_ne:input.nameNe||null,
+   phone:input.phone,
+   ward_no:input.ward,
+   tole:input.tole||null,
+   created_by:input.updatedBy
+  }).select('id').single()
+  if(error)throw error
+  fid=farm.id
+ }
+ for(const animal of input.animalDetails||[]){
+  const {data:existing}=await db.from('animals').select('id').eq('farmer_id',fid).ilike('tag_no',animal.tag).maybeSingle()
+  if(existing?.id){
+   const {error:updErr}=await db.from('animals').update({
+    species:animal.species,
+    breed:animal.breed||null,
+    age_months:animal.ageMonths,
+    species_pending:false
+   }).eq('id',existing.id)
+   if(updErr)throw updErr
+  }else{
+   const {error:insErr}=await db.from('animals').insert({
+    farmer_id:fid,
+    tag_no:animal.tag,
+    species:animal.species,
+    breed:animal.breed||null,
+    age_months:animal.ageMonths,
+    species_pending:false
+   })
+   if(insErr)throw insErr
+  }
+ }
+ if(input.userId){
+  const {error:profErr}=await db.from('profiles').update({
+   full_name:input.name,
+   full_name_ne:input.nameNe||null,
+   phone:input.phone,
+   farmer_id:fid,
+   is_active:input.active
+  }).eq('id',input.userId).eq('role','farmer')
+  if(profErr)throw profErr
+ }
+ return {farmerId:fid}
+}
+
 // Public pre-login entry point + verified staff provisioning. Never pass caller headers to the service client.
 export async function handle(request,createClient,env){
  const reply=(result,status)=>Response.json(result,{status,headers:{'Cache-Control':'private, no-store'}})
@@ -80,7 +138,7 @@ export async function handle(request,createClient,env){
    if(error)throw error
    return data
   }
-  if(body.action==='admin_register'||body.action==='admin_update_technician'){
+  if(body.action==='admin_register'||body.action==='admin_update_technician'||body.action==='admin_update_farmer'){
    if(typeof callerAuth!=='string'||!callerAuth.startsWith('Bearer '))return reply(fail('denied'),403)
    const callerClient=createClient(url,key,{...clientOptions,global:{headers:{Authorization:callerAuth}}})
    const {data:userData,error:userErr}=await callerClient.auth.getUser()
@@ -89,6 +147,25 @@ export async function handle(request,createClient,env){
     return reply(fail('denied'),403)
    }
    if(portal==='admin'&&callerRole!=='admin')return reply(fail('denied'),403)
+   if(body.action==='admin_update_farmer'){
+    if(callerRole!=='admin')return reply(fail('denied'),403)
+    const result=await adminUpdateFarmer(body,{id:userData.user.id,role:callerRole},{
+     accounts:db.auth?.admin,
+     getTargetProfile:async targetId=>{
+      const {data:row,error:profErr}=await db.from('profiles').select('id,role,is_active,farmer_id').eq('id',targetId).maybeSingle()
+      if(profErr)throw profErr
+      return row
+     },
+     isPhoneTakenByOther:async(phone,excludeUserId,excludeFarmerId)=>{
+      if(await fallbackPhoneCheck(db,phone,excludeUserId))return true
+      const {data:farms,error:fErr}=await db.from('farmers').select('id,phone').not('phone','is',null)
+      if(fErr)throw fErr
+      return Array.isArray(farms)&&farms.some(row=>row.id!==excludeFarmerId&&extractLegacyPhone10(row.phone)===phone)
+     },
+     updateFarmer:input=>updateFarmerRecords(db,input)
+    })
+    return reply(result,result.error?(result.error==='denied'?403:result.error==='cooldown'?429:400):200)
+   }
    if(body.action==='admin_update_technician'){
     if(callerRole!=='admin')return reply(fail('denied'),403)
     const result=await adminUpdateTechnician(body,{id:userData.user.id,role:callerRole},{

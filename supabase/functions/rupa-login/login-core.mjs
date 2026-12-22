@@ -402,3 +402,104 @@ export async function adminUpdateTechnician(body,caller,options={}){
 
  return {updated:true,userId,passwordChanged:Boolean(newPassword)}
 }
+
+// Authenticated Admin-only farmer editor: updates farmer record, animals, profile info,
+// active status, optional email, and optional password immediately in Supabase Auth + DB.
+export async function adminUpdateFarmer(body,caller,options={}){
+ if(!caller||caller.role!=='admin')return fail('denied')
+ const {userId,farmerId,name,nameNe,phone,email,ward,tole,animalDetails,active,password,confirmPassword}=body
+ const hasUserId=typeof userId==='string'&&uuid.test(userId)
+ const hasFarmerId=typeof farmerId==='string'&&uuid.test(farmerId)
+ if(!hasUserId&&!hasFarmerId)return fail('registration')
+
+ let target=null
+ if(hasUserId){
+  target=typeof options.getTargetProfile==='function'?await options.getTargetProfile(userId):null
+  if(!target||target.role!=='farmer')return fail('denied')
+ }
+
+ if(typeof name!=='string'||name.trim().length<2||name.trim().length>100)return fail('registration')
+ const cleanName=name.trim()
+ const cleanNameNe=typeof nameNe==='string'?nameNe.trim().slice(0,100):''
+ const cleanPhone=normalizePhone10(phone)
+ if(!cleanPhone)return fail('invalid_phone')
+
+ if(!Number.isInteger(ward)||ward<1||ward>7)return fail('registration')
+ const cleanTole=typeof tole==='string'?tole.trim().slice(0,120):''
+
+ let cleanEmail=''
+ if(email!==undefined&&email!==null&&String(email).trim()!==''){
+  if(!hasUserId)return fail('no_account')
+  const candidate=String(email).trim().toLowerCase()
+  if(candidate.length>254||!emailPattern.test(candidate))return fail('registration')
+  cleanEmail=candidate
+ }
+
+ let newPassword=''
+ if(password!==undefined&&password!==null&&String(password).length>0){
+  if(!hasUserId)return fail('no_account')
+  if(!isValidRegistrationPassword(password))return fail('weak_password')
+  if(confirmPassword!==undefined&&(typeof confirmPassword!=='string'||confirmPassword!==password))return fail('registration')
+  newPassword=password
+ }
+
+ const cleanActive=typeof active==='boolean'?active:Boolean(target?.is_active??true)
+
+ const cleanAnimals=[]
+ if(Array.isArray(animalDetails)){
+  const seen=new Set()
+  for(const item of animalDetails){
+   const tag=String(item?.tag||'').trim()
+   if(!tag||seen.has(tag.toLowerCase()))continue
+   seen.add(tag.toLowerCase())
+   const sp=['cow','buffalo','goat','other'].includes(item?.species)?item.species:'other'
+   const breed=typeof item?.breed==='string'?item.breed.trim().slice(0,80):''
+   const age=Number.isInteger(item?.ageMonths)&&item.ageMonths>=0?item.ageMonths:null
+   cleanAnimals.push({tag,species:sp,breed,ageMonths:age})
+  }
+ }
+
+ if(typeof options.isPhoneTakenByOther==='function'&&await options.isPhoneTakenByOther(cleanPhone,hasUserId?userId:'',hasFarmerId?farmerId:'')){
+  return fail('duplicate_phone')
+ }
+
+ if(hasUserId&&(newPassword||cleanEmail)){
+  const authPatch={}
+  if(newPassword){
+   authPatch.password=newPassword
+   authPatch.email_confirm=true
+  }
+  if(cleanEmail){
+   authPatch.email=cleanEmail
+   authPatch.email_confirm=true
+  }
+  const {error:authError}=await options.accounts.updateUserById(userId,authPatch)
+  if(authError)return fail(classifySignUpError(authError))
+ }
+
+ let savedFarmerId=hasFarmerId?farmerId:(target?.farmer_id||null)
+ try{
+  if(typeof options.updateFarmer==='function'){
+   const res=await options.updateFarmer({
+    userId:hasUserId?userId:null,
+    farmerId:savedFarmerId,
+    name:cleanName,
+    nameNe:cleanNameNe,
+    phone:cleanPhone,
+    ward,
+    tole:cleanTole,
+    animalDetails:cleanAnimals,
+    active:cleanActive,
+    updatedBy:caller.id
+   })
+   if(res?.farmerId)savedFarmerId=res.farmerId
+  }
+ }catch(err){
+  const msg=String(err?.message||'')
+  if(/phone/i.test(msg)&&/unique|duplicate/i.test(msg))return fail('duplicate_phone')
+  if(/tag_no|animal_tag/i.test(msg)&&/unique|duplicate/i.test(msg))return fail('duplicate_tag')
+  throw err
+ }
+
+ return {updated:true,userId:hasUserId?userId:null,farmerId:savedFarmerId,passwordChanged:Boolean(newPassword)}
+}

@@ -1,9 +1,11 @@
 import React,{useState} from 'react'
 import {Plus,Trash2} from 'lucide-react'
 import {Modal} from './common'
+import {PasswordField} from './PasswordField'
 import {useApp,id} from './store'
-import {wardLabel,type AnimalRecord,type AnimalSpecies,type Farmer} from '../data/records'
-import {getPhoneError,normalizePhone} from '../lib/authValidation'
+import {wardLabel,type AnimalRecord,type AnimalSpecies,type Farmer,type User} from '../data/records'
+import {checkPasswordStrength,getPhoneError,isValidEmail,normalizePhone} from '../lib/authValidation'
+import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 
 function initialAnimals(existing?:Farmer):AnimalRecord[]{
  if(!existing)return []
@@ -11,19 +13,34 @@ function initialAnimals(existing?:Farmer):AnimalRecord[]{
  return existing.animals.map(tag=>({tag,species:'other',breed:'',ageMonths:null}))
 }
 
-export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose:()=>void;onAdded?:(id:string)=>void}){
- const {setState,t,notify,lang,shared,state,activeUserId}=useApp()
+export function FarmerModal({existing,linkedUser,onClose,onAdded}:{existing?:Farmer;linkedUser?:User;onClose:()=>void;onAdded?:(id:string)=>void}){
+ const {setState,t,notify,lang,shared,client,state,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const user=state.users.find(u=>u.id===activeUserId)
+ const isAdmin=user?.role==='admin'
+ const isEditMode=Boolean(existing||linkedUser)
  const wardLockedByTech=Boolean(existing&&user?.role==='technician')
  const wards=shared&&user?.role==='technician'?user.wards:[1,2,3,4,5,6,7]
+
+ const [name,setName]=useState(existing?.name||linkedUser?.name||'')
+ const [nameNe,setNameNe]=useState(existing?.nameNe||linkedUser?.nameNe||'')
+ const [phone,setPhone]=useState(existing?.phone||linkedUser?.phone||'')
+ const [phoneError,setPhoneError]=useState<string|undefined>(undefined)
+ const [tole,setTole]=useState(existing?.tole||'')
+ const [ward,setWard]=useState<number>(existing?.ward??linkedUser?.wards?.[0]??wards[0])
+ const [email,setEmail]=useState(linkedUser?.email||'')
+ const [active,setActive]=useState<boolean>(linkedUser?.active??true)
+ const [password,setPassword]=useState('')
+ const [confirmPassword,setConfirmPassword]=useState('')
  const [animals,setAnimals]=useState<AnimalRecord[]>(()=>initialAnimals(existing))
  const [newTag,setNewTag]=useState('')
  const [newSpecies,setNewSpecies]=useState<AnimalSpecies>('cow')
  const [newBreed,setNewBreed]=useState('')
  const [newAge,setNewAge]=useState('')
+ const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
 
+ const strength=checkPasswordStrength(password)
  const existingTags=new Set((existing?.animals||[]).map(tag=>tag.trim().toLowerCase()))
 
  function addAnimal(){
@@ -59,29 +76,56 @@ export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose
   setAnimals(list=>list.filter((_,i)=>i!==idx))
  }
 
- function save(e:React.FormEvent<HTMLFormElement>){
+ async function save(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault()
+  if(busy)return
   setError('')
-  const f=new FormData(e.currentTarget)
-  const name=String(f.get('name')||'').trim()
-  const nameNe=String(f.get('nameNe')||'').trim()
-  const phone=String(f.get('phone')||'').trim()
+
+  const cleanName=name.trim()
+  const cleanNameNe=nameNe.trim()
   const cleanPhone=normalizePhone(phone)
-  const tole=String(f.get('tole')||'').trim()
-  const ward=wardLockedByTech&&existing?existing.ward:Number(f.get('ward'))
-  if(!name||!Number.isInteger(ward)||!wards.includes(ward)){
+  const cleanTole=tole.trim()
+  const cleanWard=wardLockedByTech&&existing?existing.ward:ward
+  if(!cleanName||cleanName.length<2||!Number.isInteger(cleanWard)||!wards.includes(cleanWard)){
    setError(t('invalid'))
    return
   }
-  const phoneError=getPhoneError(phone,lang,false)
-  if(phoneError){
-   setError(phoneError)
+  const pErr=getPhoneError(phone,lang,false)
+  if(pErr){
+   setPhoneError(pErr)
+   setError(pErr)
    return
   }
   if(state.farmers.some(item=>item.id!==existing?.id&&normalizePhone(item.phone)===cleanPhone)){
-   setError(tr('यो मोबाइल नम्बर अर्को किसानको नाममा दर्ता छ।','This phone number is already registered to another farmer.'))
+   const dup=tr('यो मोबाइल नम्बर अर्को किसानको नाममा दर्ता छ।','This phone number is already registered to another farmer.')
+   setPhoneError(dup)
+   setError(dup)
    return
   }
+  if(state.users.some(item=>item.id!==linkedUser?.id&&item.farmerId!==existing?.id&&normalizePhone(item.phone)===cleanPhone)){
+   const dup=tr('यो मोबाइल नम्बर अर्को खातामा पहिले नै दर्ता छ।','This phone number is already registered to another account.')
+   setPhoneError(dup)
+   setError(dup)
+   return
+  }
+
+  const cleanEmail=email.trim().toLowerCase()
+  if(isAdmin&&linkedUser&&cleanEmail&&!isValidEmail(cleanEmail)){
+   setError(tr('मान्य इमेल ठेगाना लेख्नुहोस् वा पुरानै राख्न खाली छोड्नुहोस्।','Enter a valid email address, or leave blank to keep the current email.'))
+   return
+  }
+
+  if(isAdmin&&linkedUser&&(password.length>0||confirmPassword.length>0)){
+   if(!strength.valid){
+    setError(tr('नयाँ पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','New password must be at least 8 characters with both letters and numbers.'))
+    return
+   }
+   if(password!==confirmPassword){
+    setError(tr('नयाँ पासवर्ड र पुष्टि पासवर्ड मिलेन।','Confirm password does not match new password.'))
+    return
+   }
+  }
+
   // Include a pending typed tag if the user forgot to press Add animal before Save.
   let finalAnimals=animals.slice()
   const extraTag=newTag.trim()
@@ -96,48 +140,147 @@ export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose
    const parsedAge=newAge.trim()===''?null:Number(newAge)
    finalAnimals=[...finalAnimals,{tag:extraTag,species:newSpecies,breed:newBreed.trim(),ageMonths:parsedAge!==null&&Number.isInteger(parsedAge)&&parsedAge>=0?parsedAge:null}]
   }
+
+  // In live Supabase mode, Admin editing a farmer with a linked user account (or updating password/email/status)
+  // uses the secure server endpoint admin_update_farmer so Auth password + profile + farm + animals update together.
+  if(shared&&isAdmin&&isEditMode&&(linkedUser||password||cleanEmail)){
+   setBusy(true)
+   try{
+    const sessionToken=client?(await client.auth.getSession()).data.session?.access_token:''
+    const headers:Record<string,string>={'Content-Type':'application/json','X-Rupa-Login':'1'}
+    if(sessionToken)headers.Authorization='Bearer '+sessionToken
+    const response=await fetch('/api/admin',{
+     method:'POST',
+     headers,
+     body:JSON.stringify({
+      action:'admin_update_farmer',
+      userId:linkedUser?.id||undefined,
+      farmerId:existing?.id||undefined,
+      name:cleanName,
+      nameNe:cleanNameNe,
+      phone:cleanPhone,
+      ward:cleanWard,
+      tole:cleanTole,
+      animalDetails:finalAnimals,
+      active,
+      ...(cleanEmail?{email:cleanEmail}:{}),
+      ...(password?{password,confirmPassword}:{})
+     })
+    })
+    const result=await response.json()
+    if(result.error){
+     const errMap:Record<string,string>={
+      duplicate_phone:tr('यो मोबाइल नम्बर अर्को खातामा पहिले नै दर्ता छ।','This phone number is already registered to another account.'),
+      invalid_phone:tr('फोन नम्बर ठीक १० अङ्कको हुनुपर्छ।','Phone number must be exactly 10 digits.'),
+      duplicate_email:tr('यो इमेल ठेगाना पहिले नै अर्को खातामा दर्ता छ।','This email address is already registered to another account.'),
+      duplicate_tag:tr('यो पशु ट्याग पहिले नै अर्को किसानको नाममा दर्ता छ।','This animal tag is already registered to another farmer.'),
+      weak_password:tr('नयाँ पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','New password must be at least 8 characters with letters and numbers.'),
+      no_account:tr('यो किसानको लगइन खाता जोडिएको छैन।','This farm record has no linked login account yet.'),
+      denied:tr('प्रशासक सत्र प्रमाणित भएन। कृपया पुनः लगइन गर्नुहोस्।','Admin session could not be verified. Please sign in again.'),
+      expired:tr('किसान सम्पादन र पासवर्ड परिवर्तनका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable farmer editing and password updates.'),
+      credentials:tr('किसान सम्पादन र पासवर्ड परिवर्तनका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable farmer editing and password updates.')
+     }
+     const msg=errMap[result.error]||tr('किसान विवरण अद्यावधिक हुन सकेन। विवरण र सर्भर सेटअप जाँच्नुहोस्।','Could not update farmer details. Check inputs and backend setup.')
+     if(result.error==='duplicate_phone'||result.error==='invalid_phone')setPhoneError(msg)
+     setError(msg)
+     return
+    }
+    await shared.refresh()
+    notify(result.passwordChanged
+     ?tr('किसानको विवरण र पासवर्ड सफलतापूर्वक अद्यावधिक भयो।','Farmer details and password updated successfully.')
+     :tr('किसानको विवरण सफलतापूर्वक अद्यावधिक भयो।','Farmer details updated successfully.'))
+    onClose()
+    return
+   }catch{
+    setError(tr('सर्भरसँग जोडिन सकिएन।','Could not reach the server to save changes.'))
+    return
+   }finally{
+    setBusy(false)
+   }
+  }
+
   const tagList=Array.from(new Set(finalAnimals.map(a=>a.tag.trim()).filter(Boolean)))
   const farmer:Farmer={
    ...(existing||{}),
    id:existing?.id||id(),
-   name,
-   nameNe,
+   name:cleanName,
+   nameNe:cleanNameNe,
    phone:cleanPhone,
-   ward,
-   tole,
+   ward:cleanWard,
+   tole:cleanTole,
    animals:tagList,
    animalDetails:finalAnimals
   }
   setState(s=>({
    ...s,
-   farmers:existing?s.farmers.map(item=>item.id===existing.id?farmer:item):[farmer,...s.farmers]
+   farmers:existing?s.farmers.map(item=>item.id===existing.id?farmer:item):[farmer,...s.farmers],
+   users:!shared&&linkedUser
+    ?s.users.map(item=>item.id===linkedUser.id?{
+      ...item,
+      name:cleanName,
+      nameNe:cleanNameNe||cleanName,
+      phone:cleanPhone,
+      email:cleanEmail||item.email,
+      wards:[cleanWard],
+      farmerId:farmer.id,
+      active
+     }:item)
+    :s.users
   }))
+  if(!shared)broadcastWorkspaceUpdate('state')
   onAdded?.(farmer.id)
-  if(!shared)notify(t('saved'))
+  if(!shared)notify(password?tr('किसानको विवरण र पासवर्ड सुरक्षित भयो।','Farmer details and password saved.'):t('saved'))
   onClose()
  }
 
- return <Modal title={existing?tr('किसान र पशु सम्पादन','Edit farmer & animals'):t('addFarmer')} onClose={onClose}>
-  <form className="form-grid" onSubmit={save}>
-   {(['name','nameNe','phone','tole'] as const).map(k=><label key={k}>
-    {t(k)}
+ return <Modal title={isEditMode?(isAdmin&&linkedUser?tr('किसान विवरण र पासवर्ड सम्पादन','Edit farmer & password'):tr('किसान र पशु सम्पादन','Edit farmer & animals')):t('addFarmer')} onClose={onClose}>
+  <form className="form-grid" noValidate onSubmit={e=>void save(e)}>
+   <label>
+    {t('name')}
+    <input required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/>
+   </label>
+   <label>
+    {t('nameNe')}
+    <input maxLength={100} value={nameNe} onChange={e=>setNameNe(e.target.value)}/>
+   </label>
+   <label>
+    {tr('मोबाइल नम्बर (ठीक १० अङ्क)','Phone number (exact 10 digits)')}
     <input
-     name={k}
-     type={k==='phone'?'tel':'text'}
-     inputMode={k==='phone'?'numeric':undefined}
-     maxLength={k==='phone'?25:undefined}
-     placeholder={k==='phone'?tr('१० अङ्क (जस्तै ९८XXXXXXXX)','10 digits (e.g. 98XXXXXXXX)'):undefined}
-     required={k==='name'||k==='phone'}
-     defaultValue={existing?.[k]||''}
+     type="tel"
+     inputMode="numeric"
+     maxLength={25}
+     required
+     value={phone}
+     onChange={e=>{setPhone(e.target.value);setPhoneError(getPhoneError(e.target.value,lang,true))}}
+     onBlur={()=>setPhoneError(getPhoneError(phone,lang,false))}
+     placeholder={tr('१० अङ्क (जस्तै ९८XXXXXXXX)','10 digits (e.g. 98XXXXXXXX)')}
     />
-   </label>)}
+    {phoneError&&<small className="field-error" role="alert">{phoneError}</small>}
+   </label>
+   <label>
+    {t('tole')}
+    <input maxLength={120} value={tole} onChange={e=>setTole(e.target.value)}/>
+   </label>
    <label>
     {t('ward')}
-    <select name="ward" required disabled={wardLockedByTech} defaultValue={existing?.ward??wards[0]}>
+    <select required disabled={wardLockedByTech} value={ward} onChange={e=>setWard(Number(e.target.value))}>
      {wards.map(n=><option key={n} value={n}>{wardLabel(n,lang)}</option>)}
     </select>
     {wardLockedByTech&&<small>{tr('किसानको वडा दर्ताकै समयमा तय भएको छ (प्राविधिकले बदल्न मिल्दैन)।','Farmer ward is fixed from registration and cannot be changed by technicians.')}</small>}
    </label>
+   {isAdmin&&linkedUser&&<>
+    <label>
+     {t('status')}
+     <select value={active?'active':'inactive'} onChange={e=>setActive(e.target.value==='active')}>
+      <option value="active">{t('active')}</option>
+      <option value="inactive">{t('inactive')}</option>
+     </select>
+    </label>
+    <label className="full">
+     {shared?tr('इमेल (परिवर्तन नगर्ने भए खाली छोड्नुहोस्)','Email (leave blank to keep current)'):t('email')}
+     <input type="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} placeholder={shared?tr('पुरानै इमेल कायम रहन्छ','Keep current email'):'farmer@example.com'}/>
+    </label>
+   </>}
    <fieldset className="animal-editor">
     <legend>{tr('दर्ता गरिएका पशुहरू','Registered animals')} ({animals.length})</legend>
     {animals.length>0&&<div className="animal-rows">
@@ -171,8 +314,44 @@ export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose
      <button type="button" className="secondary compact" onClick={addAnimal}><Plus size={16}/> {tr('पशु थप्नुहोस्','Add animal')}</button>
     </div>
    </fieldset>
-   {error&&<p className="reason" role="alert">{error}</p>}
-   <button className="primary" type="submit">{t('save')}</button>
+   {isAdmin&&linkedUser&&<fieldset className="full">
+    <legend>{tr('पासवर्ड परिवर्तन गर्नुहोस् (ऐच्छिक)','Change password (optional)')}</legend>
+    <p className="chart-caption" style={{margin:'0 0 .65rem'}}>
+     {tr('पासवर्ड नबदल्ने भए खाली छोड्नुहोस्। नयाँ पासवर्ड राखेमा तुरुन्त लागू हुनेछ।','Leave blank to keep the existing password. Entering a new password updates it immediately.')}
+    </p>
+    <div className="form-grid">
+     <PasswordField
+      id="edit-farmer-password"
+      name="newPassword"
+      label={tr('नयाँ पासवर्ड','New password')}
+      value={password}
+      placeholder={tr('अक्षर र अङ्कसहित कम्तीमा ८ अक्षर','At least 8 characters with letters & numbers')}
+      autoComplete="new-password"
+      showLabel={tr('पासवर्ड देखाउनुहोस्','Show password')}
+      hideLabel={tr('पासवर्ड लुकाउनुहोस्','Hide password')}
+      hint={password?<span className="password-rules">
+       <em className={strength.minLength?'met':''}>{tr('८+ अक्षर','8+ chars')}</em>
+       <em className={strength.hasLetter&&strength.hasNumber?'met':''}>{tr('अक्षर र अङ्क','Letters & numbers')}</em>
+      </span>:undefined}
+      onChange={setPassword}
+     />
+     <PasswordField
+      id="edit-farmer-confirm"
+      name="confirmNewPassword"
+      label={tr('नयाँ पासवर्ड पुष्टि','Confirm new password')}
+      value={confirmPassword}
+      placeholder={tr('नयाँ पासवर्ड पुनः लेख्नुहोस्','Re-enter new password')}
+      autoComplete="new-password"
+      showLabel={tr('पुष्टि पासवर्ड देखाउनुहोस्','Show confirm password')}
+      hideLabel={tr('पुष्टि पासवर्ड लुकाउनुहोस्','Hide confirm password')}
+      onChange={setConfirmPassword}
+     />
+    </div>
+   </fieldset>}
+   {error&&<p className="reason full" role="alert">{error}</p>}
+   <button className="primary full" type="submit" disabled={busy}>
+    {busy?tr('सुरक्षित हुँदैछ…','Saving…'):t('save')}
+   </button>
   </form>
  </Modal>
 }

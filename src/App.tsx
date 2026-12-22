@@ -18,7 +18,10 @@ const fieldNav=[['home',Home],['logs',FileText],['register',UserPlus],['profile'
 const adminNav=[['overview',LayoutDashboard],['requests',PhoneCall],['technicians',UserCheck],['queue',ClipboardCheck],['users',Users],['reports',ChartNoAxesCombined]] as const
 function Shell(){
  const {state,setState,t,lang,install,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
- const pendingApprovals=state.logs.filter(l=>l.status==='pending').length
+ const linkedReqIds=new Set(state.logs.map(l=>l.requestId).filter(Boolean))
+ const logIdSet=new Set(state.logs.map(l=>l.id))
+ const pendingCompletedRequests=(state.technicianRequests||[]).filter(r=>isPendingAdminApproval(r)&&!linkedReqIds.has(r.id)&&(!r.linkedLogId||!logIdSet.has(r.linkedLogId))).length
+ const pendingApprovals=state.logs.filter(l=>l.status==='pending').length+pendingCompletedRequests
  const activeTechRequests=(state.technicianRequests||[]).filter(r=>r.status==='pending'||r.status==='accepted'||isPendingAdminApproval(r)).length
  const pendingTechAccounts=state.users.filter(u=>u.role==='technician'&&!u.active).length
  const ownAttention=state.logs.filter(l=>l.userId===activeUserId&&l.status==='rejected').length

@@ -7,7 +7,7 @@ import {serviceTypes,localDate,feedbackLabel,type User,type Log,type Farmer,type
 import {integrityFlagLabel,locationSourceLabel} from '../lib/locationIntegrity'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {calculateTechnicianPayouts,createPaymentBatch,markBatchPaid,monthDateRange} from '../lib/payments'
-import {clampHouseRadius,formatCoordinates,formatDistance,isPendingAdminApproval,MAX_HOUSE_AREA_RADIUS_METERS,MIN_HOUSE_AREA_RADIUS_METERS} from '../lib/technicianRequests'
+import {clampHouseRadius,formatCoordinates,formatDistance,isApprovedRequest,isPendingAdminApproval,MAX_HOUSE_AREA_RADIUS_METERS,MIN_HOUSE_AREA_RADIUS_METERS,reviewCompletedRequest} from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
 import {SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
 import {TechnicianApplications} from './TechnicianApplications'
@@ -37,7 +37,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const {state,setState,t,lang,notify,shared,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState('')
- const [userModal,setUserModal]=useState<User|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<Farmer|'new'|null>(null)
+ const [userModal,setUserModal]=useState<User|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<{farmer?:Farmer;user?:User}|'new'|null>(null)
  const [approvalWards,setApprovalWards]=useState<Record<string,number[]>>({})
  const [showAddTech,setShowAddTech]=useState(false),[techSearch,setTechSearch]=useState('')
  const [showAddFarmer,setShowAddFarmer]=useState(false)
@@ -50,22 +50,43 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const wardOf=(l:Log)=>state.farmers.find(f=>f.id===l.farmerId)?.ward||0
  const decide=(next:'approved'|'rejected')=>{
   if(!review)return
-  const current=state.logs.find(l=>l.id===review.id)
-  if(shared&&(!current||current.revision!==review.revision)){
-   setReview(null);setReason('')
-   notify(tr('अभिलेख फेरिएको छ। फेरि समीक्षा गर्नुहोस्।','This service changed. Open it again before reviewing.'))
+  if(next==='rejected'&&!reason.trim()){
+   notify(tr('अस्वीकृत गर्न कारण लेख्नुहोस्।','Enter a reason before rejecting.'))
    return
   }
-  setState(s=>({
-   ...s,
-   logs:s.logs.map(l=>l.id===review.id?{...l,status:next,reason:next==='rejected'?reason:''}:l),
-   technicianRequests:(s.technicianRequests||[]).map(r=>
-    r.id===review.requestId||r.linkedLogId===review.id
-     ?{...r,approvalStatus:next,autoApproved:false,adminReviewedByUserId:activeUserId,adminReviewedAt:new Date().toISOString(),adminReviewNote:next==='rejected'?reason:''}
-     :r
-   )
-  }))
-  setReview(null);setReason('');if(!shared)notify(t('saved'))
+  const current=state.logs.find(l=>l.id===review.id)
+  if(current){
+   if(shared&&current.revision!==review.revision){
+    setReview(null);setReason('')
+    notify(tr('अभिलेख फेरिएको छ। फेरि समीक्षा गर्नुहोस्।','This service changed. Open it again before reviewing.'))
+    return
+   }
+   setState(s=>({
+    ...s,
+    logs:s.logs.map(l=>l.id===review.id?{...l,status:next,reason:next==='rejected'?reason:''}:l),
+    technicianRequests:(s.technicianRequests||[]).map(r=>
+     r.id===review.requestId||r.linkedLogId===review.id
+      ?{...r,approvalStatus:next,autoApproved:false,adminReviewedByUserId:activeUserId,adminReviewedAt:new Date().toISOString(),adminReviewNote:next==='rejected'?reason:''}
+      :r
+    )
+   }))
+  }else if(review.requestId){
+   const targetReq=(state.technicianRequests||[]).find(r=>r.id===review.requestId)
+   if(!targetReq){setReview(null);setReason('');return}
+   const reviewed=reviewCompletedRequest(targetReq,activeUserId,next,reason.trim(),new Date().toISOString())
+   if(!reviewed.ok){
+    notify(tr('अस्वीकृत गर्न कारण लेख्नुहोस्।','Enter a reason before rejecting.'))
+    return
+   }
+   setState(s=>({
+    ...s,
+    technicianRequests:(s.technicianRequests||[]).map(r=>r.id===targetReq.id?reviewed.request:r)
+   }))
+  }
+  setReview(null);setReason('')
+  notify(next==='approved'
+   ?tr('सेवा म्यानुअल जाँचपछि स्वीकृत भयो।','Service approved after manual verification.')
+   :tr('सेवा अस्वीकृत गरियो।','Service rejected.'))
  }
  const pendingTechnicians=state.users.filter(u=>u.role==='technician'&&!u.active)
  const approvedTechnicians=state.users.filter(u=>u.role==='technician'&&u.active)
@@ -130,9 +151,58 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   onNavigate?.('queue')
  }
  const show=(l:Log)=>{setReview(l);setReason(l.reason)}
- const current=state.logs.filter(l=>l.date.startsWith(localDate().slice(0,7)))
- const approved=state.logs.filter(l=>l.status==='approved')
- const rows=state.logs.filter(l=>{
+ // Project completed technicianRequests that don't have a duplicate service_logs entry into unified
+ // verification records so Verification queue, Overview KPIs, and Review drawer show all live completions.
+ const logIds=new Set(state.logs.map(l=>l.id))
+ const linkedRequestIds=new Set(state.logs.map(l=>l.requestId).filter(Boolean))
+ const requestLogs:Log[]=(state.technicianRequests||[])
+  .filter(r=>r.status==='completed'&&!linkedRequestIds.has(r.id)&&(!r.linkedLogId||!logIds.has(r.linkedLogId)))
+  .map(r=>{
+   const approvedReq=isApprovedRequest(r)
+   const reqStatus:Log['status']=approvedReq?'approved':r.approvalStatus==='rejected'?'rejected':'pending'
+   const completionDate=(r.completedAt?r.completedAt.slice(0,10):r.requestedDate)||localDate()
+   return {
+    id:'req-log-'+r.id,
+    farmerId:r.farmerId,
+    userId:r.completedByUserId||r.acceptedByUserId||'',
+    type:r.serviceType,
+    date:completionDate,
+    species:r.animalSpecies||'',
+    breed:'',
+    bull:'',
+    symptoms:'',
+    medicine:'',
+    vaccine:'',
+    dose:'',
+    notes:r.notes||'',
+    animalTag:r.animalTag,
+    feedback:'completed',
+    lat:r.completionLocation?.lat??null,
+    lng:r.completionLocation?.lng??null,
+    accuracy:r.completionLocation?.accuracy??null,
+    checkedOutAt:r.completedAt,
+    photo:null,
+    status:reqStatus,
+    reason:r.adminReviewNote||'',
+    rate:state.rates[r.serviceType]??0,
+    requestId:r.id,
+    locationVerification:{
+     applicantLat:r.applicantLocation.lat,
+     applicantLng:r.applicantLocation.lng,
+     distanceMeters:r.completionDistanceMeters??null,
+     permittedRadiusMeters:r.permittedRadiusMeters,
+     verified:approvedReq,
+     status:r.completionLocationStatus,
+     ...(r.completionProblemNote?{problemNote:r.completionProblemNote}:{}),
+     ...(r.completionIntegrity?{integrity:r.completionIntegrity}:{})
+    }
+   }
+  })
+ const allVerificationLogs=[...state.logs,...requestLogs].sort((a,b)=>(b.checkedOutAt||b.date).localeCompare(a.checkedOutAt||a.date))
+ const current=allVerificationLogs.filter(l=>l.date.startsWith(localDate().slice(0,7)))
+ const approved=allVerificationLogs.filter(l=>l.status==='approved')
+ const pendingVerificationLogs=allVerificationLogs.filter(l=>l.status==='pending')
+ const rows=allVerificationLogs.filter(l=>{
   const f=state.farmers.find(x=>x.id===l.farmerId)
   const q=queueSearch.trim().toLowerCase()
   const matchText=!q||[f?.name,f?.nameNe,f?.phone,l.animalTag,l.historical?.reference].join(' ').toLowerCase().includes(q)
@@ -143,7 +213,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   return matchText&&matchProof&&(tech==='all'||l.userId===tech)&&(ward==='all'||wardOf(l)===Number(ward))&&(type==='all'||l.type===type)&&(status==='all'||l.status===status)&&(!from||l.date>=from)&&(!to||l.date<=to)
  })
  const period=monthDateRange(month)
- const payoutSummary=calculateTechnicianPayouts(state.users,state.logs,period.startDate,period.endDate)
+ const payoutSummary=calculateTechnicianPayouts(state.users,allVerificationLogs,period.startDate,period.endDate)
  const batches=(state.paymentBatches||[]).slice().sort((a,b)=>b.generatedAt.localeCompare(a.generatedAt))
  const wards=<select aria-label={t('ward')} value={ward} onChange={e=>{setWard(e.target.value);setIndex(0)}}><option value="all">{t('ward')} · {t('all')}</option>{[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{t('ward')} {n}</option>)}</select>
  const proofBadge=(l:Log)=><span className="inline-proof">
@@ -252,7 +322,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    <button type="button" className="kpi kpi-link kpi-amber" onClick={()=>openQueueWithStatus('pending')}>
     <div className="kpi-link-head"><Clock size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
     <small>{t('pending')}</small>
-    <strong><AnimatedNumber value={state.logs.filter(l=>l.status==='pending').length}/></strong>
+    <strong><AnimatedNumber value={pendingVerificationLogs.length}/></strong>
     <span className="kpi-link-foot">{tr('प्रमाणीकरण कक्ष खोल्नुहोस्','Review pending queue')}</span>
    </button>
    <button type="button" className="kpi kpi-link kpi-clay" onClick={()=>onNavigate?.('technicians')}>
@@ -274,7 +344,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   </div>
 
   <div className="chart-grid"><WardChart counts={[1,2,3,4,5,6,7].map(w=>current.filter(l=>wardOf(l)===w).length)}/><section className="panel"><h2>{t('breakdown')}</h2>{serviceTypes.map(k=><div className="summary-row" key={k}><span>{t(k)}</span><b>{current.filter(l=>l.type===k).length}</b></div>)}</section></div>
-  <section className="panel"><h2>{t('queue')}</h2>{table(state.logs.filter(l=>l.status==='pending'))}</section>
+  <section className="panel"><h2>{t('queue')}</h2>{table(pendingVerificationLogs)}</section>
   <LocalCheckouts/>
   <details className="easy-secondary"><summary>{lang==='ne'?'प्राविधिक लाइसेन्स समीक्षा र चालु भ्रमण':'Technician license reviews & live visits'}</summary>{!shared&&<LiveVisits/>}<RecordReviewPanel kind="technician_license"/></details>
   <details className="easy-secondary"><summary>{lang==='ne'?'रूपा वडा १–७ दृश्य र ३D नमुना':'Rupa Ward 1–7 landscape & 3D view'}</summary><AgriHero compact/></details></>}
@@ -431,7 +501,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        <td><span className={'status '+(f.active?'approved':'rejected')}>{t(f.active?'active':'inactive')}</span></td>
        <td>
         <div className="inline-actions">
-         {f.farmerRecord&&<button className="secondary compact" onClick={()=>setFarmerModal(f.farmerRecord!)}><Pencil size={15}/> {t('edit')}</button>}
+         <button className="secondary compact" onClick={()=>setFarmerModal({farmer:f.farmerRecord,user:f.userRecord})}><Pencil size={15}/> {t('edit')}</button>
          {!shared&&f.userRecord&&<button className="danger compact" onClick={()=>setRemove(f.userRecord!)}>{t('remove')}</button>}
         </div>
        </td>
@@ -451,7 +521,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  {review&&<Modal drawer title={t('details')} onClose={()=>setReview(null)}><div className="detail-list"><Status status={review.status}/><p>{t('farmer')} · {farmer(review.farmerId)}</p><p>{t('technician')} · {user(review.userId)}</p><p>{t('ward')} · {wardOf(review)}</p><p>{t('service')} · {t(review.type)}</p><p>{t('date')} · {review.date}</p>{review.historical&&<><p>{lang==='ne'?'ऐतिहासिक सन्दर्भ':'Historical reference'} · {review.historical.reference}</p><p>{lang==='ne'?'नतिजा':'Outcome'} · {review.historical.outcome} · {review.historical.outcomeDate||'—'}</p></>}<AiDateSummary log={review} lang={lang}/>{review.feedback&&<p>{feedbackLabel(review.feedback,lang)}</p>}{(['species','breed','bull','symptoms','medicine','vaccine','dose','notes'] as const).map(k=>review[k]?<p key={k}>{t(k)} · {review[k]}</p>:null)}{review.checkedOutAt&&<p>{lang==='ne'?'चेकआउट':'Checkout'} · {checkoutTime(review.checkedOutAt,lang)}</p>}{review.photo&&<ServicePhoto value={review.photo}/>}{review.locationVerification?<>{review.locationVerification.verified?<p className="verified-note"><ShieldCheck size={17}/> {review.locationVerification.distanceMeters!=null?(lang==='ne'?`निवेदकको स्थानसँग मिलान प्रमाणित · ${formatDistance(review.locationVerification.distanceMeters,'ne')} / ${review.locationVerification.permittedRadiusMeters} मि.`:`Location verified against applicant · ${formatDistance(review.locationVerification.distanceMeters,'en')} / ${review.locationVerification.permittedRadiusMeters} m`):(lang==='ne'?'स्थान प्रमाणित':'Location verified')}{review.locationVerification.integrity?` · ${locationSourceLabel(review.locationVerification.integrity.source,lang)}`:''}</p>:<div className="flagged-complete-box"><p className="flagged-note"><TriangleAlert size={17}/> {review.locationVerification.status==='gps_unavailable_override'?(lang==='ne'?'GPS बिना समस्यासहित सम्पन्न':'Completed with GPS problem'):review.locationVerification.status==='out_of_range_override'?(lang==='ne'?`घर क्षेत्र बाहिरबाट सम्पन्न · ${review.locationVerification.distanceMeters!=null?formatDistance(review.locationVerification.distanceMeters,'ne'):'—'} / ${review.locationVerification.permittedRadiusMeters} मि.`:`Completed outside house area · ${review.locationVerification.distanceMeters!=null?formatDistance(review.locationVerification.distanceMeters,'en'):'—'} / ${review.locationVerification.permittedRadiusMeters} m`):(lang==='ne'?'शंकास्पद स्थान गतिविधि':'Suspicious location activity')}</p>{review.lat!==null&&review.lng!==null&&<p className="answered-location"><MapPin size={15}/> <b>{lang==='ne'?'सम्पन्न गरिएको स्थान':'Location marked completed'}:</b> {formatCoordinates({lat:review.lat,lng:review.lng})}{review.accuracy!==null&&` (±${Math.round(review.accuracy)} m)`}</p>}{review.locationVerification.integrity&&<p className="problem-note-line"><b>{lang==='ne'?'स्रोत':'Source'}:</b> {locationSourceLabel(review.locationVerification.integrity.source,lang)}{review.locationVerification.integrity.flags.filter(f=>f!=='web_fallback_unverified_os').length>0?` · ${review.locationVerification.integrity.flags.filter(f=>f!=='web_fallback_unverified_os').map(f=>integrityFlagLabel(f,lang)).join(' · ')}`:''}</p>}{review.locationVerification.problemNote&&<p className="problem-note-line"><b>{lang==='ne'?'समस्याको कारण':'Problem note'}:</b> {review.locationVerification.problemNote}</p>}</div>}<MapPreview lat={review.locationVerification.applicantLat} lng={review.locationVerification.applicantLng} radiusMeters={review.locationVerification.permittedRadiusMeters} primaryLabel={lang==='ne'?'निवेदकको स्थान':'Applicant location'} secondary={review.lat!==null&&review.lng!==null?{lat:review.lat,lng:review.lng,label:review.locationVerification.verified?(lang==='ne'?'प्राविधिक प्रमाणित स्थान':'Technician verified location'):(lang==='ne'?'सम्पन्न गरिएको स्थान (प्रशासन जाँच)':'Marked completed here (admin review)'),matched:review.locationVerification.verified}:null}/></>:review.lat!==null&&review.lng!==null&&<><p><MapPin size={16}/> {review.lat}, {review.lng}{review.accuracy!=null&&' · ±'+Math.ceil(review.accuracy)+' m'}</p><MapPreview lat={review.lat} lng={review.lng}/></>}{review.status==='pending'?<><ReasonChoices value={reason} onChange={setReason}/><label>{t('reason')}<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="inline-actions"><button className="primary" onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" disabled={!reason.trim()} onClick={()=>decide('rejected')}>{t('reject')}</button></div></>:<p>{review.reason}</p>}</div></Modal>}
  {userModal&&<UserModal user={userModal} onClose={()=>setUserModal(null)}/>}
  {remove&&<Modal title={t('deleteConfirm')} onClose={()=>setRemove(null)}><p>{displayName(remove,lang)}</p><div className="inline-actions"><button className="danger" onClick={()=>{setState(s=>({...s,users:s.users.filter(u=>u.id!==remove.id)}));broadcastWorkspaceUpdate('state');setRemove(null)}}>{t('confirm')}</button><button className="secondary" onClick={()=>setRemove(null)}>{t('cancel')}</button></div></Modal>}
- {farmerModal&&<FarmerModal existing={farmerModal==='new'?undefined:farmerModal} onClose={()=>setFarmerModal(null)}/>}
+ {farmerModal&&<FarmerModal existing={farmerModal==='new'?undefined:farmerModal.farmer} linkedUser={farmerModal==='new'?undefined:farmerModal.user} onClose={()=>setFarmerModal(null)}/>}
  </>
 }
 function HouseRadiusPanel(){
