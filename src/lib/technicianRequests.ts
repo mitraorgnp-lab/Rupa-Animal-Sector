@@ -11,8 +11,8 @@ import {
 
 export {distanceMeters,formatCoordinates,formatDistance,isValidCoordinates,type GeoPoint}
 
-export const DEFAULT_HOUSE_AREA_RADIUS_METERS=10
-export const MIN_HOUSE_AREA_RADIUS_METERS=5
+export const DEFAULT_HOUSE_AREA_RADIUS_METERS=100
+export const MIN_HOUSE_AREA_RADIUS_METERS=100
 export const MAX_HOUSE_AREA_RADIUS_METERS=100
 
 export type TechnicianRequestStatus='pending'|'accepted'|'completed'|'cancelled'
@@ -102,9 +102,8 @@ export type ReviewRequestResult=
  |{ok:true;request:TechnicianRequest}
  |{ok:false;reason:'not_completed'|'missing_reason'}
 
-export function clampHouseRadius(radius:number|null|undefined):number{
- if(radius==null||!Number.isFinite(radius))return DEFAULT_HOUSE_AREA_RADIUS_METERS
- return Math.round(Math.min(MAX_HOUSE_AREA_RADIUS_METERS,Math.max(MIN_HOUSE_AREA_RADIUS_METERS,radius)))
+export function clampHouseRadius(_radius?:number|null):number{
+ return DEFAULT_HOUSE_AREA_RADIUS_METERS
 }
 
 export function verifyCompletionLocation(

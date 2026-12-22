@@ -89,5 +89,26 @@
 .ward-selector-box{margin-top:.35rem}
 .ward-selector-compact{padding:.65rem .75rem}
 .ward-8-options .chip{min-height:40px;padding:.38rem .78rem;font-size:.86rem}
+/* Admin 2-column Farmer | Technician split card & full Green/Red Map */
+.admin-req-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin:.35rem 0}
+.req-party-card{border:1.5px solid #dfd9cb;border-radius:13px;padding:.8rem .95rem;background:#faf8f2;display:grid;gap:.36rem;align-content:start;min-width:0}
+.party-farmer{background:#f0f9f3;border-color:#bfe2cb}
+.party-tech{background:#f7f5ed;border-color:#e0d6bc}
+.party-kicker{display:inline-flex;align-items:center;gap:.35rem;font-size:.74rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#145c39;margin-bottom:.1rem}
+.party-tech .party-kicker{color:#7c4d08}
+.party-row{display:flex;flex-wrap:wrap;gap:.3rem;font-size:.9rem;line-height:1.4;color:#1e2f26;margin:0}
+.party-row strong{color:#3c5045;font-weight:700}
+.party-note-box{margin-top:.2rem;padding:.45rem .65rem;border-radius:9px;background:#ffffff;border:1px solid #e4dcc8;font-size:.88rem;color:#3d2f14}
+.map-preview-frame{display:grid;gap:.45rem;margin-top:.35rem}
+.map-legend-bar{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem 1rem;padding:.45rem .7rem;border-radius:10px;background:#f7f5ee;border:1px solid #e2ddd0;font-size:.82rem;font-weight:700;color:#1e3429}
+.map-legend-item{display:inline-flex;align-items:center;gap:.38rem}
+.legend-dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex-shrink:0}
+.legend-dot-green{background:#16a34a;border:2px solid #14532d}
+.legend-dot-red{background:#dc2626;border:2px solid #7f1d1d}
+.map-distance-pill{margin-left:auto;background:#fee2e2;color:#991b1b;border:1px solid #f5b4b4;border-radius:99px;padding:.12rem .6rem;font-size:.78rem;font-weight:750}
+.map-legend-warn{margin-left:auto;color:#92400e;font-size:.8rem}
+.note-required-box{background:#fef6df;border:1.5px solid #eab308;border-radius:13px;padding:.85rem .95rem;display:grid;gap:.6rem;color:#78350f}
+.note-required-box label{display:grid;gap:.3rem;font-weight:700}
+@media(max-width:720px){.admin-req-split{grid-template-columns:1fr}}
 @media(max-width:520px){.wizard-actions button{flex:1}.easy-choices,.service-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.service-choice-card{min-height:106px;padding:.72rem .45rem .65rem;font-size:.82rem}.service-choice-card .service-art{width:48px;height:48px}.easy-wizard .photo-input{display:grid}.farmer-quick-actions button{flex:1}.tick-complete-area button{width:100%}.location-capture-box .row-between button{width:100%}}
 @media(prefers-reduced-motion:reduce){.easy-wizard *,.easy-secondary *,.follow-up-card *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

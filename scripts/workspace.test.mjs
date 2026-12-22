@@ -233,26 +233,29 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  await assert.rejects(send(tech2,[cmd('call',{...tech2View,status:'accepted'})]),/Already assigned/)
  await assert.rejects(send(tech2,[cmd('call',{...tech2View,status:'completed',completionLocation:{lat:28.145,lng:84.112,accuracy:5}})]),/Assigned to another technician/)
 
- // Tech 1 completes req1 within 10 m -> auto-approved!
+ // Tech 1 completes req1 within +-100 m -> auto-approved with no note needed!
  await login(tech1)
  const tech1View=(await snapshot()).technicianRequests.find(r=>r.id===req1)
- await send(tech1,[cmd('call',{...tech1View,status:'completed',completionLocation:{lat:28.14502,lng:84.112,accuracy:5},completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
+ await send(tech1,[cmd('call',{...tech1View,status:'completed',completionLocation:{lat:28.14550,lng:84.112,accuracy:5},completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
  const doneReq1=(await snapshot()).technicianRequests.find(r=>r.id===req1)
  assert.equal(doneReq1.status,'completed')
  assert.equal(doneReq1.approvalStatus,'approved')
  assert.equal(doneReq1.autoApproved,true)
 
- // Tech 2 accepts req2 and completes it > 10 m away (returning home) -> pending manual Admin approval
+ // Tech 2 accepts req2 and tries completing > 100 m away WITHOUT a note -> BLOCKED!
  await login(tech2)
  const acc2=(await db.query('select public.accept_technician_request($1) as res',[req2])).rows[0].res
  assert.equal(acc2.ok,true)
  const req2Accepted=(await snapshot()).technicianRequests.find(r=>r.id===req2)
- await send(tech2,[cmd('call',{...req2Accepted,status:'completed',completionLocation:{lat:28.147,lng:84.112,accuracy:8},completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
+ await assert.rejects(send(tech2,[cmd('call',{...req2Accepted,status:'completed',completionLocation:{lat:28.147,lng:84.112,accuracy:8},completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})]),/note is required/)
+ // With compulsory note -> saved as pending manual Admin approval
+ await send(tech2,[cmd('call',{...req2Accepted,status:'completed',completionLocation:{lat:28.147,lng:84.112,accuracy:8},completionProblemNote:'Completed after returning home',completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
  const doneReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
  assert.equal(doneReq2.status,'completed')
  assert.equal(doneReq2.completionLocationStatus,'out_of_range_override')
  assert.equal(doneReq2.approvalStatus,'pending')
  assert.equal(doneReq2.autoApproved,false)
+ assert.equal(doneReq2.completionProblemNote,'Completed after returning home')
 
  // Admin sees pending req2 and manually approves it
  await login(admin)

@@ -7,7 +7,7 @@ import {serviceTypes,localDate,feedbackLabel,type User,type Log,type Farmer,type
 import {integrityFlagLabel,locationSourceLabel} from '../lib/locationIntegrity'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {calculateTechnicianPayouts,createPaymentBatch,markBatchPaid,monthDateRange} from '../lib/payments'
-import {clampHouseRadius,formatCoordinates,formatDistance,isApprovedRequest,isPendingAdminApproval,MAX_HOUSE_AREA_RADIUS_METERS,MIN_HOUSE_AREA_RADIUS_METERS,reviewCompletedRequest} from '../lib/technicianRequests'
+import {DEFAULT_HOUSE_AREA_RADIUS_METERS,formatDistance,isApprovedRequest,isPendingAdminApproval,reviewCompletedRequest} from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
 import {SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
 import {TechnicianApplications} from './TechnicianApplications'
@@ -292,7 +292,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     <div className="strap-meta-group">
      <div className="role-meta-pills">
       <span><CalendarDays size={13}/> {formatBilingualDate(localDate(),lang)}</span>
-      <span><ShieldCheck size={13}/> {tr(`दायरा ${clampHouseRadius(state.houseAreaRadiusMeters)} मि.`,`Range ${clampHouseRadius(state.houseAreaRadiusMeters)} m`)}</span>
+      <span><ShieldCheck size={13}/> {tr('स्वीकृति दायरा ±१०० मि.','Acceptance range ±100 m')}</span>
      </div>
      {onNavigate&&(openRequestsCount>0||pendingTechnicians.length>0)&&<div className="strap-alerts">
       {openRequestsCount>0&&<button type="button" className="strap-alert-link" onClick={()=>onNavigate('requests')}>
@@ -518,7 +518,51 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   </section>
  </>}
  {page==='reports'&&<><BsMonthlyExportPanel/><Suspense fallback={<p>…</p>}><HistoricalAiSummary/></Suspense><ServiceAnalytics/><HouseRadiusPanel/><section className="panel"><h2>{t('rates')}</h2>{shared?<SharedRates/>:<><LoadRates/><div className="rate-grid">{serviceTypes.map(k=><label key={k}>{t(k)}<input type="number" min="0" step=".01" value={state.rates[k]??''} onChange={e=>{const n=e.target.value===''?null:Number(e.target.value);if(n===null||n>=0)setState(s=>({...s,rates:{...s.rates,[k]:n}}))}}/></label>)}</div></>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><h3>{tr('भुक्तानी ब्याच अभिलेख','Payment batches')}</h3>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि','Period')}</th><th>{t('technician')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th>{t('status')}</th><th/></tr></thead><tbody>{batches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>{b.totalApprovedCount}</td><td>{Number(b.totalAmountNpr).toFixed(2)}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('मस्यौदा','Draft')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>markPaid(b)}><CheckCircle size={15}/> {tr('भुक्तानी चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody></table></div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी ब्याच तयार भएको छैन।','No payment batches generated yet.')}</p>}<div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section></>}
- {review&&<Modal drawer title={t('details')} onClose={()=>setReview(null)}><div className="detail-list"><Status status={review.status}/><p>{t('farmer')} · {farmer(review.farmerId)}</p><p>{t('technician')} · {user(review.userId)}</p><p>{t('ward')} · {wardOf(review)}</p><p>{t('service')} · {t(review.type)}</p><p>{t('date')} · {review.date}</p>{review.historical&&<><p>{lang==='ne'?'ऐतिहासिक सन्दर्भ':'Historical reference'} · {review.historical.reference}</p><p>{lang==='ne'?'नतिजा':'Outcome'} · {review.historical.outcome} · {review.historical.outcomeDate||'—'}</p></>}<AiDateSummary log={review} lang={lang}/>{review.feedback&&<p>{feedbackLabel(review.feedback,lang)}</p>}{(['species','breed','bull','symptoms','medicine','vaccine','dose','notes'] as const).map(k=>review[k]?<p key={k}>{t(k)} · {review[k]}</p>:null)}{review.checkedOutAt&&<p>{lang==='ne'?'चेकआउट':'Checkout'} · {checkoutTime(review.checkedOutAt,lang)}</p>}{review.photo&&<ServicePhoto value={review.photo}/>}{review.locationVerification?<>{review.locationVerification.verified?<p className="verified-note"><ShieldCheck size={17}/> {review.locationVerification.distanceMeters!=null?(lang==='ne'?`निवेदकको स्थानसँग मिलान प्रमाणित · ${formatDistance(review.locationVerification.distanceMeters,'ne')} / ${review.locationVerification.permittedRadiusMeters} मि.`:`Location verified against applicant · ${formatDistance(review.locationVerification.distanceMeters,'en')} / ${review.locationVerification.permittedRadiusMeters} m`):(lang==='ne'?'स्थान प्रमाणित':'Location verified')}{review.locationVerification.integrity?` · ${locationSourceLabel(review.locationVerification.integrity.source,lang)}`:''}</p>:<div className="flagged-complete-box"><p className="flagged-note"><TriangleAlert size={17}/> {review.locationVerification.status==='gps_unavailable_override'?(lang==='ne'?'GPS बिना समस्यासहित सम्पन्न':'Completed with GPS problem'):review.locationVerification.status==='out_of_range_override'?(lang==='ne'?`घर क्षेत्र बाहिरबाट सम्पन्न · ${review.locationVerification.distanceMeters!=null?formatDistance(review.locationVerification.distanceMeters,'ne'):'—'} / ${review.locationVerification.permittedRadiusMeters} मि.`:`Completed outside house area · ${review.locationVerification.distanceMeters!=null?formatDistance(review.locationVerification.distanceMeters,'en'):'—'} / ${review.locationVerification.permittedRadiusMeters} m`):(lang==='ne'?'शंकास्पद स्थान गतिविधि':'Suspicious location activity')}</p>{review.lat!==null&&review.lng!==null&&<p className="answered-location"><MapPin size={15}/> <b>{lang==='ne'?'सम्पन्न गरिएको स्थान':'Location marked completed'}:</b> {formatCoordinates({lat:review.lat,lng:review.lng})}{review.accuracy!==null&&` (±${Math.round(review.accuracy)} m)`}</p>}{review.locationVerification.integrity&&<p className="problem-note-line"><b>{lang==='ne'?'स्रोत':'Source'}:</b> {locationSourceLabel(review.locationVerification.integrity.source,lang)}{review.locationVerification.integrity.flags.filter(f=>f!=='web_fallback_unverified_os').length>0?` · ${review.locationVerification.integrity.flags.filter(f=>f!=='web_fallback_unverified_os').map(f=>integrityFlagLabel(f,lang)).join(' · ')}`:''}</p>}{review.locationVerification.problemNote&&<p className="problem-note-line"><b>{lang==='ne'?'समस्याको कारण':'Problem note'}:</b> {review.locationVerification.problemNote}</p>}</div>}<MapPreview lat={review.locationVerification.applicantLat} lng={review.locationVerification.applicantLng} radiusMeters={review.locationVerification.permittedRadiusMeters} primaryLabel={lang==='ne'?'निवेदकको स्थान':'Applicant location'} secondary={review.lat!==null&&review.lng!==null?{lat:review.lat,lng:review.lng,label:review.locationVerification.verified?(lang==='ne'?'प्राविधिक प्रमाणित स्थान':'Technician verified location'):(lang==='ne'?'सम्पन्न गरिएको स्थान (प्रशासन जाँच)':'Marked completed here (admin review)'),matched:review.locationVerification.verified}:null}/></>:review.lat!==null&&review.lng!==null&&<><p><MapPin size={16}/> {review.lat}, {review.lng}{review.accuracy!=null&&' · ±'+Math.ceil(review.accuracy)+' m'}</p><MapPreview lat={review.lat} lng={review.lng}/></>}{review.status==='pending'?<><ReasonChoices value={reason} onChange={setReason}/><label>{t('reason')}<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="inline-actions"><button className="primary" onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" disabled={!reason.trim()} onClick={()=>decide('rejected')}>{t('reject')}</button></div></>:<p>{review.reason}</p>}</div></Modal>}
+ {review&&(()=>{
+  const reviewFarmer=state.farmers.find(f=>f.id===review.farmerId)
+  const reviewTech=state.users.find(u=>u.id===review.userId)
+  return <Modal drawer title={t('details')} onClose={()=>setReview(null)}><div className="detail-list">
+   <Status status={review.status}/>
+   <div className="admin-req-split">
+    <div className="req-party-card party-farmer">
+     <span className="party-kicker">{tr('किसान','Farmer')}</span>
+     <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(reviewFarmer,lang)}</span></p>
+     <p className="party-row"><strong>{tr('ठेगाना','Address')}:</strong> <span>{reviewFarmer?`${t('ward')} ${reviewFarmer.ward}${reviewFarmer.tole?` · ${reviewFarmer.tole}`:''}`:'—'}</span></p>
+     <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {reviewFarmer?.phone?<a className="phone-link" href={`tel:${reviewFarmer.phone}`}>{reviewFarmer.phone}</a>:<span>—</span>}</p>
+     <p className="party-row"><strong>{tr('सेवा','Service')}:</strong> <span>{t(review.type)}{review.animalTag?` · ${review.animalTag}`:''}</span></p>
+     {review.notes&&<div className="party-note-box">{review.notes}</div>}
+    </div>
+    <div className="req-party-card party-tech">
+     <span className="party-kicker">{tr('प्राविधिक','Technician')}</span>
+     <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(reviewTech,lang)}</span></p>
+     <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {reviewTech?.phone?<a className="phone-link" href={`tel:${reviewTech.phone}`}>{reviewTech.phone}</a>:<span>—</span>}</p>
+     <p className="party-row"><strong>{tr('लाइसेन्स नं.','License no.')}:</strong> <span>{reviewTech?.licenseNumber||'—'}</span></p>
+     <p className="party-row"><strong>{tr('टिपोट','Note')}:</strong> <span>{review.locationVerification?.problemNote||'—'}</span></p>
+     {review.checkedOutAt&&<small>{tr('सम्पन्न समय','Completed')}: {checkoutTime(review.checkedOutAt,lang)}</small>}
+    </div>
+   </div>
+   {review.historical&&<><p>{lang==='ne'?'ऐतिहासिक सन्दर्भ':'Historical reference'} · {review.historical.reference}</p><p>{lang==='ne'?'नतिजा':'Outcome'} · {review.historical.outcome} · {review.historical.outcomeDate||'—'}</p></>}
+   <AiDateSummary log={review} lang={lang}/>
+   {review.feedback&&<p>{feedbackLabel(review.feedback,lang)}</p>}
+   {(['species','breed','bull','symptoms','medicine','vaccine','dose'] as const).map(k=>review[k]?<p key={k}>{t(k)} · {review[k]}</p>:null)}
+   {review.photo&&<ServicePhoto value={review.photo}/>}
+   {review.locationVerification
+    ?<MapPreview
+      lat={review.locationVerification.applicantLat}
+      lng={review.locationVerification.applicantLng}
+      radiusMeters={DEFAULT_HOUSE_AREA_RADIUS_METERS}
+      primaryLabel={tr('अनुरोध स्थान','Request location')}
+      secondary={review.lat!==null&&review.lng!==null?{lat:review.lat,lng:review.lng,label:tr('सम्पन्न स्थान','Completed location'),matched:review.locationVerification.verified}:null}
+      distanceLabel={review.locationVerification.distanceMeters!=null?formatDistance(review.locationVerification.distanceMeters,lang):undefined}
+      noSecondaryNote={review.lat===null||review.lng===null?tr('सम्पन्न स्थान उपलब्ध भएन','Completed location unavailable'):undefined}
+      height={240}
+     />
+    :review.lat!==null&&review.lng!==null&&<MapPreview lat={review.lat} lng={review.lng} primaryLabel={tr('सेवा स्थान','Service location')} height={220}/>}
+   {review.status==='pending'
+    ?<><ReasonChoices value={reason} onChange={setReason}/><label>{t('reason')}<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="inline-actions"><button className="primary" onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" disabled={!reason.trim()} onClick={()=>decide('rejected')}>{t('reject')}</button></div></>
+    :<p>{review.reason}</p>}
+  </div></Modal>
+ })()}
  {userModal&&<UserModal user={userModal} onClose={()=>setUserModal(null)}/>}
  {remove&&<Modal title={t('deleteConfirm')} onClose={()=>setRemove(null)}><p>{displayName(remove,lang)}</p><div className="inline-actions"><button className="danger" onClick={()=>{setState(s=>({...s,users:s.users.filter(u=>u.id!==remove.id)}));broadcastWorkspaceUpdate('state');setRemove(null)}}>{t('confirm')}</button><button className="secondary" onClick={()=>setRemove(null)}>{t('cancel')}</button></div></Modal>}
  {farmerModal&&<FarmerModal existing={farmerModal==='new'?undefined:farmerModal.farmer} linkedUser={farmerModal==='new'?undefined:farmerModal.user} onClose={()=>setFarmerModal(null)}/>}
@@ -526,37 +570,9 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
 }
 function HouseRadiusPanel(){
  const {state,setState,lang,notify}=useApp()
- const current=clampHouseRadius(state.houseAreaRadiusMeters)
- const [draft,setDraft]=useState(String(current))
- useEffect(()=>{setDraft(String(current))},[current])
- const apply=(raw:number)=>{
-  const clamped=clampHouseRadius(raw)
-  setDraft(String(clamped))
-  setState(s=>({...s,houseAreaRadiusMeters:clamped}))
-  notify(lang==='ne'?`घर क्षेत्र दायरा ${clamped} मि. सुरक्षित भयो।`:`House-area radius set to ${clamped} m.`)
- }
- const commitDraft=()=>{const n=Number(draft);apply(Number.isFinite(n)&&draft.trim()!==''?n:current)}
  return <section className="panel">
-  <h2><MapPin size={19}/> {lang==='ne'?'स्थान प्रमाणीकरण दायरा (घर क्षेत्र)':'Location verification range (house area)'}</h2>
-  <p className="chart-caption">{lang==='ne'?`किसानको GPS स्थानबाट प्राविधिक ${current} मि. भित्रै सम्पन्न गरेमा स्वतः स्वीकृत हुन्छ; ${current} मि. बाहिर सम्पन्न गरेमा प्रशासनको म्यानुअल स्वीकृतिमा जान्छ (${MIN_HOUSE_AREA_RADIUS_METERS}–${MAX_HOUSE_AREA_RADIUS_METERS} मि.)।`:`Completions within ${current} m of the farmer's GPS are auto-approved; completions outside ${current} m go to Administration as pending for manual review (${MIN_HOUSE_AREA_RADIUS_METERS}–${MAX_HOUSE_AREA_RADIUS_METERS} m).`}</p>
-  <div className="chips">
-   {[10,20,35,50,100].map(m=><button type="button" key={m} className={current===m?'chip chosen':'chip'} onClick={()=>apply(m)}>{m} m</button>)}
-  </div>
-  <div className="rate-grid">
-   <label>
-    {lang==='ne'?'अनुमति दायरा (मिटर)':'Permitted radius (meters)'}
-    <input
-     type="number"
-     min={MIN_HOUSE_AREA_RADIUS_METERS}
-     max={MAX_HOUSE_AREA_RADIUS_METERS}
-     step="5"
-     value={draft}
-     onChange={e=>setDraft(e.target.value)}
-     onBlur={commitDraft}
-     onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();commitDraft()}}}
-    />
-   </label>
-  </div>
+  <h2><MapPin size={19}/> {lang==='ne'?'स्थान प्रमाणीकरण नीति':'Location verification policy'}</h2>
+  <p className="chart-caption">{lang==='ne'?'अनुरोध स्थानबाट ±१०० मि. भित्र सम्पन्न गरेमा स्वतः स्वीकृत हुन्छ; १०० मि. बाहिर वा स्थान बिना सम्पन्न गर्दा प्राविधिकको टिपोट अनिवार्य भई प्रशासनको स्वीकृतिमा जान्छ।':'Completions within ±100 m of the request location are auto-approved; completions outside ±100 m or without location require a compulsory technician note and go to Administration for approval.'}</p>
   <div className="policy-toggle-box">
    <div>
     <b><Smartphone size={17}/> {lang==='ne'?'Android एप अनिवार्य गर्नुहोस् (OS-level नक्कली GPS जाँच)':'Require Android App wrapper (OS-level mock check)'}</b>

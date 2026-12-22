@@ -17,7 +17,7 @@ create index if not exists technician_requests_accepted_by_idx
  on public.technician_requests(accepted_by)
  where accepted_by is not null;
 
--- Allow radius down to 5 m and default house-area auto-approval range to 10 m.
+-- Fixed acceptance range is always +-100 m.
 do $$
 declare con record;
 begin
@@ -33,8 +33,8 @@ begin
 end $$;
 alter table rupa_private.settings
  add constraint settings_radius_v2_check check(radius between 5 and 100);
-alter table rupa_private.settings alter column radius set default 10;
-update rupa_private.settings set radius=10 where radius=50;
+alter table rupa_private.settings alter column radius set default 100;
+update rupa_private.settings set radius=100;
 
 -- Replace older status/completion/radius check constraints on technician_requests to support
 -- accepted (assigned), 10 m auto-approval, and out-of-range pending Admin approval without mandatory note.
@@ -62,7 +62,7 @@ begin
  end loop;
 end $$;
 
-alter table public.technician_requests alter column permitted_radius_m set default 10;
+alter table public.technician_requests alter column permitted_radius_m set default 100;
 alter table public.technician_requests
  add constraint technician_requests_radius_v2_check check(permitted_radius_m between 5 and 100),
  add constraint technician_requests_status_v2_check check(status in ('pending','accepted','completed','cancelled')),
@@ -72,14 +72,14 @@ alter table public.technician_requests
   status <> 'completed' or (
    completed_by is not null and completed_at is not null and completion_location_status is not null and (
     (completion_location_status = 'verified' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and completion_distance_m <= permitted_radius_m) or
-    (completion_location_status = 'out_of_range_override' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null) or
-    (completion_location_status = 'gps_unavailable_override')
+    (completion_location_status = 'out_of_range_override' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and length(trim(coalesce(completion_problem_note,''))) > 0) or
+    (completion_location_status = 'gps_unavailable_override' and length(trim(coalesce(completion_problem_note,''))) > 0)
    )
   )
  );
 
--- Server-side GPS verification: <= permitted_radius_m auto-approves; > permitted_radius_m or missing GPS
--- submits as pending for manual Admin verification. OS-level mock/spoofed GPS is always hard-blocked.
+-- Server-side GPS verification: <= 100 m auto-approves; > 100 m or missing GPS
+-- requires a compulsory technician note and submits as pending for manual Admin approval.
 create or replace function public.verify_technician_request_completion() returns trigger language plpgsql as $$
 declare d_lat double precision; d_lng double precision; h double precision; dist_m double precision; suspicious boolean;
 begin
@@ -90,9 +90,13 @@ begin
   new.completed_at := coalesce(new.completed_at, now());
   new.accepted_by := coalesce(new.accepted_by, new.completed_by);
   new.accepted_at := coalesce(new.accepted_at, new.completed_at);
+  new.permitted_radius_m := 100;
   suspicious := coalesce(new.completion_integrity->>'riskLevel', '') = 'suspicious';
 
   if new.completion_lat is null or new.completion_lng is null then
+   if length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
+    raise exception 'A note is required when completing request % without GPS', new.id;
+   end if;
    new.completion_distance_m := null;
    new.completion_location_status := 'gps_unavailable_override';
    if new.approval_status is null then
@@ -120,6 +124,9 @@ begin
     end if;
    end if;
   else
+   if length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
+    raise exception 'A note is required when completing request % outside 100 m', new.id;
+   end if;
    new.completion_location_status := 'out_of_range_override';
    if new.approval_status is null then
     new.approval_status := 'pending';

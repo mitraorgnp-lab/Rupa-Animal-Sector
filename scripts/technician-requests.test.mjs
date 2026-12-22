@@ -18,23 +18,23 @@ import {
 
 // Coordinates inside Rupa Rural Municipality, Kaski, Nepal.
 const farmerHouse={lat:28.14500,lng:84.11200,accuracy:5}
-// ~5.6 meters north (within default 10 m auto-approval range).
-const within10m={lat:28.14505,lng:84.11200,accuracy:5}
-// ~16.7 meters north (just outside default 10 m range).
-const outside10m={lat:28.14515,lng:84.11200,accuracy:8}
+// ~55 meters north (within fixed +-100 m auto-approval range).
+const within100m={lat:28.14550,lng:84.11200,accuracy:5}
+// ~167 meters north (outside fixed +-100 m range).
+const outside100m={lat:28.14650,lng:84.11200,accuracy:8}
 // ~333 meters away (technician tapping Completed while returning home).
 const returningHome={lat:28.14800,lng:84.11200,accuracy:10}
 
-test('distanceMeters measures identical and 10 m house-area coordinate offsets accurately',()=>{
+test('distanceMeters measures identical and 100 m house-area coordinate offsets accurately',()=>{
  assert.equal(distanceMeters(farmerHouse,farmerHouse),0)
- const closeDistance=distanceMeters(farmerHouse,within10m)
- assert.ok(closeDistance>4&&closeDistance<7,`expected ~5.6 m, got ${closeDistance}`)
- const outsideDistance=distanceMeters(farmerHouse,outside10m)
- assert.ok(outsideDistance>14&&outsideDistance<19,`expected ~16.7 m, got ${outsideDistance}`)
+ const closeDistance=distanceMeters(farmerHouse,within100m)
+ assert.ok(closeDistance>45&&closeDistance<65,`expected ~55 m, got ${closeDistance}`)
+ const outsideDistance=distanceMeters(farmerHouse,outside100m)
+ assert.ok(outsideDistance>150&&outsideDistance<180,`expected ~167 m, got ${outsideDistance}`)
 })
 
-test('createTechnicianRequest requires valid applicant coordinates and defaults to 10 m auto-approval range',()=>{
- assert.equal(DEFAULT_HOUSE_AREA_RADIUS_METERS,10)
+test('createTechnicianRequest requires valid applicant coordinates and fixes +-100 m auto-approval range',()=>{
+ assert.equal(DEFAULT_HOUSE_AREA_RADIUS_METERS,100)
  const missing=createTechnicianRequest({
   farmerId:'f1',requestedByUserId:'u-farmer',serviceType:'ai',
   requestedDate:'2026-12-20',requestedAt:'2026-12-20T09:00:00Z',
@@ -50,7 +50,7 @@ test('createTechnicianRequest requires valid applicant coordinates and defaults 
  assert.equal(ok.ok,true)
  if(ok.ok){
   assert.equal(ok.request.status,'pending')
-  assert.equal(ok.request.permittedRadiusMeters,10)
+  assert.equal(ok.request.permittedRadiusMeters,100)
   assert.equal(ok.request.animalSpecies,'cow')
   assert.equal(ok.request.notes,'Cow in fever')
  }
@@ -77,11 +77,11 @@ test('Accept assigns request to first technician and blocks other technicians fr
  assert.deepEqual(secondAccept,{ok:false,reason:'already_assigned'})
 
  // Second technician trying to complete -> assigned_to_other
- const otherComplete=completeTechnicianRequest(accepted.request,'tech-2',within10m,'2026-12-20T09:20:00Z',{submitPendingWhenOutOfRange:true})
+ const otherComplete=completeTechnicianRequest(accepted.request,'tech-2',within100m,'2026-12-20T09:20:00Z',{allowProblemOverride:true})
  assert.deepEqual(otherComplete,{ok:false,reason:'assigned_to_other'})
 
- // Assigned technician completes within 10 m -> auto-approved!
- const done=completeTechnicianRequest(accepted.request,'tech-1',within10m,'2026-12-20T09:25:00Z',{submitPendingWhenOutOfRange:true,linkedLogId:'log-1'})
+ // Assigned technician completes within +-100 m -> auto-approved with no note needed!
+ const done=completeTechnicianRequest(accepted.request,'tech-1',within100m,'2026-12-20T09:25:00Z',{allowProblemOverride:true,linkedLogId:'log-1'})
  assert.equal(done.ok,true)
  if(done.ok){
   assert.equal(done.request.status,'completed')
@@ -91,11 +91,11 @@ test('Accept assigns request to first technician and blocks other technicians fr
   assert.equal(isApprovedRequest(done.request),true)
   assert.equal(isPendingAdminApproval(done.request),false)
   assert.equal(isFlaggedCompletion(done.request),false)
-  assert.ok((done.request.completionDistanceMeters??999)<=10)
+  assert.ok((done.request.completionDistanceMeters??999)<=100)
  }
 })
 
-test('completing outside 10 m (returning home) or without GPS submits as pending for manual Admin approval',()=>{
+test('completing outside +-100 m or without GPS requires a compulsory note before submitting for Admin approval',()=>{
  const created=createTechnicianRequest({
   farmerId:'f1',requestedByUserId:'u-farmer',serviceType:'treatment',
   requestedDate:'2026-12-20',requestedAt:'2026-12-20T09:00:00Z',
@@ -107,9 +107,26 @@ test('completing outside 10 m (returning home) or without GPS submits as pending
  assert.equal(accepted.ok,true)
  if(!accepted.ok)return
 
- // Technician taps Completed while returning home (> 10 m) -> accepted with GPS, pending Admin review
+ // Without a note, out-of-range completion is blocked with missing_problem_note
+ const missingNote=completeTechnicianRequest(accepted.request,'tech-1',returningHome,'2026-12-20T09:50:00Z',{
+  allowProblemOverride:true,
+  problemNote:'   '
+ })
+ assert.equal(missingNote.ok,false)
+ if(!missingNote.ok)assert.equal(missingNote.reason,'missing_problem_note')
+
+ // Without GPS and without note -> also blocked with missing_problem_note
+ const missingGpsNote=completeTechnicianRequest(accepted.request,'tech-1',null,'2026-12-20T09:50:00Z',{
+  allowProblemOverride:true,
+  problemNote:''
+ })
+ assert.equal(missingGpsNote.ok,false)
+ if(!missingGpsNote.ok)assert.equal(missingGpsNote.reason,'missing_problem_note')
+
+ // With compulsory note -> accepted with GPS as pending manual Admin approval
  const homeComplete=completeTechnicianRequest(accepted.request,'tech-1',returningHome,'2026-12-20T09:50:00Z',{
-  submitPendingWhenOutOfRange:true
+  allowProblemOverride:true,
+  problemNote:'Marked completed after returning from farm'
  })
  assert.equal(homeComplete.ok,true)
  if(!homeComplete.ok)return
@@ -117,6 +134,7 @@ test('completing outside 10 m (returning home) or without GPS submits as pending
  assert.equal(homeComplete.request.completionLocationStatus,'out_of_range_override')
  assert.equal(homeComplete.request.approvalStatus,'pending')
  assert.equal(homeComplete.request.autoApproved,false)
+ assert.equal(homeComplete.request.completionProblemNote,'Marked completed after returning from farm')
  assert.equal(isPendingAdminApproval(homeComplete.request),true)
  assert.equal(isApprovedRequest(homeComplete.request),false)
  assert.deepEqual(homeComplete.request.completionLocation,returningHome)
@@ -126,7 +144,7 @@ test('completing outside 10 m (returning home) or without GPS submits as pending
  const badReject=reviewCompletedRequest(homeComplete.request,'admin-1','rejected','   ','2026-12-20T10:00:00Z')
  assert.deepEqual(badReject,{ok:false,reason:'missing_reason'})
 
- // Admin manually approves after verifying GPS
+ // Admin manually approves after verifying map & note
  const adminApproved=reviewCompletedRequest(homeComplete.request,'admin-1','approved','Verified by phone','2026-12-20T10:01:00Z')
  assert.equal(adminApproved.ok,true)
  if(adminApproved.ok){
@@ -138,13 +156,12 @@ test('completing outside 10 m (returning home) or without GPS submits as pending
  }
 })
 
-test('house-area radius is clamped and enforced when customized',()=>{
- assert.equal(clampHouseRadius(undefined),DEFAULT_HOUSE_AREA_RADIUS_METERS)
+test('acceptance range is always fixed at +-100 m',()=>{
+ assert.equal(clampHouseRadius(undefined),100)
  assert.equal(clampHouseRadius(1),MIN_HOUSE_AREA_RADIUS_METERS)
+ assert.equal(clampHouseRadius(10),100)
  assert.equal(clampHouseRadius(5000),MAX_HOUSE_AREA_RADIUS_METERS)
- assert.equal(clampHouseRadius(20),20)
 
- // ~16.7 m fails default 10 m auto-approval, passes if admin widens radius to 20 m
- assert.equal(verifyCompletionLocation(farmerHouse,outside10m,10).allowed,false)
- assert.equal(verifyCompletionLocation(farmerHouse,outside10m,20).allowed,true)
+ assert.equal(verifyCompletionLocation(farmerHouse,within100m).allowed,true)
+ assert.equal(verifyCompletionLocation(farmerHouse,outside100m).allowed,false)
 })
