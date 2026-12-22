@@ -9,7 +9,9 @@ import {WorkspaceStart} from './ui/WorkspaceStart'
 import {usePendingTechApplicationsCount} from './ui/TechnicianApplications'
 import {localDemo} from './lib/supabaseConfig'
 import {isPendingAdminApproval} from './lib/technicianRequests'
+import {collectTechnicianLogs,isWithinTechnicianLogRetention} from './lib/technicianRetention'
 import {createWorkspaceProfile,type WorkspaceRole} from './lib/workspaceProfiles'
+import {useLocalToday} from './ui/useLocalToday'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'logs'|'register'|'profile'
 type AdminPage='overview'|'requests'|'technicians'|'queue'|'users'|'reports'
@@ -24,7 +26,9 @@ function Shell(){
  const pendingApprovals=state.logs.filter(l=>l.status==='pending').length+pendingCompletedRequests
  const activeTechRequests=(state.technicianRequests||[]).filter(r=>r.status==='pending'||r.status==='accepted'||isPendingAdminApproval(r)).length
  const pendingTechAccounts=state.users.filter(u=>u.role==='technician'&&!u.active).length
- const ownAttention=state.logs.filter(l=>l.userId===activeUserId&&l.status==='rejected').length
+ const today=useLocalToday()
+ const ownAttention=collectTechnicianLogs(state.logs,state.technicianRequests,activeUserId,state.rates)
+  .filter(l=>l.status==='rejected'&&isWithinTechnicianLogRetention(l.date,today)).length
  const [path,setPath]=useState(location.pathname)
  const [drawer,setDrawer]=useState(false),[collapsed,setCollapsed]=useState(false)
  const profile=workspaceUsers.find(u=>u.id===activeUserId&&u.active)

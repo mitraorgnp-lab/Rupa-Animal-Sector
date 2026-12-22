@@ -45,7 +45,7 @@ const requestStatusLabel=(req:TechnicianRequest,lang:'ne'|'en')=>{
  if(req.status==='pending')return lang==='ne'?'स्वीकार बाँकी':'Waiting'
  if(req.status==='accepted')return lang==='ne'?'जिम्मा लिइएको':'Assigned'
  if(isApprovedRequest(req))return req.autoApproved
-  ?(lang==='ne'?'स्वतः स्वीकृत (≤१० मि.)':'Auto-approved (<=10m)')
+  ?(lang==='ne'?'स्वतः स्वीकृत (≤१०० मि.)':'Auto-approved (<=100m)')
   :(lang==='ne'?'प्रशासन स्वीकृत':'Approved by Admin')
  if(req.approvalStatus==='rejected')return lang==='ne'?'अस्वीकृत':'Rejected'
  return lang==='ne'?'प्रशासन स्वीकृति बाँकी':'Pending Admin approval'
@@ -92,7 +92,7 @@ export function buildBsMonthlyExport(
   {'विवरण':'अंग्रेजी अवधि (AD)','मान':`${range.startAd} – ${range.endAd}`},
   {'विवरण':'वडा फिल्टर','मान':wardFilter==='all'?'सबै (वडा १–७)':`वडा ${toNepaliDigits(String(wardFilter))}`},
   {'विवरण':'जम्मा प्राविधिक अनुरोध','मान':scopedRequests.length},
-  {'विवरण':'स्वतः स्वीकृत अनुरोध (≤१० मि.)','मान':autoApprovedRequests},
+  {'विवरण':'स्वतः स्वीकृत अनुरोध (≤१०० मि.)','मान':autoApprovedRequests},
   {'विवरण':'म्यानुअल स्वीकृति बाँकी अनुरोध','मान':pendingReviewRequests},
   {'विवरण':'जम्मा सेवा अभिलेख','मान':report.totalServices},
   {'विवरण':'स्वीकृत सेवा','मान':report.approvedServices},
@@ -106,7 +106,7 @@ export function buildBsMonthlyExport(
   {Metric:'AD Date Range',Value:`${range.startAd} to ${range.endAd}`},
   {Metric:'Ward Scope',Value:wardFilter==='all'?'All Wards (1–7)':`Ward ${wardFilter}`},
   {Metric:'Total Technician Requests',Value:scopedRequests.length},
-  {Metric:'Auto-Approved Requests (<=10m)',Value:autoApprovedRequests},
+  {Metric:'Auto-Approved Requests (<=100m)',Value:autoApprovedRequests},
   {Metric:'Pending Admin Review Requests',Value:pendingReviewRequests},
   {Metric:'Total Service Logs',Value:report.totalServices},
   {Metric:'Approved Services',Value:report.approvedServices},

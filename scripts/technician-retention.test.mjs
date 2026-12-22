@@ -1,0 +1,142 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {bsMonthRange,bsToAd} from '../src/lib/nepaliDates.ts'
+import {rowsToCsvLines} from '../src/lib/bsExport.ts'
+import {
+ buildTechnicianApprovedExport,
+ collectTechnicianLogs,
+ getTechnicianLogRetentionWindow,
+ isActiveTodayWardRequest,
+ isWithinTechnicianLogRetention,
+ msUntilNextLocalMidnight
+} from '../src/lib/technicianRetention.ts'
+
+test('ward requests stay active during the same day and flush at 12:00 AM local midnight',()=>{
+ const yesterdayReq={requestedDate:'2026-12-22',requestedAt:'2026-12-22T18:10:00.000Z'}
+ const todayReq={requestedDate:'2026-12-23',requestedAt:'2026-12-22T18:20:00.000Z'}
+ const olderReq={requestedDate:'2026-12-19',requestedAt:'2026-12-19T05:00:00.000Z'}
+
+ // Before 12:00 AM (on 2026-12-22)
+ assert.equal(isActiveTodayWardRequest(yesterdayReq,'2026-12-22'),true)
+ assert.equal(isActiveTodayWardRequest(olderReq,'2026-12-22'),false)
+
+ // After 12:00 AM (on 2026-12-23): yesterday's ward requests flush immediately
+ assert.equal(isActiveTodayWardRequest(yesterdayReq,'2026-12-23'),false)
+ assert.equal(isActiveTodayWardRequest(olderReq,'2026-12-23'),false)
+ assert.equal(isActiveTodayWardRequest(todayReq,'2026-12-23'),true)
+
+ // Midnight timer schedules just past local 00:00:00
+ const oneMinBeforeMidnight=new Date(2026,11,22,23,59,0,0)
+ const delayMs=msUntilNextLocalMidnight(oneMinBeforeMidnight)
+ assert.equal(delayMs,60_500)
+})
+
+test('BS technician log retention keeps previous BS month through day 5 of the new BS month and flushes on day 6',()=>{
+ const poush=bsMonthRange(2083,9)
+ const mangsir=bsMonthRange(2083,8)
+ const maghDay1Ad=bsToAd('2083-10-01')
+ const maghDay5Ad=bsToAd('2083-10-05')
+ const maghDay6Ad=bsToAd('2083-10-06')
+ assert.ok(maghDay1Ad&&maghDay5Ad&&maghDay6Ad)
+
+ // Magh 1 (day 1 of new BS month): full 5-day export grace window active
+ const winDay1=getTechnicianLogRetentionWindow(maghDay1Ad)
+ assert.equal(winDay1.inGraceWindow,true)
+ assert.equal(winDay1.graceDaysRemaining,5)
+ assert.equal(winDay1.nextFlushBs,'2083-10-06')
+ assert.deepEqual(winDay1.exportableMonths.map(m=>[m.bsYear,m.bsMonth]),[[2083,9],[2083,10]])
+ assert.equal(isWithinTechnicianLogRetention(poush.startAd,maghDay1Ad),true)
+ assert.equal(isWithinTechnicianLogRetention(poush.endAd,maghDay1Ad),true)
+ assert.equal(isWithinTechnicianLogRetention(maghDay1Ad,maghDay1Ad),true)
+ assert.equal(isWithinTechnicianLogRetention(mangsir.endAd,maghDay1Ad),false)
+
+ // Magh 5 (day 5 of new BS month, ~35 days from Poush 1): still kept for exporting Poush
+ const winDay5=getTechnicianLogRetentionWindow(maghDay5Ad)
+ assert.equal(winDay5.inGraceWindow,true)
+ assert.equal(winDay5.graceDaysRemaining,1)
+ assert.equal(isWithinTechnicianLogRetention(poush.startAd,maghDay5Ad),true)
+ assert.equal(isWithinTechnicianLogRetention(poush.endAd,maghDay5Ad),true)
+ assert.equal(isWithinTechnicianLogRetention(maghDay5Ad,maghDay5Ad),true)
+
+ // Magh 6 (day 6 of new BS month): Poush flushes, Magh stays through Falgun 5
+ const winDay6=getTechnicianLogRetentionWindow(maghDay6Ad)
+ assert.equal(winDay6.inGraceWindow,false)
+ assert.equal(winDay6.graceDaysRemaining,0)
+ assert.equal(winDay6.nextFlushBs,'2083-11-06')
+ assert.deepEqual(winDay6.exportableMonths.map(m=>[m.bsYear,m.bsMonth]),[[2083,10]])
+ assert.equal(isWithinTechnicianLogRetention(poush.startAd,maghDay6Ad),false)
+ assert.equal(isWithinTechnicianLogRetention(poush.endAd,maghDay6Ad),false)
+ assert.equal(isWithinTechnicianLogRetention(maghDay1Ad,maghDay6Ad),true)
+ assert.equal(isWithinTechnicianLogRetention(maghDay6Ad,maghDay6Ad),true)
+})
+
+test('BS retention handles BS new-year rollover cleanly (Chaitra -> Baisakh day 5 -> day 6)',()=>{
+ const chaitra2083=bsMonthRange(2083,12)
+ const baisakh3Ad=bsToAd('2084-01-03')
+ const baisakh6Ad=bsToAd('2084-01-06')
+ assert.ok(baisakh3Ad&&baisakh6Ad)
+
+ const win3=getTechnicianLogRetentionWindow(baisakh3Ad)
+ assert.equal(win3.inGraceWindow,true)
+ assert.equal(win3.previousMonth.bsYear,2083)
+ assert.equal(win3.previousMonth.bsMonth,12)
+ assert.equal(isWithinTechnicianLogRetention(chaitra2083.startAd,baisakh3Ad),true)
+
+ const win6=getTechnicianLogRetentionWindow(baisakh6Ad)
+ assert.equal(win6.inGraceWindow,false)
+ assert.equal(isWithinTechnicianLogRetention(chaitra2083.endAd,baisakh6Ad),false)
+ assert.equal(isWithinTechnicianLogRetention(baisakh3Ad,baisakh6Ad),true)
+})
+
+test('collectTechnicianLogs unifies completed requests with service logs without duplicates and exports approved sheet',()=>{
+ const poush=bsMonthRange(2083,9)
+ const mangsir=bsMonthRange(2083,8)
+ const farmers=[
+  {id:'f1',name:'Sita Gurung',nameNe:'सीता गुरुङ',phone:'9846000001',ward:1,tole:'Khume',animals:['C-01']}
+ ]
+ const technician={
+  id:'t1',name:'Ashish Paudel',nameNe:'आशिष पौडेल',phone:'9846000002',email:'tech@rupa.np',
+  role:'technician',wards:[1,2],active:true,licenseNumber:'LIV-2452'
+ }
+ const rates={ai:250,pd:150,vaccination:100,treatment:200,other:100}
+
+ const logs=[
+  {id:'l1',farmerId:'f1',userId:'t1',type:'ai',date:poush.startAd,species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'Direct approved',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:250,requestId:'req-linked'},
+  {id:'l-hist',farmerId:'f1',userId:'t1',type:'ai',date:poush.startAd,species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'Historical entry',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:250,historical:{reference:'OLD-1',outcome:'unknown'}}
+ ]
+ const requests=[
+  // Already linked to l1 -> must not duplicate
+  {id:'req-linked',farmerId:'f1',requestedByUserId:'u1',serviceType:'ai',notes:'Linked',requestedDate:poush.startAd,requestedAt:poush.startAd+'T04:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T05:00:00Z',approvalStatus:'approved',autoApproved:true,linkedLogId:'l1'},
+  // Shared-mode completed approved request (no duplicate service_logs row)
+  {id:'req-approved',farmerId:'f1',requestedByUserId:'u1',serviceType:'treatment',animalSpecies:'cow',animalTag:'C-01',notes:'Deworming',requestedDate:poush.startAd,requestedAt:poush.startAd+'T06:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T07:00:00Z',approvalStatus:'approved',autoApproved:true},
+  // Pending approval -> appears in My logs, excluded from Approved export
+  {id:'req-pending',farmerId:'f1',requestedByUserId:'u1',serviceType:'vaccination',notes:'Out of range',requestedDate:poush.startAd,requestedAt:poush.startAd+'T08:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T08:30:00Z',completionProblemNote:'Network down at shed',approvalStatus:'pending',autoApproved:false},
+  // Rejected -> appears in My logs with admin reason, excluded from Approved export
+  {id:'req-rejected',farmerId:'f1',requestedByUserId:'u1',serviceType:'pd',notes:'Check',requestedDate:poush.startAd,requestedAt:poush.startAd+'T09:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T09:30:00Z',approvalStatus:'rejected',adminReviewNote:'Duplicate visit'},
+  // Previous month approved -> excluded when exporting Poush
+  {id:'req-prev',farmerId:'f1',requestedByUserId:'u1',serviceType:'treatment',notes:'Mangsir visit',requestedDate:mangsir.startAd,requestedAt:mangsir.startAd+'T06:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:mangsir.startAd+'T07:00:00Z',approvalStatus:'approved',autoApproved:true},
+  // Another technician's completion -> excluded
+  {id:'req-other-tech',farmerId:'f1',requestedByUserId:'u1',serviceType:'treatment',notes:'Other tech',requestedDate:poush.startAd,requestedAt:poush.startAd+'T06:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t2',completedByUserId:'t2',completedAt:poush.startAd+'T07:00:00Z',approvalStatus:'approved',autoApproved:true}
+ ]
+
+ const unified=collectTechnicianLogs(logs,requests,'t1',rates)
+ // l1 + l-hist + req-approved + req-pending + req-rejected + req-prev = 6 (no duplicate req-linked, no t2)
+ assert.equal(unified.length,6)
+ assert.equal(unified.filter(l=>l.status==='pending').length,1)
+ assert.equal(unified.filter(l=>l.status==='rejected').length,1)
+ assert.equal(unified.find(l=>l.status==='rejected')?.reason,'Duplicate visit')
+
+ const exportedEn=buildTechnicianApprovedExport({logs:unified,farmers,technician,bsYear:2083,bsMonth:9,lang:'en'})
+ // Only non-historical approved logs in Poush 2083: l1 (250) + req-approved (200) = 2 items, NPR 450
+ assert.equal(exportedEn.totalCount,2)
+ assert.equal(exportedEn.totalNpr,450)
+ assert.equal(exportedEn.approvedRows.length,2)
+ const csvLines=rowsToCsvLines(exportedEn.approvedRows)
+ assert.equal(csvLines.length,3)
+ assert.match(csvLines[0],/BS_Date/)
+
+ const exportedNe=buildTechnicianApprovedExport({logs:unified,farmers,technician,bsYear:2083,bsMonth:9,lang:'ne'})
+ assert.equal(exportedNe.totalCount,2)
+ assert.equal(exportedNe.totalNpr,450)
+ assert.ok('क्र.सं.' in exportedNe.approvedRows[0])
+})

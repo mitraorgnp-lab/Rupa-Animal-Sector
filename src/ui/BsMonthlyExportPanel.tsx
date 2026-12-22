@@ -138,7 +138,7 @@ export function BsMonthlyExportPanel(){
 
   <div className="kpi-grid bs-export-kpis">
    <article className="kpi kpi-sky"><small>{tr('प्राविधिक अनुरोध','Tech requests')}</small><strong>{dataset.counts.requests}</strong></article>
-   <article className="kpi kpi-meadow"><small>{tr('स्वतः स्वीकृत (≤१० मि.)','Auto-approved (≤10m)')}</small><strong>{dataset.counts.autoApprovedRequests}</strong></article>
+   <article className="kpi kpi-meadow"><small>{tr('स्वतः स्वीकृत (≤१०० मि.)','Auto-approved (≤100m)')}</small><strong>{dataset.counts.autoApprovedRequests}</strong></article>
    <article className="kpi kpi-amber"><small>{tr('म्यानुअल जाँच बाँकी','Pending review')}</small><strong>{dataset.counts.pendingReviewRequests}</strong></article>
    <article className="kpi kpi-clay"><small>{tr('सेवा अभिलेख','Service logs')}</small><strong>{dataset.counts.services}</strong></article>
    <article className="kpi kpi-gold"><small>{tr('स्वीकृत भत्ता','Approved payout')}</small><strong>रु. {dataset.counts.approvedNpr.toFixed(2)}</strong></article>

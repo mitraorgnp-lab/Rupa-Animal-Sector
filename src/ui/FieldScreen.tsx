@@ -1,48 +1,189 @@
-import {useState} from 'react'
-import {Award,CalendarDays,CheckCircle,Clock,Download,LogOut,MapPin,ShieldCheck,TriangleAlert,Wallet} from 'lucide-react'
+import {useMemo,useState} from 'react'
+import {Award,CalendarDays,CheckCircle,Clock,Download,FileSpreadsheet,LogOut,MapPin,Wallet} from 'lucide-react'
 import {useApp,displayName} from './store'
 import {Heading,Status,Empty} from './common'
-import {localDate,wardLabel} from '../data/records'
-import {formatBilingualDate} from '../lib/nepaliDates'
-import {formatDistance} from '../lib/technicianRequests'
+import {wardLabel} from '../data/records'
+import {rowsToCsvLines} from '../lib/bsExport'
+import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
+import {
+ buildTechnicianApprovedExport,
+ collectTechnicianLogs,
+ getTechnicianLogRetentionWindow,
+ isWithinTechnicianLogRetention
+} from '../lib/technicianRetention'
 import {AnimatedNumber} from './AnimatedNumber'
 import {ProfileAvatar} from './ProfileAvatar'
 import {AiDateSummary} from './AiDateSummary'
 import {TechnicianCallsQueue} from './TechnicianCallPanel'
 import {RegisterAccountForm} from './RegisterAccountForm'
+import {useLocalToday} from './useLocalToday'
 
 type Page='home'|'logs'|'register'|'profile'
 
+function downloadCsv(filename:string,lines:string[]){
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}))
+ const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+
 export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void;install:()=>Promise<void>}){
- const {state,t,lang,activeUserId}=useApp()
+ const {state,t,lang,activeUserId,notify}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
- const [filter,setFilter]=useState('all')
+ const today=useLocalToday()
+ const [filter,setFilter]=useState<'all'|'pending'|'approved'|'rejected'>('all')
+ const [selectedMonthSlug,setSelectedMonthSlug]=useState<string>('')
+ const [exporting,setExporting]=useState(false)
+
  const user=state.users.find(u=>u.id===activeUserId)
- const own=state.logs.filter(l=>l.userId===activeUserId)
+ const retention=useMemo(()=>getTechnicianLogRetentionWindow(today),[today])
+ const allOwnLogs=useMemo(
+  ()=>collectTechnicianLogs(state.logs,state.technicianRequests,activeUserId,state.rates),
+  [state.logs,state.technicianRequests,activeUserId,state.rates]
+ )
+ // Pending, approved, and rejected logs stay for the BS month + 5 days of next BS month (~35 days)
+ // before flushing automatically on BS day 6 at 12:00 AM.
+ const own=useMemo(
+  ()=>allOwnLogs.filter(l=>isWithinTechnicianLogRetention(l.date,today)),
+  [allOwnLogs,today]
+ )
+ const selectedMonth=retention.exportableMonths.find(m=>m.slug===selectedMonthSlug)||retention.exportableMonths[0]
+ const approvedExport=useMemo(()=>buildTechnicianApprovedExport({
+  logs:own,
+  farmers:state.farmers,
+  technician:user,
+  bsYear:selectedMonth.bsYear,
+  bsMonth:selectedMonth.bsMonth,
+  lang
+ }),[own,state.farmers,user,selectedMonth.bsYear,selectedMonth.bsMonth,lang])
+
  const ownBatches=(state.paymentBatches||[]).filter(b=>b.technicianId===activeUserId).slice().sort((a,b)=>b.generatedAt.localeCompare(a.generatedAt))
  const farmerName=(key:string)=>displayName(state.farmers.find(f=>f.id===key),lang)
 
+ async function exportApprovedExcel(){
+  if(exporting)return
+  setExporting(true)
+  try{
+   const XLSX=await import('xlsx')
+   const book=XLSX.utils.book_new()
+   const ne=lang==='ne'
+   const emptyRow=(msgNe:string,msgEn:string)=>[{[ne?'जानकारी':'Info']:ne?msgNe:msgEn}]
+   const approvedSheet=XLSX.utils.json_to_sheet(
+    approvedExport.approvedRows.length
+     ?approvedExport.approvedRows
+     :emptyRow('यस महिनामा स्वीकृत सेवा छैन','No completed approved services in this BS month')
+   )
+   const summarySheet=XLSX.utils.json_to_sheet(approvedExport.summaryRows)
+   XLSX.utils.book_append_sheet(book,approvedSheet,ne?'स्वीकृत सेवा सूची':'Approved Services')
+   XLSX.utils.book_append_sheet(book,summarySheet,ne?'सारांश':'Summary')
+   XLSX.writeFile(book,`rupa-approved-${approvedExport.range.slug}-${lang}.xlsx`)
+   notify(tr(
+    `${approvedExport.range.labelNe} को सम्पन्न स्वीकृत सूची एक्सेल निर्यात भयो।`,
+    `Exported completed approved sheet for ${approvedExport.range.labelEn}.`
+   ))
+  }catch{
+   notify(t('error'))
+  }finally{
+   setExporting(false)
+  }
+ }
+
+ function exportApprovedCsv(){
+  const lines=rowsToCsvLines(approvedExport.approvedRows.length?approvedExport.approvedRows:approvedExport.summaryRows)
+  downloadCsv(`rupa-approved-${approvedExport.range.slug}-${lang}.csv`,lines)
+  notify(tr(
+   `${approvedExport.range.labelNe} को सम्पन्न स्वीकृत CSV निर्यात भयो।`,
+   `Exported completed approved CSV for ${approvedExport.range.labelEn}.`
+  ))
+ }
+
  if(page==='logs'){
+  const pendingCount=own.filter(l=>l.status==='pending').length
+  const approvedCount=own.filter(l=>l.status==='approved').length
+  const rejectedCount=own.filter(l=>l.status==='rejected').length
+  const counts:Record<'all'|'pending'|'approved'|'rejected',number>={
+   all:own.length,
+   pending:pendingCount,
+   approved:approvedCount,
+   rejected:rejectedCount
+  }
+  const filtered=own.filter(l=>filter==='all'||l.status===filter)
+  const flushDateText=lang==='ne'?toNepaliDigits(retention.nextFlushBs):retention.nextFlushBs
+
   return <>
    <Heading title="logs"/>
+   <section className="panel tech-export-card">
+    <div className="row-between">
+     <div>
+      <small className="eyebrow"><CalendarDays size={13}/> {tr('वि.सं. स्वीकृत सूची निर्यात','BS Approved List Export')}</small>
+      <h2>{tr('सम्पन्न स्वीकृत सूची डाउनलोड गर्नुहोस्','Export completed approved sheet')}</h2>
+     </div>
+     {retention.inGraceWindow&&<span className="tech-grace-pill">
+      <Clock size={14}/> {tr(
+       `निर्यात अवधि · ${toNepaliDigits(String(retention.graceDaysRemaining))} दिन बाँकी`,
+       `Export window · ${retention.graceDaysRemaining} day${retention.graceDaysRemaining>1?'s':''} left`
+      )}
+     </span>}
+    </div>
+    <p className="chart-caption">
+     {retention.inGraceWindow
+      ?tr(
+       `गत महिना (${retention.previousMonth.labelNe}) का अभिलेख वि.सं. ${flushDateText} (नयाँ महिनाको ५ गतेसम्म) सम्म सुरक्षित रहन्छन् — त्यसअघि सम्पन्न स्वीकृत सूची निर्यात गर्नुहोस्।`,
+       `${retention.previousMonth.labelEn} records remain until BS ${flushDateText} (first 5 days of the new BS month) so you can export your completed approved list.`
+      )
+      :tr(
+       `विचाराधीन, स्वीकृत र अस्वीकृत अभिलेख ${retention.currentMonth.labelNe} भरि र अर्को वि.सं. महिनाको ५ गतेसम्म (वि.सं. ${flushDateText} मा खाली हुनुअघि, करिब ३५ दिन) सुरक्षित रहन्छन्।`,
+       `Pending, approved, and rejected logs for ${retention.currentMonth.labelEn} remain through day 5 of the next BS month (~35 days, flushing on BS ${flushDateText}).`
+      )}
+    </p>
+
+    {retention.exportableMonths.length>1&&<div className="chips" role="group" aria-label={tr('निर्यात महिना छान्नुहोस्','Choose BS month to export')}>
+     {retention.exportableMonths.map((m,idx)=>{
+      const chosen=m.slug===selectedMonth.slug
+      const prefix=idx===0?tr('गत महिना','Last month'):tr('यो महिना','This month')
+      return <button
+       type="button"
+       key={m.slug}
+       className={chosen?'chip chosen':'chip'}
+       onClick={()=>setSelectedMonthSlug(m.slug)}
+      >{prefix} · {lang==='ne'?m.labelNe:m.labelEn}</button>
+     })}
+    </div>}
+
+    <div className="tech-export-meta">
+     <span>
+      <strong>{lang==='ne'?approvedExport.range.labelNe:approvedExport.range.labelEn}</strong>
+      {' · '}
+      {tr(
+       `${toNepaliDigits(String(approvedExport.totalCount))} स्वीकृत · रु. ${approvedExport.totalNpr.toFixed(2)}`,
+       `${approvedExport.totalCount} approved · NPR ${approvedExport.totalNpr.toFixed(2)}`
+      )}
+     </span>
+     <div className="inline-actions">
+      <button type="button" className="primary compact" disabled={exporting||!approvedExport.totalCount} onClick={()=>void exportApprovedExcel()}>
+       <Download size={16}/> {exporting?tr('निर्यात हुँदैछ…','Exporting…'):tr('स्वीकृत एक्सेल (.xlsx)','Export Excel (.xlsx)')}
+      </button>
+      <button type="button" className="secondary compact" disabled={!approvedExport.totalCount} onClick={exportApprovedCsv}>
+       <FileSpreadsheet size={16}/> CSV
+      </button>
+     </div>
+    </div>
+   </section>
+
    <div className="chips">
-    {['all','pending','approved','rejected'].map(k=><button key={k} className={filter===k?'chip chosen':'chip'} onClick={()=>setFilter(k)}>{t(k as 'all')}</button>)}
+    {(['all','pending','approved','rejected'] as const).map(k=><button key={k} className={filter===k?'chip chosen':'chip'} onClick={()=>setFilter(k)}>{t(k)} ({counts[k]})</button>)}
    </div>
    <div className="log-list">
-    {own.filter(l=>filter==='all'||l.status===filter).map(l=><article className="log-card" key={l.id}>
+    {filtered.map(l=><article className="log-card" key={l.id}>
      <div className="row-between">
       <span className="eyebrow">{t(l.type)}</span>
       <Status status={l.status}/>
      </div>
      <h3>{farmerName(l.farmerId)}</h3>
      <p><CalendarDays size={16}/> {formatBilingualDate(l.date,lang)}{l.animalTag?` · ${l.animalTag}`:''}</p>
-     {l.locationVerification&&(l.locationVerification.verified
-      ?<p className="verified-note"><ShieldCheck size={15}/> {l.locationVerification.distanceMeters!=null?tr(`स्थान प्रमाणित · ${formatDistance(l.locationVerification.distanceMeters,'ne')}`,`Location verified · ${formatDistance(l.locationVerification.distanceMeters,'en')}`):tr('स्थान प्रमाणित','Location verified')}</p>
-      :<p className="flagged-note"><TriangleAlert size={15}/> {tr('स्थान फरक · प्रशासन जाँच','Location mismatch · Admin review')}</p>)}
+     {l.notes&&<p>{l.notes}</p>}
      <AiDateSummary log={l} lang={lang}/>
      {l.reason&&<p className="reason">{l.reason}</p>}
     </article>)}
-    {!own.some(l=>filter==='all'||l.status===filter)&&<Empty/>}
+    {!filtered.length&&<Empty/>}
    </div>
   </>
  }
@@ -92,7 +233,7 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
 
  const approved=own.filter(l=>l.status==='approved'&&!l.historical)
  const kpis=[
-  {label:'visits',value:own.filter(l=>l.date===localDate()).length,Icon:CalendarDays,tone:'kpi-sky'},
+  {label:'visits',value:own.filter(l=>l.date===today).length,Icon:CalendarDays,tone:'kpi-sky'},
   {label:'pending',value:own.filter(l=>l.status==='pending').length,Icon:Clock,tone:'kpi-amber'},
   {label:'approved',value:own.filter(l=>l.status==='approved').length,Icon:CheckCircle,tone:'kpi-meadow'},
   {label:'allowance',value:'रु. '+approved.reduce((n,l)=>n+l.rate,0),Icon:Wallet,tone:'kpi-gold'}
@@ -106,7 +247,7 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
      <p className="strap-sub">{tr('मैदानी प्राविधिक कार्यक्षेत्र · स्वीकार र सम्पन्न','Field Technician Workspace · Accept & Completed')}</p>
     </div>
     <div className="role-meta-pills">
-     <span><CalendarDays size={14}/> {formatBilingualDate(localDate(),lang)}</span>
+     <span><CalendarDays size={14}/> {formatBilingualDate(today,lang)}</span>
      {user?.wards?.length?<span><MapPin size={14}/> {user.wards.map(w=>wardLabel(w,lang)).join(' · ')}</span>:null}
      {user?.licenseNumber&&<span><Award size={14}/> {user.licenseNumber}</span>}
     </div>

@@ -24,7 +24,9 @@ import {
  type TechnicianRequest
 } from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
+import {isActiveTodayWardRequest,isWithinTechnicianLogRetention,requestCompletionDate} from '../lib/technicianRetention'
 import {useApp,displayName,id} from './store'
+import {useLocalToday} from './useLocalToday'
 
 export const LOCATION_PROBLEM_REASONS:[string,string][]=[
  ['GPS सिग्नल कमजोर / गोठभित्र','Weak GPS signal / indoors'],
@@ -277,6 +279,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
  const requireAndroidApp=Boolean(state.requireAndroidAppForCompletion)
  const runtimeSource=detectLocationBridge()
  const nativeActive=isNativeAndroidSource(runtimeSource)
+ const today=useLocalToday()
 
  const allRequests=(state.technicianRequests||[]).filter(r=>r.status!=='cancelled')
  const farmerMap=new Map(state.farmers.map(f=>[f.id,f]))
@@ -291,14 +294,23 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    })
   :allRequests
 
- const myAccepted=sortRequestsFifo(wardScoped.filter(r=>r.status==='accepted'&&r.acceptedByUserId===activeUserId))
- const pendingInMyWardsFifo=sortRequestsFifo(wardScoped.filter(r=>r.status==='pending'))
- const assignedToOthers=wardScoped
+ // Ward requests on the technician panel flush daily at 12:00 AM local time so previous days
+ // do not stack up; Admin still sees full multi-day history.
+ const activeTodayRequests=mode==='technician'
+  ?wardScoped.filter(r=>(r.status==='pending'||r.status==='accepted')&&isActiveTodayWardRequest(r,today))
+  :wardScoped.filter(r=>r.status==='pending'||r.status==='accepted')
+
+ const myAccepted=sortRequestsFifo(activeTodayRequests.filter(r=>r.status==='accepted'&&r.acceptedByUserId===activeUserId))
+ const pendingInMyWardsFifo=sortRequestsFifo(activeTodayRequests.filter(r=>r.status==='pending'))
+ const assignedToOthers=activeTodayRequests
   .filter(r=>r.status==='accepted'&&r.acceptedByUserId!==activeUserId)
   .slice()
   .sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))
  const wardQueue=[...pendingInMyWardsFifo,...assignedToOthers]
- const myHistory=wardScoped.filter(r=>r.status==='completed'&&(mode==='admin'||r.completedByUserId===activeUserId))
+ // Technician completion history follows the same BS retention window (current BS month + 5 days of next BS month).
+ const myHistory=wardScoped.filter(r=>
+  r.status==='completed'&&(mode==='admin'||(r.completedByUserId===activeUserId&&isWithinTechnicianLogRetention(requestCompletionDate(r),today)))
+ )
 
  const [techTab,setTechTab]=useState<TechTab>(()=>myAccepted.length>0?'completed_tab':'ward')
  const [adminTab,setAdminTab]=useState<AdminTab>('all')
@@ -693,10 +705,10 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   {!visible.length&&<p>
    {mode==='technician'
     ?(techTab==='completed_tab'
-      ?tr('अहिले स्वीकार गरिएको चालु अनुरोध छैन।','No accepted requests yet.')
+      ?tr('आज स्वीकार गरिएको चालु अनुरोध छैन।','No accepted requests for today.')
       :techTab==='history'
       ?tr('अहिलेसम्म सम्पन्न अनुरोध छैन।','No completed requests yet.')
-      :tr('तपाईंको वडामा अहिले कुनै सेवा अनुरोध छैन।','No service requests in your ward right now.'))
+      :tr('आज तपाईंको वडामा कुनै सेवा अनुरोध छैन। (हरेक रात १२:०० बजे स्वतः खाली हुन्छ।)','No service requests in your ward today. (Resets daily at 12:00 AM.)'))
     :tr('यस श्रेणीमा कुनै अनुरोध छैन।','No requests in this view.')}
   </p>}
 

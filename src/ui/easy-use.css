@@ -109,6 +109,10 @@
 .map-legend-warn{margin-left:auto;color:#92400e;font-size:.8rem}
 .note-required-box{background:#fef6df;border:1.5px solid #eab308;border-radius:13px;padding:.85rem .95rem;display:grid;gap:.6rem;color:#78350f}
 .note-required-box label{display:grid;gap:.3rem;font-weight:700}
+.tech-export-card{display:grid;gap:.65rem;margin-bottom:.85rem}
+.tech-export-card h2{margin:.15rem 0 0;font-size:1.08rem}
+.tech-grace-pill{display:inline-flex;align-items:center;gap:.35rem;background:#fef3c7;color:#92400e;border:1px solid #f2c96b;border-radius:99px;padding:.24rem .72rem;font-size:.82rem;font-weight:750;white-space:nowrap}
+.tech-export-meta{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap;padding-top:.55rem;border-top:1px solid #e4dfd2;font-size:.92rem;color:#1e3429}
 @media(max-width:720px){.admin-req-split{grid-template-columns:1fr}}
 @media(max-width:520px){.wizard-actions button{flex:1}.easy-choices,.service-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.service-choice-card{min-height:106px;padding:.72rem .45rem .65rem;font-size:.82rem}.service-choice-card .service-art{width:48px;height:48px}.easy-wizard .photo-input{display:grid}.farmer-quick-actions button{flex:1}.tick-complete-area button{width:100%}.location-capture-box .row-between button{width:100%}}
 @media(prefers-reduced-motion:reduce){.easy-wizard *,.easy-secondary *,.follow-up-card *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
