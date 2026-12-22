@@ -5,4 +5,6 @@ dist/
 supabase/setup.generated.sql
 .env.*.local
 backups/
+supabase/.temp/
+supabase/.branches/
 

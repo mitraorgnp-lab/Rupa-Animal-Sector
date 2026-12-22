@@ -1,0 +1,5 @@
+project_id = "rupa-animal-sector"
+
+# No access token exists before login. The function verifies both factors.
+[functions.rupa-login]
+verify_jwt = false

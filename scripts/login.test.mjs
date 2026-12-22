@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import {randomUUID as id} from 'node:crypto'
 import {PGlite} from '@electric-sql/pglite'
 import {setupSql} from './setup-sql.mjs'
-import {login,endpoint} from '../server/login.mjs'
+import {endpoint} from '../server/login.mjs'
+import {login,handle} from '../supabase/functions/rupa-login/login.mjs'
 
-test('HTTP login rejects cross-origin attempts and fails closed without a server key',async()=>{
+test('HTTP login rejects cross-origin attempts and fails closed without public configuration',async()=>{
  const res={setHeader(){},end(body){this.json=JSON.parse(body)}}
  const req={method:'POST',headers:{'content-type':'application/json','x-rupa-login':'1','sec-fetch-site':'cross-site'}}
  await endpoint(false,{})(req,res)
@@ -13,6 +14,42 @@ test('HTTP login rejects cross-origin attempts and fails closed without a server
  req.headers['sec-fetch-site']='same-origin'
  await endpoint(false,{})(req,res)
  assert.equal(res.statusCode,503)
+})
+
+test('Hosted login uses Supabase secrets only inside the function and keeps the nonce in an HTTP-only cookie',async()=>{
+ const env={VITE_SUPABASE_URL:'https://example.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'public',VERCEL:'1'}
+ const secrets=new Map([['SUPABASE_URL',env.VITE_SUPABASE_URL],['SUPABASE_PUBLISHABLE_KEYS','{"default":"public"}'],['SUPABASE_SECRET_KEYS','{"default":"server"}']])
+ const nonce=id(),user={id:id(),email:'admin@example.org'}
+ const auth={
+  async signInWithPassword(){return {data:{user,session:{}}}},
+  async signOut(){return {}},
+  async signInWithOtp(){return {}}
+ }
+ const makeClient=(url,key)=>key==='public'?{auth}:{rpc:async(name,args)=>{
+  assert.equal(key,'server')
+  assert.equal(name,'login_step')
+  assert.equal(args.admin_portal,true)
+  if(args.step==='begin')return {data:{email:user.email,nonce}}
+  assert.equal(args.challenge,nonce)
+  return {data:{error:'expired'}}
+ }}
+ const forward=async(url,options)=>{
+  assert.equal(url.href,env.VITE_SUPABASE_URL+'/functions/v1/rupa-login')
+  assert.equal(options.headers.apikey,'public')
+  return handle(new Request(url,options),makeClient,secrets)
+ }
+ const req={headers:{'content-type':'application/json','x-rupa-login':'1'},method:'POST',body:{action:'login',identifier:user.email,password:id(),portal:'common'}}
+ const res={setHeader(k,v){this[k]=v},end(body){this.json=JSON.parse(body)}}
+ const handler=endpoint(true,env,forward)
+ await handler(req,res)
+ assert.equal(res.statusCode,200)
+ assert.deepEqual(res.json,{sent:true})
+ assert.match(res['Set-Cookie'],/SameSite=Strict; HttpOnly; Max-Age=300; Secure/)
+ req.headers.cookie=res['Set-Cookie'].split(';')[0]
+ req.body={action:'verify',code:'000000',nonce:id()}
+ await handler(req,res)
+ assert.equal(res.json.error,'expired')
+ assert.match(res['Set-Cookie'],/Max-Age=0/)
 })
 
 test('Login server and PostgreSQL authorization with simulated Supabase Auth delivery',async t=>{
@@ -72,7 +109,8 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
  const phones={admin:'9800000001',technician:'9800000002',farmer:'9800000003'}
  for(const role of roles){
   const identifier=role+'@example.org'
-  assert.deepEqual(await run({action:'register',identifier,password,phone:phones[role],name:role,ward:3,role:'admin'}),{registered:true})
+  const extra=role==='technician'?{requestedRole:'technician',licenseNumber:'LICENSE-1'}:{}
+  assert.deepEqual(await run({action:'register',identifier,password,name:role,phone:phones[role],ward:3,role:'admin',...extra}),{registered:true})
  }
  assert.equal((await run({action:'register',identifier:'dup@example.org',password:'rupa2083',phone:phones.farmer,name:'Dup',ward:3})).error,'duplicate_phone')
  assert.equal((await run({action:'register',identifier:'badphone@example.org',password:'rupa2083',phone:'98066585897',name:'Bad',ward:3})).error,'invalid_phone')
@@ -93,6 +131,8 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   await assert.rejects(query("select login_address('x')"),/permission denied/)
   await assert.rejects(query("select phone_is_registered('9800000003')"),/permission denied/)
   await assert.rejects(query("select authorize_technician('x','L1','{1}')"),/Administrator required/)
+  assert.deepEqual(await query('select * from technician_applications()'),[])
+  await assert.rejects(query("select request_technician_access('L1',1)"),/Verified farmer/)
   await reset()
  })
  for(const role of roles)await t.test(role+' password → email OTP → scoped workspace',async()=>{
@@ -114,10 +154,34 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   const snapshot=(await query('select workspace_snapshot() s'))[0].s
   assert.equal(snapshot.users.find(u=>u.id===user.id).role,role)
   if(isAdmin){
-   await query("select authorize_technician($1,'LICENSE-1','{3}')",[tech.email])
+   const apps=await query('select * from technician_applications()')
+   assert.equal(apps.length,1)
+   assert.equal(apps[0].email,tech.email)
+   assert.equal(apps[0].license,'LICENSE-1')
+   await assert.rejects(query("select review_technician_application($1,true,'{8}')",[apps[0].id]),/Invalid wards/)
+   await query("select review_technician_application($1,true,'{3}')",[apps[0].id])
+   await assert.rejects(query("select review_technician_application($1,true,'{3}')",[apps[0].id]),/unavailable/)
+   assert.deepEqual(await query('select * from technician_applications()'),[])
   }else{
    assert.equal(snapshot.users.length,1)
-   if(role==='farmer')assert.equal(snapshot.farmers.length,1)
+   if(role==='farmer'){
+    assert.equal(snapshot.farmers.length,1)
+    await query("select request_technician_access('LICENSE-2',2)")
+    const [app]=await query('select * from technician_applications()')
+    assert.equal(app.status,'pending')
+    await assert.rejects(query("select request_technician_access('LICENSE-3',3)"),/duplicate key/)
+    await assert.rejects(query("select review_technician_application($1,true,'{2}')",[app.id]),/Administrator required/)
+    await reset()
+    const adminSid=id()
+    await query('insert into auth.sessions(id,user_id) values($1,$2)',[adminSid,admin.id])
+    await query("insert into rupa_private.verified_sessions(session_id,actor,account_role) values($1,$2,'admin')",[adminSid,admin.id])
+    await actor(admin.id,adminSid)
+    await query("select review_technician_application($1,false)",[app.id])
+    await actor(user.id,session_id)
+    assert.equal((await query('select * from technician_applications()'))[0].status,'rejected')
+    await query("select request_technician_access('LICENSE-3',2)")
+    assert.equal((await query('select current_user_role() as role'))[0].role,'farmer')
+   }
    await assert.rejects(query("select authorize_technician('extra@example.org','L2','{3}')"),/Administrator required/)
    await assert.rejects(query("select grant_admin_by_email('extra@example.org')"),/Super Admin/)
    await assert.rejects(query("update profiles set role='admin'"),/permission denied/)

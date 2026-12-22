@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {createServer} from 'vite'
-import {login} from '../server/login.mjs'
+import {login} from '../supabase/functions/rupa-login/login.mjs'
 
 test('Login and Registration portal views, field order, conditional license, and validation',async t=>{
  const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false,watch:null},esbuild:{jsx:'automatic'},logLevel:'error'})

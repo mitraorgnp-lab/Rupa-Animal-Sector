@@ -3,9 +3,24 @@
 ## Existing Rupa database
 
 1. Back up the project and rehearse on a copy. Confirm the workspace schema, storage policies, and functions through `workspace-write.sql` are present. Inspect existing administrators, technicians and previous signup triggers. This upgrade preserves existing roles, including any technician privileges granted by an earlier signup trigger. Review those accounts manually. Make sure existing users have a confirmed email and password before cutover. For invited or passwordless accounts, arrange a secure password setup through Supabase Auth.
-2. Configure the settings below and prepare the matching Vercel deployment. Schedule the migration and release together. The upgrade immediately requires new verified sessions and blocks the previous UI. Until the upgrade, keep public registrations disabled if the old technician trigger is installed.
-3. Run only [verified-login.sql](supabase/verified-login.sql) once in the project's SQL editor. The transaction replaces the signup trigger and access checks and creates private challenge and session tables. Never run the generated fresh-project setup on an existing database. Never reapply the old bootstrap. No changes to existing passwords, role assignments or farm records are required. Existing users without a profile require owner review.
-4. Enable email registration, deploy the matching build, sign in afresh and complete the checks below. For an empty project use [Phase 1](PHASE1.md) instead. On failure keep access closed, investigate logs without logging tokens, and roll back the application and schema together from the rehearsed backup if necessary.
+2. In the project's SQL Editor check what is already installed. This read-only query returns one row.
+
+```sql
+select to_regprocedure('public.workspace_snapshot()') as workspace,
+       to_regprocedure('public.verified_role()') as verified_login,
+       to_regprocedure('public.technician_applications()') as applications;
+```
+
+3. If the workspace is absent, check the project and its schema before continuing. If verified_login is null, run [verified-login.sql](supabase/verified-login.sql) once. For a previous verified-login installation without `public.phone_is_registered(text)`, review [phone-uniqueness.sql](supabase/phone-uniqueness.sql) before continuing. If applications is null, run [technician-applications.sql](supabase/technician-applications.sql) once after verified login. Do not run the generated fresh-project setup on an existing database. The upgrade requires fresh sign-ins. Keep the database and site releases together.
+4. Deploy the **rupa-login** Supabase Edge Function with all three files in [its folder](supabase/functions/rupa-login/). From the repository root use an authenticated Supabase CLI with project deployment rights.
+
+```sh
+npx supabase login
+npx supabase functions deploy rupa-login --project-ref fjnrhfufegqktzxfefwp --use-api
+```
+
+The function accepts pre-login requests, so [config.toml](supabase/config.toml) disables the gateway JWT check **only for this function**. It verifies credentials and the portal, mediates email OTP, and binds grants to Supabase Auth sessions. It does not expose general RPC calls. The [Supabase runtime](https://supabase.com/docs/guides/functions/secrets) supplies project keys. The same-origin website endpoints forward requests to this fixed function and maintain HTTP-only challenge cookies. They need no private Supabase key.
+5. Configure email as below. Set the Auth Site URL to the public production domain `https://rupa-animal-sector.vercel.app` for Rupa. Use a public deployment for confirmation links. Enable registration after checking the signup trigger. Release the corresponding frontend and API endpoints together. Confirm that new signups receive farmer access only. On failure keep access closed and check function logs for provider error codes.
 
 ## Settings
 
@@ -16,9 +31,8 @@ Set the following for the intended Vercel environment and in the ignored `.env.p
 | `VITE_SUPABASE_URL` | HTTPS project URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Public key for that project |
 | `VITE_SHARED_WORKSPACE` | `true` for all dashboards |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase secret or service role key. Never add a VITE_ prefix, print it, or commit it. |
 
-Use the [Supabase email provider](https://supabase.com/docs/guides/auth/auth-email-passwordless) with **Confirm email** enabled, signup confirmation link pointing to the correct Site URL and the **Magic Link** template containing the numeric `{{ .Token }}` instead of a link. Set the OTP length to 6, expiry to 300 seconds and minimum resend interval to 60 seconds. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) for external recipients. Keep secure email change enabled. Disable any unnecessary login providers. Set password policy to at least 8 characters. Supabase Auth handles [password hashing](https://supabase.com/docs/guides/auth/password-security). The application stores no password or email code. Configure provider limits and rate-limit the two login endpoints by client IP at the deployment edge. Never log request bodies. Use HTTPS outside localhost.
+Use the [Supabase email provider](https://supabase.com/docs/guides/auth/auth-email-passwordless) with **Confirm email** enabled, signup confirmation link pointing to the correct Site URL and the **Magic Link** template containing the numeric `{{ .Token }}` instead of a link. Set the OTP length to 6, expiry to 300 seconds and minimum resend interval to 60 seconds. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) for external recipients. Keep secure email change enabled. Disable any unnecessary login providers. Set password policy to at least 8 characters. Supabase Auth handles [password hashing](https://supabase.com/docs/guides/auth/password-security). The application stores no password or email code. Configure provider limits and rate-limit both the public login function and the website endpoints. Never log request bodies. Use HTTPS outside localhost.
 
 ## Sign-in and roles
 
@@ -27,9 +41,15 @@ Use the [Supabase email provider](https://supabase.com/docs/guides/auth/auth-ema
 - Registration collects name, ward, email, a single unique 10-digit phone number, tole, role (Farmer or Technician with license), and password (8+ characters with letters and numbers). Confirm the mailbox by link and then sign in. For existing databases that already ran `verified-login.sql`, apply [phone-uniqueness.sql](supabase/phone-uniqueness.sql) once in the SQL Editor to enforce one account per normalized 10-digit phone number across `profiles` and `auth.users`. The database ignores role and registry claims in signup metadata. A new farmer receives a separate registry entry on first verified login. To link an existing registry record, the owner must verify the person's identity and assign the correct farmer UUID before first login. No automatic matching by phone or name.
 - A verified administrator can authorize a confirmed farmer in **Users** with a license and wards. This detaches the personal farm link and preserves the underlying farm records. Only a verified Super Admin can promote an administrator. Profile changes invalidate existing access grants. After any role change sign in anew. Use [owner bootstrap](supabase/super-admin-bootstrap.sql) only for a verified initial Super Admin UUID.
 
+## Technician requests
+
+- New applicants select **Technician (approval required)** and enter a license at registration. Confirming their email makes the pending request visible. Valid earlier requests in signup metadata are imported by the migration for farmer accounts. Failed signups that returned 503 need to be retried.
+- An existing farmer signs in at `/` and chooses **Technician access → Request technician approval**. A rejected applicant can correct the license and apply again. A second pending request is blocked.
+- A verified administrator signs in at `/admin` and opens **Users → Technician applications**. Verify the identity and license independently, choose wards and approve or reject the request. The database records the reviewer and time and revokes previous grants on promotion. The applicant signs in again for the technician dashboard. Requests never grant privileges automatically.
+
 ## Test accounts and checks
 
-From a trusted private terminal with the migrated project settings, supply the two distinct addresses you control and the ward number, in that order.
+Only the optional operator provisioning script needs a server-only SUPABASE_SERVICE_ROLE_KEY in the private terminal environment. Keep it out of the deployed website and version control. From that terminal, supply the two distinct addresses you control and the ward number, in that order.
 
 ```sh
 node --env-file=.env.phase1.local scripts/create-test-accounts.mjs farmer@example.org tech@example.org 1

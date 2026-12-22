@@ -51,18 +51,10 @@ export function AccountSignIn({
   unavailable:tr('Authentication service is currently unavailable. Check your connection or backend configuration.','प्रमाणीकरण सेवा उपलब्ध छैन। इन्टरनेट वा सर्भर सेटअप जाँच्नुहोस्।')
  }
  const unavailableReasons:Record<string,string>={
-  missing_env:tr(
-   'Authentication backend keys are missing on the server. Add VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables and redeploy.',
-   'सर्भरमा प्रमाणीकरण कुञ्जीहरू सेट गरिएका छैनन्। Vercel Environment Variables मा VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY र SUPABASE_SERVICE_ROLE_KEY राखी पुन: डिप्लोइ गर्नुहोस्।'
-  ),
-  missing_migration:tr(
-   'Database authentication functions are not installed yet. Run supabase/verified-login.sql in the Supabase SQL Editor.',
-   'डाटाबेस प्रमाणीकरण फङ्सन स्थापना भएको छैन। Supabase SQL Editor मा supabase/verified-login.sql चलाउनुहोस्।'
-  ),
-  invalid_key:tr(
-   'Server Supabase key was rejected. Ensure SUPABASE_SERVICE_ROLE_KEY uses the Service Role / Secret key (not the publishable key) and redeploy.',
-   'सर्भर Supabase कुञ्जी अस्वीकृत भयो। SUPABASE_SERVICE_ROLE_KEY मा Service Role / Secret कुञ्जी राखिएको सुनिश्चित गरी पुन: डिप्लोइ गर्नुहोस्।'
-  )
+  missing_env:tr('The website is missing its Supabase connection settings. Contact the service office.','वेबसाइटमा Supabase जडान सेटिङ छैन। सेवा शाखामा सम्पर्क गर्नुहोस्।'),
+  missing_function:tr('The hosted login service is not deployed yet. Contact the service office.','होस्ट गरिएको लगइन सेवा तयार भएको छैन। सेवा शाखामा सम्पर्क गर्नुहोस्।'),
+  missing_migration:tr('The login database update is pending. Contact the service office.','लगइन डाटाबेस अद्यावधिक हुन बाँकी छ। सेवा शाखामा सम्पर्क गर्नुहोस्।'),
+  invalid_key:tr('Supabase rejected the login service credentials. Contact the service office.','Supabase ले लगइन सेवाको प्रमाण स्वीकार गरेन। सेवा शाखामा सम्पर्क गर्नुहोस्।')
  }
 
  function switchMode(next:AuthViewMode){
@@ -98,7 +90,7 @@ export function AccountSignIn({
     setIdentifier(String(payload.identifier||''))
     setMode('login')
     setMessage(techSubmitted
-     ?tr('Registration submitted! Confirm your email via the link sent to your inbox, then log in. Technician license access activates once verified by Administration.','दर्ता सफल भयो! इमेलमा पठाइएको लिङ्कबाट पुष्टि गरी लगइन गर्नुहोस्। प्रशासनबाट लाइसेन्स जाँच भएपछि प्राविधिक अधिकार सक्रिय हुनेछ।')
+     ?tr('Confirm your email to submit a new application for review. If you already have an account, sign in and open Technician access on your farmer dashboard.','नयाँ आवेदनका लागि इमेल पुष्टि गर्नुहोस्। खाता छ भने लगइन गरी किसान पृष्ठमा प्राविधिक अनुमति खोल्नुहोस्।')
      :tr('Account created! Check your email for a confirmation link, then log in with your password.','खाता दर्ता भयो! इमेलमा आएको लिङ्कबाट पुष्टि गरी पासवर्डले लगइन गर्नुहोस्।'))
    }else if(result.sent){
     setMode('verify')

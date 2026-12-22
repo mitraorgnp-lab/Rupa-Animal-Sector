@@ -6,6 +6,7 @@ import {formatBilingualDate} from '../lib/nepaliDates'
 import {AiDateSummary} from './AiDateSummary'
 import {FollowUpInbox,UpcomingFollowUps} from './FollowUpInbox'
 import {FarmerCallPanel} from './TechnicianCallPanel'
+import {TechnicianApplications} from './TechnicianApplications'
 
 export function FarmerScreen(){
  const {state,activeUserId,workspaceUsers,t,lang,shared}=useApp()
@@ -40,6 +41,7 @@ export function FarmerScreen(){
   </section>
 
   {farmerId&&<FarmerCallPanel farmerId={farmerId}/>}
+  {shared&&<TechnicianApplications/>}
   {farmerId?<><FollowUpInbox farmerId={farmerId}/><UpcomingFollowUps farmerId={farmerId}/></>:<Empty/>}
 
   <section className="panel" id="farmer-animals">

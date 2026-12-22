@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {serviceTypes} from '../data/records'
 import {useApp,displayName} from './store'
+import {TechnicianApplications} from './TechnicianApplications'
 
 export function SharedUsers(){
  const {state,t,lang,client,shared}=useApp()
@@ -31,7 +32,7 @@ export function SharedUsers(){
   if(error)setFeedback(error.message.includes('not registered')?(lang==='ne'?'यो इमेल दर्ता भएको छैन। पहिले Supabase Auth बाट निमन्त्रणा पठाउनुहोस्।':'This email is not registered. Invite the user in Supabase Auth first.'):(lang==='ne'?'प्रशासक बनाउन अनुमति छैन वा अनुरोध असफल भयो।':'Could not create Admin. Only the Super Admin can perform this action.'))
   else{setFeedback(lang==='ne'?'दर्ता भएको प्रयोगकर्तालाई Admin बनाइयो।':'Registered user promoted to Admin.');setEmail('')}
  }
- return <section className="panel">
+ return <><TechnicianApplications admin/><section className="panel">
   <h2>{lang==='ne'?'प्राविधिक अनुमति':'Authorize a technician'}</h2>
   <p>{lang==='ne'?'पहिचान र लाइसेन्स जाँचेर मात्र अनुमति दिनुहोस्।':'Verify the applicant’s identity and license before changing their farmer account to a technician account.'}</p>
   <form className="workspace-form" onSubmit={authorize}>
@@ -50,7 +51,7 @@ export function SharedUsers(){
   <div className="table-scroll"><table><thead><tr><th>{t('name')}</th><th>{t('role')}</th><th>{t('wards')}</th><th>{t('status')}</th></tr></thead>
    <tbody>{state.users.map(u=><tr key={u.id}><td>{displayName(u,lang)}</td><td>{t(u.role)}</td><td>{u.wards.join(', ')}</td><td>{t(u.active?'active':'inactive')}</td></tr>)}</tbody>
   </table></div>
- </section>
+ </section></>
 }
 
 export function SharedRates(){

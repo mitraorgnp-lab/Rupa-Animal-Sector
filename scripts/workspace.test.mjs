@@ -34,6 +34,7 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
   if(uid!==farmer)await db.query('select rupa_private.provision($1,$2,$3,$4,null,$5)',[uid+'@example.org',role,role,wards,uid])
  }
  await db.exec(readFileSync(new URL('../supabase/verified-login.sql',import.meta.url),'utf8'))
+ await db.exec(readFileSync(new URL('../supabase/technician-applications.sql',import.meta.url),'utf8'))
  await db.exec(`insert into auth.sessions(id,user_id) select id,id from auth.users;
   insert into rupa_private.verified_sessions(session_id,actor,account_role) select id,id,role from public.profiles;`)
  await login(admin)
