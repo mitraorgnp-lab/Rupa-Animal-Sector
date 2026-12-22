@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {changes,versioned,withVisit,type Batch} from '../lib/workspaceChanges'
-import {listQueuedBatches,loadSnapshot,outbox,readWorkspace,saveSnapshot,sendBatch} from '../lib/sharedDatabase'
+import {clearOwnerSnapshot,listQueuedBatches,loadSnapshot,outbox,readWorkspace,saveSnapshot,sendBatch} from '../lib/sharedDatabase'
 import {supabaseUrl} from '../lib/supabaseConfig'
 import {Context,id,type State,type Store,type Language} from './store'
 import {words} from './strings'
@@ -88,9 +88,13 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
    const detail=code==='P0001'&&message?message:code==='23505'?tr('दोहोरो अभिलेख।','Duplicate tag, reference or service.'):code
    failedKey.current=sending?.key??null
    setError([failure,detail,sending?Array.from(new Set(sending.commands.map(c=>c.kind))).join(', '):''].filter(Boolean).join(' '))
-   if(code==='PT403')setVerify(true)
    if(code==='P0002'||code==='42501'||code==='PT403'){
     current.current=undefined;show(undefined)
+    await clearOwnerSnapshot(owner)
+    const {data:role,error:denied}=await client.rpc('verified_role')
+    if(!mounted.current)return
+    if(!denied&&!role)signOut()
+    else if(code==='PT403'&&role==='admin')setVerify(true)
    }
   }finally{
    running.current=false;setBusy(false)

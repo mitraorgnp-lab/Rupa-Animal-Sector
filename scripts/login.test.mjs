@@ -1,0 +1,146 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {randomUUID as id} from 'node:crypto'
+import {PGlite} from '@electric-sql/pglite'
+import {setupSql} from './setup-sql.mjs'
+import {login,endpoint} from '../server/login.mjs'
+
+test('HTTP login rejects cross-origin attempts and fails closed without a server key',async()=>{
+ const res={setHeader(){},end(body){this.json=JSON.parse(body)}}
+ const req={method:'POST',headers:{'content-type':'application/json','x-rupa-login':'1','sec-fetch-site':'cross-site'}}
+ await endpoint(false,{})(req,res)
+ assert.equal(res.statusCode,403)
+ req.headers['sec-fetch-site']='same-origin'
+ await endpoint(false,{})(req,res)
+ assert.equal(res.statusCode,503)
+})
+
+test('Login server and PostgreSQL authorization with simulated Supabase Auth delivery',async t=>{
+ const db=new PGlite()
+ t.after(()=>db.close())
+ await db.exec(`create role anon; create role authenticated; create role service_role;
+ create schema auth;
+ create table auth.users(id uuid primary key,email text,phone text,email_confirmed_at timestamptz default now(),raw_user_meta_data jsonb);
+ create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz default now());
+ create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',current_setting('test.sid',true),'aal','aal1')$$;
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
+ grant usage on schema auth to authenticated;
+ create schema storage;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(bucket_id text,name text);
+ alter table storage.objects enable row level security;
+ grant usage on schema storage to authenticated;
+ grant select,insert on storage.objects to authenticated;`)
+ await db.exec(setupSql())
+ const query=async(sql,args=[])=>(await db.query(sql,args)).rows
+ const actor=async(uid,sid)=>db.exec("reset role; set test.uid='"+uid+"';set test.sid='"+sid+"';set role authenticated")
+ const reset=()=>db.exec("reset role;set test.uid=''")
+ async function rpc(name,args){
+  await reset()
+  await db.exec('set role service_role')
+  const named=Object.keys(args).map((k,i)=>k+'=>$'+(i+1)).join(',')
+  try{return (await query('select public.'+name+'('+named+') result',Object.values(args)))[0].result}
+  finally{await reset()}
+ }
+ const users={},password=id()
+ let emails=0
+ const auth={
+  async signUp({email,options}){
+   const user={id:id(),email}
+   users[email]=user
+   await query('insert into auth.users(id,email,raw_user_meta_data) values($1,$2,$3)',[user.id,email,JSON.stringify(options.data)])
+   return {data:{user}}
+  },
+  async signInWithPassword(input){
+   if(input.password!==password||!users[input.email])return {error:{status:400}}
+   return {data:{user:users[input.email],session:{}}}
+  },
+  async signOut(){return {}},
+  async signInWithOtp(){emails++;return {}},
+  async verifyOtp({email,token}){
+   if(token!=='123456')return {error:{status:403}}
+   const user=users[email],session_id=id()
+   await query('insert into auth.sessions(id,user_id) values($1,$2)',[session_id,user.id])
+   const access_token='test.'+Buffer.from(JSON.stringify({session_id})).toString('base64url')+'.test'
+   return {data:{user,session:{access_token,refresh_token:id()}}}
+  }
+ }
+ const run=(body,admin=false,nonce)=>login(body,admin,nonce,auth,rpc)
+ const start=(identifier,admin=false)=>run({action:'login',identifier,password},admin)
+ const verify=(nonce,admin=false,code='123456')=>run({action:'verify',code},admin,nonce)
+ const roles=['admin','technician','farmer']
+ for(const role of roles){
+  const identifier=role+'@example.org'
+  assert.deepEqual(await run({action:'register',identifier,password,name:role,ward:3,role:'admin'}),{registered:true})
+ }
+ await query("insert into auth.users(id,email,raw_user_meta_data) values($1,'extra@example.org',$2)",[id(),'{"role":"admin","is_super_admin":true}'])
+ assert.equal((await query("select * from profiles where role<>'farmer' or is_super_admin")).length,0)
+ await db.exec("update profiles set role='admin' where full_name='admin'")
+ const admin=users['admin@example.org'],tech=users['technician@example.org']
+ await t.test('invalid password, wrong portal and unverified API requests',async()=>{
+  assert.equal((await run({action:'login',identifier:admin.email,password:'bad'},true)).error,'credentials')
+  assert.equal((await start(admin.email)).error,'credentials')
+  assert.equal((await start(tech.email,true)).error,'credentials')
+  assert.equal(emails,0)
+  await actor(admin.id,id())
+  assert.deepEqual(await query('select * from profiles'),[])
+  await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
+  await assert.rejects(query("select login_step('begin',true)"),/permission denied/)
+  await assert.rejects(query("select login_address('x')"),/permission denied/)
+  await assert.rejects(query("select authorize_technician('x','L1','{1}')"),/Administrator required/)
+  await reset()
+ })
+ for(const role of roles)await t.test(role+' password → email OTP → scoped workspace',async()=>{
+  const user=users[role+'@example.org'],isAdmin=role==='admin'
+  const identifier=role==='technician'?'LICENSE-1':role==='farmer'?user.id:user.email
+  const {nonce}=await start(identifier,isAdmin)
+  assert.ok(nonce)
+  assert.equal((await start(identifier,isAdmin)).error,'cooldown')
+  assert.equal((await run({action:'resend'},isAdmin,nonce)).error,'cooldown')
+  assert.equal((await verify(nonce,!isAdmin)).error,'expired')
+  assert.equal((await verify(nonce,isAdmin,'000000')).error,'code')
+  const {session}=await verify(nonce,isAdmin)
+  assert.ok(session)
+  assert.equal((await verify(nonce,isAdmin)).error,'expired')
+  const {session_id}=JSON.parse(Buffer.from(session.access_token.split('.')[1],'base64url'))
+  await actor(user.id,id())
+  await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
+  await actor(user.id,session_id)
+  const snapshot=(await query('select workspace_snapshot() s'))[0].s
+  assert.equal(snapshot.users.find(u=>u.id===user.id).role,role)
+  if(isAdmin){
+   await query("select authorize_technician($1,'LICENSE-1','{3}')",[tech.email])
+  }else{
+   assert.equal(snapshot.users.length,1)
+   if(role==='farmer')assert.equal(snapshot.farmers.length,1)
+   await assert.rejects(query("select authorize_technician('extra@example.org','L2','{3}')"),/Administrator required/)
+   await assert.rejects(query("select grant_admin_by_email('extra@example.org')"),/Super Admin/)
+   await assert.rejects(query("update profiles set role='admin'"),/permission denied/)
+   await assert.rejects(query('select apply_workspace_change($1,$2,$3,false)',[user.id,id(),'[{"kind":"settings","data":{"radius":65}}]']))
+  }
+  await reset()
+  await query("update rupa_private.verified_sessions set expires_at=now()-interval '1 minute' where session_id=$1",[session_id])
+  await actor(user.id,session_id)
+  await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
+  await reset()
+  await query("update rupa_private.verified_sessions set expires_at=now()+interval '1 minute' where session_id=$1",[session_id])
+  await query('delete from auth.sessions where id=$1',[session_id])
+  await actor(user.id,session_id)
+  await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
+  await reset()
+ })
+ await t.test('locked and expired challenges cannot be used, resend rotates nonce',async()=>{
+  const {nonce}=await start(tech.email)
+  for(let n=0;n<5;n++)assert.equal((await verify(nonce,false,'111111')).error,'code')
+  assert.equal((await verify(nonce)).error,'limit')
+  await db.exec("update rupa_private.login_challenges set sent_at=now()-interval '6 minutes'")
+  assert.equal((await verify(nonce)).error,'expired')
+  const second=await start(tech.email)
+  await db.exec("update rupa_private.login_challenges set sent_at=now()-interval '61 seconds'")
+  const next=await run({action:'resend'},false,second.nonce)
+  assert.ok(next.nonce)
+  assert.equal((await verify(second.nonce)).error,'expired')
+  await db.exec("update profiles set is_active=false where role='technician'")
+  assert.equal((await verify(next.nonce)).error,'expired')
+ })
+})

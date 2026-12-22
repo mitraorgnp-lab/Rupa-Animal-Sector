@@ -6,7 +6,7 @@ import {FieldScreen} from './ui/FieldScreen'
 import {AdminScreen} from './ui/AdminScreen'
 import {FarmerScreen} from './ui/FarmerScreen'
 import {WorkspaceStart} from './ui/WorkspaceStart'
-import {supabaseEnabled,sharedWorkspace} from './lib/supabaseConfig'
+import {localDemo} from './lib/supabaseConfig'
 import type {WorkspaceRole} from './lib/workspaceProfiles'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'log'|'logs'|'profile'|'history'
@@ -24,6 +24,11 @@ function Shell(){
  const admin=shared?profile?.role==='admin':path.startsWith('/admin')
  const farmer=shared?profile?.role==='farmer':path.startsWith('/farmer')
  const root=admin?'/admin':farmer?'/farmer':'/field'
+ useEffect(()=>{
+  if(shared&&profile&&path!==root&&!path.startsWith(root+'/')){
+   history.replaceState({},'',root);setPath(root)
+  }
+ },[shared,profile,path,root])
  const segment=path.startsWith(root+'/')?path.split('/')[2]||'':''
  const fieldPage:FieldPage=segment==='history'?'history':fieldNav.some(([k])=>k===segment)?segment as FieldPage:'home'
  const adminPage:AdminPage=adminNav.some(([k])=>k===segment)?segment as AdminPage:'overview'
@@ -66,4 +71,4 @@ function Shell(){
  </div>
 }
 function Notice(){const {notice}=useApp();return notice?<div className="toast" role="status">{notice}</div>:null}
-export default function App(){return <MotionConfig reducedMotion="user">{supabaseEnabled||sharedWorkspace?<Suspense fallback={<main className="workspace-start" role="status">Loading secure sign-in… / सुरक्षित लगइन खुल्दैछ…</main>}><SupabaseAccessGate><Shell/></SupabaseAccessGate></Suspense>:<StoreProvider><Shell/></StoreProvider>}</MotionConfig>}
+export default function App(){return <MotionConfig reducedMotion="user">{!localDemo?<Suspense fallback={<main className="workspace-start" role="status">Loading secure sign-in… / सुरक्षित लगइन खुल्दैछ…</main>}><SupabaseAccessGate><Shell/></SupabaseAccessGate></Suspense>:<StoreProvider><Shell/></StoreProvider>}</MotionConfig>}

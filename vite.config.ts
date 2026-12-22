@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -20,12 +20,23 @@ const publicKeysOnly:Plugin={
   }
  }
 }
+const localLogin:Plugin={
+ name:'rupa-login',
+ configureServer(server){
+  const env=loadEnv(server.config.mode,server.config.root,['SUPABASE_SERVICE_ROLE_KEY','VITE_SUPABASE_'])
+  for(const path of ['/api/auth','/api/admin'])server.middlewares.use(path,async(req,res)=>{
+   const {endpoint}=await server.ssrLoadModule('/server/login.mjs')
+   await endpoint(path==='/api/admin',env)(req,res)
+  })
+ }
+}
 export default defineConfig({
-  plugins: [publicKeysOnly,react(), tailwindcss(), VitePWA({
+  plugins: [publicKeysOnly,localLogin,react(), tailwindcss(), VitePWA({
     registerType: 'autoUpdate',
     manifestFilename: 'manifest.json',
     manifest: { name: 'Rupa Livestock Services', short_name: 'Rupa', theme_color: '#059669', background_color: '#f5f7f2', display: 'standalone', start_url:'/field', icons: [{src:'/icon.svg',sizes:'any',type:'image/svg+xml',purpose:'any'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'}] },
     workbox: {
+      navigateFallbackDenylist:[/^\/api\//],
       globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
       globIgnores: ['**/LandscapeScene-*.js'],
       runtimeCaching: [{urlPattern: /\/assets\/LandscapeScene-.*\.js$/, handler:'CacheFirst', options:{cacheName:'rupa-3d-scene'}}]

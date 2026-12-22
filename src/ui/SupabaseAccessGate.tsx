@@ -3,8 +3,8 @@ import {CalendarDays,ClipboardPlus,Landmark,MapPin,ShieldCheck,Tractor,WifiOff} 
 import type {Session} from '@supabase/supabase-js'
 import {localDate,wardLabel} from '../data/records'
 import {formatBilingualDate} from '../lib/nepaliDates'
-import {supabase} from '../lib/supabaseClient'
-import {clearOwnerSnapshot,loadSnapshot,saveCachedProfile,type CachedProfile} from '../lib/sharedDatabase'
+import {sessionKey,supabase} from '../lib/supabaseClient'
+import {clearOwnerSnapshot,saveCachedProfile,type CachedProfile} from '../lib/sharedDatabase'
 import {SharedCheckoutForm,SharedCheckoutHistory} from './SharedCheckouts'
 import {sharedWorkspace,supabaseUrl} from '../lib/supabaseConfig'
 import {SharedWorkspace} from './SharedWorkspace'
@@ -21,10 +21,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const [lang,setLang]=useState<'ne'|'en'>('ne')
  const [status,setStatus]=useState<AccessStatus>('loading')
  const [profile,setProfile]=useState<AccessProfile|null>(null)
- const [email,setEmail]=useState('')
- const [otp,setOtp]=useState('')
- const [codeSent,setCodeSent]=useState(false)
- const [message,setMessage]=useState('')
+ const [admin,setAdmin]=useState(()=>/^\/admin(?:\/|$)/.test(location.pathname))
  const [error,setError]=useState('')
  const [busy,setBusy]=useState(false)
  const en=lang==='en'
@@ -36,40 +33,49 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  useEffect(()=>{
   if(!client)return
   let mounted=true
+  const pop=()=>setAdmin(/^\/admin(?:\/|$)/.test(location.pathname))
+  window.addEventListener('popstate',pop)
   let request=0
   let currentUser=''
   const loadProfile=async(session:Session|null)=>{
    if(!mounted)return
    const version=++request
    if(!session){currentUser='';setProfile(null);setStatus('signed_out');return}
-   if(currentUser!==session.user.id)setStatus('loading')
+   const opening=currentUser!==session.user.id
+   if(opening)setStatus('loading')
    currentUser=session.user.id
+   const {data:role,error:denied}=await client.rpc('verified_role')
+   if(!mounted||version!==request)return
+   if(denied||!isAccessRole(role)){
+    setProfile(null);setStatus('signed_out')
+    setError(sessionText('Sign in again to verify your session.','सत्र प्रमाणित गर्न फेरि लगइन गर्नुहोस्।'))
+    return
+   }
    const {data,error:profileError}=await client.from('profiles').select('id,role,is_active,full_name,assigned_wards').eq('id',session.user.id).maybeSingle()
    if(!mounted||version!==request)return
    const ownerKey=supabaseUrl+'|'+session.user.id
    if(profileError){
-    if(sharedWorkspace&&!navigator.onLine){
-     const cached=await loadSnapshot(ownerKey)
-     if(mounted&&version===request&&cached?.profile&&cached.profile.id===session.user.id&&cached.state){
-      setError('')
-      setProfile(cached.profile)
-      setStatus('authenticated')
-      return
-     }
-    }
     setError(sessionText('Unable to verify your account. Check the database setup or contact an administrator.','तपाईंको खाता प्रमाणित गर्न सकिएन। डाटाबेस सेटअप जाँच्नुहोस् वा प्रशासकलाई सम्पर्क गर्नुहोस्।'));setStatus('signed_out');return
    }
-   if(!data||typeof data.id!=='string'||data.is_active!==true||!isAccessRole(data.role)){
+   if(!data||typeof data.id!=='string'||data.is_active!==true||data.role!==role||!isAccessRole(data.role)){
     setError(sessionText('This account is not active in this workspace. Contact an administrator.','यो खाता कार्यक्षेत्रमा सक्रिय छैन। प्रशासकलाई सम्पर्क गर्नुहोस्।'))
     await clearOwnerSnapshot(ownerKey)
-    await client.auth.signOut()
+    await client.auth.signOut({scope:'local'})
     if(mounted)setStatus('signed_out')
     return
    }
    setError('')
    const wards:number[]=Array.isArray(data.assigned_wards)?data.assigned_wards.filter(n=>Number.isInteger(n)&&n>=1&&n<=7):[]
    const verifiedProfile:CachedProfile={id:data.id,role:data.role,is_active:true,full_name:typeof data.full_name==='string'?data.full_name:null,wards}
-   if(sharedWorkspace)await saveCachedProfile(ownerKey,verifiedProfile)
+   if(sharedWorkspace){
+    // Don't show data from an earlier login with different wards or permissions.
+    if(opening)await clearOwnerSnapshot(ownerKey)
+    await saveCachedProfile(ownerKey,verifiedProfile)
+   }
+   if(!mounted||version!==request)return
+   const home=role==='admin'?'/admin':role==='farmer'?'/farmer':'/field'
+   if(location.pathname!==home&&!location.pathname.startsWith(home+'/'))history.replaceState({},'',home)
+   setAdmin(role==='admin')
    setProfile(verifiedProfile)
    setStatus('authenticated')
   }
@@ -81,52 +87,25 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    if(sessionError){setError(sessionText('Unable to restore your sign-in session. Please try again.','लगइन सत्र पुनःस्थापना गर्न सकिएन। फेरि प्रयास गर्नुहोस्।'));setStatus('signed_out');return}
    void loadProfile(data.session)
   })
-  return()=>{mounted=false;subscription.unsubscribe()}
+  return()=>{mounted=false;subscription.unsubscribe();window.removeEventListener('popstate',pop)}
  },[client])
 
- async function sendSignInLink(event:React.FormEvent<HTMLFormElement>){
-  event.preventDefault()
-  if(!client)return
-  setBusy(true);setError('');setMessage('')
-  if(!codeSent){
-   const {error:authError}=await client.auth.signInWithOtp({
-    email:email.trim(),
-    options:{shouldCreateUser:false}
-   })
-   setBusy(false)
-   if(authError){
-    const detail=authError.message.toLowerCase()
-    if(detail.includes('user not found')||detail.includes('signup is disabled')||detail.includes('not allowed')){
-     setError(text('This email is not registered or has not been invited. Please contact the Super Admin.','यो इमेल दर्ता भएको छैन वा निमन्त्रणा गरिएको छैन। कृपया सुपर एडमिनलाई सम्पर्क गर्नुहोस्।'))
-    }else setError(text('Could not send the verification code. Check your connection and try again.','प्रमाणीकरण कोड पठाउन सकिएन। इन्टरनेट जडान जाँचेर फेरि प्रयास गर्नुहोस्।'))
-    return
-   }
-   setCodeSent(true)
-   setMessage(text('Enter the six-digit code sent to your email.','तपाईंको इमेलमा पठाइएको ६ अङ्कको कोड राख्नुहोस्।'))
-   return
-  }
-  const {error:verifyError}=await client.auth.verifyOtp({
-   email:email.trim(),
-   token:otp.trim(),
-   type:'email'
-  })
-  setBusy(false)
-  if(verifyError){
-   setError(text('The code is invalid or expired. Please try again.','कोड मिलेन वा यसको म्याद सकियो। कृपया फेरि प्रयास गर्नुहोस्।'))
-   return
-  }
-  setOtp('')
- }
  async function signOut(){
   if(!client)return
-  if(profile)await clearOwnerSnapshot(supabaseUrl+'|'+profile.id)
+  const owner=profile&&supabaseUrl+'|'+profile.id
+  history.replaceState({},'',profile?.role==='admin'?'/admin':'/')
+  setAdmin(profile?.role==='admin')
   sessionStorage.removeItem('rupa-edit-log')
   sessionStorage.removeItem('rupa-request-id')
   setProfile(null);setStatus('signed_out')
   setBusy(true);setError('')
-  const {error:authError}=await client.auth.signOut({scope:'local'})
+  const {error:authError}=await client.auth.signOut({scope:'local'}).catch(()=>({error:true}))
+  if(owner)await clearOwnerSnapshot(owner)
   setBusy(false)
-  if(authError)setError(text('Sign-out failed. Please retry.','लगआउट भएन। फेरि प्रयास गर्नुहोस्।'))
+  if(authError){
+   sessionStorage.removeItem(sessionKey)
+   location.reload()
+  }
  }
 
  if(sharedWorkspace&&client&&status==='authenticated'&&profile){
@@ -167,9 +146,9 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
       <h1>{text(' Ward-level veterinary & AI services from farm doorstep to municipal review','घरदैलो पशु सेवा, कृत्रिम गर्भाधान र वडा १–७ को एकीकृत डिजिटल अभिलेख')}</h1>
       <p>{text('Installable field-ready PWA connecting farmers, licensed veterinary technicians and municipal administration across all 7 wards of Rupa Rural Municipality.','रूपा गाउँपालिकाका सातै वडाका किसान, इजाजतप्राप्त प्राविधिक र पशु सेवा शाखालाई जोड्ने मोबाइल तथा कम्प्युटरमै चल्ने एकीकृत प्रणाली।')}</p>
       <div className="portal-role-strip">
-       <span><Tractor size={15}/> {text('Farmer Portal','किसान पोर्टल')}</span>
-       <span><ClipboardPlus size={15}/> {text('Field Technician','प्राविधिक कार्यक्षेत्र')}</span>
-       <span><Landmark size={15}/> {text('Administration','प्रशासन र प्रतिवेदन')}</span>
+       {!admin&&<><span><Tractor size={15}/> {text('Farmer Portal','किसान पोर्टल')}</span>
+       <span><ClipboardPlus size={15}/> {text('Field Technician','प्राविधिक कार्यक्षेत्र')}</span></>}
+       {admin&&<span><Landmark size={15}/> {text('Administration','प्रशासन र प्रतिवेदन')}</span>}
       </div>
      </div>
      <div className="portal-hero-art">
@@ -197,28 +176,15 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
 
    <section className="auth-card" aria-live="polite">
     <div className="auth-card-head">
-     <span className="workspace-badge"><ShieldCheck size={14}/> {text('Invite-only secure access','निमन्त्रित सुरक्षित प्रवेश')}</span>
+     <span className="workspace-badge"><ShieldCheck size={14}/> {text('Secure access','सुरक्षित प्रवेश')}</span>
      <span className="offline-ready-pill"><WifiOff size={13}/> {text('Offline-ready PWA','अफलाइन मैत्री PWA')}</span>
     </div>
     {!client?<>
      <h2>{text('Secure sign-in is not configured','सुरक्षित लगइन सेटअप गरिएको छैन')}</h2>
      <p role="alert">{text('Set both the Supabase project URL and publishable key to enable sign-in. The app will not fall back to local workspaces while a Supabase setting is present.','लगइन सुरु गर्न Supabase प्रोजेक्ट URL र publishable key दुवै सेट गर्नुहोस्। Supabase सेटिङमध्ये कुनै एक दिइएको अवस्थामा एप स्थानीय कार्यक्षेत्रमा फर्कँदैन।')}</p>
     </>:status==='loading'?<p className="auth-loading">{text('Checking your session…','तपाईंको सत्र जाँच हुँदैछ…')}</p>:status==='signed_out'?<>
-     <h2>{text('Sign in to your workspace','आफ्नो कार्यक्षेत्रमा लगइन गर्नुहोस्')}</h2>
-     <p className="auth-subtitle">{text('Use your municipal account (Farmer, Technician or Administrator) via 6-digit email code or password.','प्रशासनले तोकेको किसान, प्राविधिक वा प्रशासक खाताबाट ६ अङ्कको इमेल कोड वा पासवर्ड प्रयोग गरी प्रवेश गर्नुहोस्।')}</p>
-     <AccountSignIn client={client} lang={lang}>
-      <form className="workspace-form" onSubmit={sendSignInLink}>
-       <label>{text('Invited email address','निमन्त्रित इमेल ठेगाना')}<input type="email" autoComplete="email" placeholder="name@example.org" required maxLength={254} value={email} disabled={codeSent||busy} onChange={event=>setEmail(event.target.value)} /></label>
-       {codeSent&&<label>{text('Six-digit verification code','६ अङ्कको प्रमाणीकरण कोड')}<input type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="000000" required value={otp} onChange={event=>setOtp(event.target.value.replace(/\D/g,'').slice(0,6))} /></label>}
-       {error&&<p role="alert" className="workspace-error">{error}</p>}
-       {message&&<p role="status" className="workspace-success">{message}</p>}
-       <button className="primary" disabled={busy||(codeSent&&otp.trim().length!==6)}>{busy?text('Please wait…','कृपया पर्खनुहोस्…'):codeSent?text('Verify & open workspace','कोड प्रमाणित गरी खोल्नुहोस्'):text('Send 6-digit verification code','६ अङ्कको कोड पठाउनुहोस्')}</button>
-       {codeSent&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setCodeSent(false);setOtp('');setMessage('');setError('')}}>{text('Use a different email','अर्को इमेल प्रयोग गर्नुहोस्')}</button>}
-      </form>
-     </AccountSignIn>
-     <div className="auth-role-hint">
-      <small>{text('Role & ward permissions are automatically loaded from your verified municipal profile after sign-in.','लगइन भएपछि तपाईंको भूमिका (किसान / प्राविधिक / प्रशासक) र तोकिएको वडा स्वतः खुल्नेछ।')}</small>
-     </div>
+     {error&&<p className="workspace-error" role="alert">{error}</p>}
+     <AccountSignIn key={String(admin)} client={client} lang={lang} admin={admin}/>
     </>:<>
      <h2>{text('You are signed in','तपाईं लगइन हुनुभयो')}</h2>
      <p>{profile?.full_name||text('Your account','तपाईंको खाता')} · {profile?.role}</p>

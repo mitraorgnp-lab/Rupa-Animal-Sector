@@ -3,7 +3,10 @@ import type {ServiceRate} from './supabaseTypes'
 import {supabaseKey,supabaseUrl} from './supabaseConfig'
 
 // Only public browser credentials belong in Vite's build-time environment.
-export const supabase=supabaseUrl&&supabaseKey?createClient(supabaseUrl,supabaseKey):null
+export const sessionKey='rupa-verified-'+supabaseUrl
+export const supabase=supabaseUrl&&supabaseKey?createClient(supabaseUrl,supabaseKey,{
+ auth:{detectSessionInUrl:false,storage:sessionStorage,storageKey:sessionKey}
+}):null
 
 export async function checkProjectConnection():Promise<'unconfigured'|'reachable'|'unavailable'>{
  if(!supabase)return 'unconfigured'

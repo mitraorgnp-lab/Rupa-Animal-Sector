@@ -6,7 +6,7 @@ create type public.log_status as enum ('pending','approved','rejected');
 create type public.animal_species as enum ('cow','buffalo','goat','other');
 create table public.profiles (
  id uuid primary key, full_name text, full_name_ne text, phone text unique,
- role public.user_role not null default 'technician', license_number text unique,
+ role public.user_role not null default 'farmer', license_number text unique,
  assigned_wards integer[] not null default '{}', is_active boolean not null default true,
  created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );

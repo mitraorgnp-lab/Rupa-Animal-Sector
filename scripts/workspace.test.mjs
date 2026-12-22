@@ -3,13 +3,15 @@ import {randomUUID as id} from 'node:crypto'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {setupSql} from './setup-sql.mjs'
+import {readFileSync} from 'node:fs'
 
 test('shared workspace enforces roles, transactions, retries and approval boundaries',async t=>{
  const db=new PGlite()
  t.after(()=>db.close())
- await db.exec(`create role anon;create role authenticated;
- create schema auth; create table auth.users(id uuid primary key,email text,phone text);
- create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('aal',current_setting('test.aal',true))$$;
+ await db.exec(`create role anon;create role authenticated;create role service_role;
+ create schema auth; create table auth.users(id uuid primary key,email text,phone text,email_confirmed_at timestamptz,raw_user_meta_data jsonb);
+ create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz default now());
+ create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('aal',current_setting('test.aal',true),'session_id',current_setting('test.uid',true))$$;
  create function auth.uid() returns uuid language sql stable as $$select current_setting('test.uid',true)::uuid$$;
  grant usage on schema auth to authenticated;
  create schema storage;
@@ -18,7 +20,8 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
  alter table storage.objects enable row level security;
  grant usage on schema storage to authenticated;
  grant select,insert on storage.objects to authenticated;`)
- await db.exec(setupSql())
+ // Exercise the upgrade against an already provisioned workspace.
+ await db.exec(setupSql().split('-- verified-login.sql')[0]+'commit;')
  const admin=id(),tech=id(),other=id(),farmer=id(),fid=id(),logId=id(),callId=id()
  async function login(uid){
   await db.exec("reset role;set test.uid='"+uid+"';set role authenticated")
@@ -30,6 +33,9 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
   await db.query('insert into auth.users values($1,$2)',[uid,uid+'@example.org'])
   if(uid!==farmer)await db.query('select rupa_private.provision($1,$2,$3,$4,null,$5)',[uid+'@example.org',role,role,wards,uid])
  }
+ await db.exec(readFileSync(new URL('../supabase/verified-login.sql',import.meta.url),'utf8'))
+ await db.exec(`insert into auth.sessions(id,user_id) select id,id from auth.users;
+  insert into rupa_private.verified_sessions(session_id,actor,account_role) select id,id,role from public.profiles;`)
  await login(admin)
  await send(admin,[cmd('rate',{type:'ai',amount:125}),cmd('settings',{radius:70})])
  await login(tech)
@@ -44,6 +50,7 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
  await assert.rejects(db.exec('update public.profiles set role=\'admin\''),/permission denied/)
  await db.exec('reset role')
  await db.query("select rupa_private.provision($1,'Farmer','farmer','{}',$2,null)",[farmer+'@example.org',fid])
+ await db.query("insert into rupa_private.verified_sessions(session_id,actor,account_role) values($1,$1,'farmer')",[farmer])
  await login(farmer)
  const call={id:callId,farmerId:fid,serviceType:'ai',applicantLocation:{lat:28,lng:84,accuracy:5},status:'pending'}
  await send(farmer,[cmd('call',call)])
