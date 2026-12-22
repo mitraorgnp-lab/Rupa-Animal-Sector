@@ -152,9 +152,11 @@ export function validateRegistrationValues(values:RegistrationFormValues,lang:'e
   errors.phone=phoneError
  }
 
- const wardNum=Number(values.ward)
- if(!values.ward||!Number.isInteger(wardNum)||wardNum<1||wardNum>7){
-  errors.ward=tr('Select a valid ward number (1–7).','वडा नम्बर (१–७) छान्नुहोस्।')
+ if(values.role==='farmer'){
+  const wardNum=Number(values.ward)
+  if(!values.ward||!Number.isInteger(wardNum)||wardNum<1||wardNum>7){
+   errors.ward=tr('Select a valid ward number (1–7).','वडा नम्बर (१–७) छान्नुहोस्।')
+  }
  }
 
  const tole=values.tole.trim()

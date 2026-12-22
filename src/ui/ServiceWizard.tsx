@@ -44,7 +44,7 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
  const [linkedRequestId,setLinkedRequestId]=useState(existing?.requestId||initialRequest?.id||'')
  const [species,setSpecies]=useState(existing?.species||preset?.species||'cow'),[tag,setTag]=useState(existing?.animalTag||initialRequest?.animalTag||preset?.animalTag||'')
  const [type,setType]=useState<ServiceType>(existing?.type||initialRequest?.serviceType||preset?.type||'ai'),[date,setDate]=useState(existing?.date||localDate())
- const [feedback,setFeedback]=useState(existing?.feedback||'completed')
+ const feedback='completed'
  const [details,setDetails]=useState<Details>(()=>Object.fromEntries(detailKeys.map(k=>[k,existing?.[k]||(k==='notes'?initialRequest?.notes||'':'')])) as Details)
  const [gps,setGps]=useState<VerifiedGeoPoint|null>(
   existing?.lat!=null&&existing.lng!=null
@@ -359,7 +359,6 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
  {step===2&&<><h2>{tr('सेवाको विवरण','Service details')}</h2><div className="easy-choices">{serviceTypes.map(k=><button type="button" key={k} aria-pressed={type===k} className={type===k?'easy-choice selected':'easy-choice'} onClick={()=>setType(k)}><img className="service-art" src={'/services/'+k+'.svg'} alt=""/>{t(k)}</button>)}</div>
  <label>{t('date')}<input type="date" max={localDate()} value={date} onChange={e=>setDate(e.target.value)}/></label>
  {type==='ai'&&<>{detail('breed',true)}{detail('bull',true)}</>}{type==='vaccination'&&<>{detail('vaccine',true)}{detail('dose',true)}</>}{type==='treatment'&&<>{detail('symptoms',true)}{detail('medicine',true)}</>}
- <fieldset><legend>{tr('भ्रमण प्रतिक्रिया','Visit feedback')}</legend><div className="easy-choices">{[['completed',tr('सम्पन्न','Completed')],['follow_up',tr('पुनः भ्रमण आवश्यक','Follow-up needed')],['not_completed',tr('सम्पन्न भएन','Not completed')]].map(([value,label])=><button type="button" key={value} aria-pressed={feedback===value} className={feedback===value?'easy-choice selected':'easy-choice'} onClick={()=>setFeedback(value)}>{label}</button>)}</div></fieldset>
  {detail('notes')}</>}
  {step===3&&<><h2>{tr('विवरण जाँच्नुहोस्','Review details')}</h2><dl className="wizard-summary"><div><dt>{t('farmer')}</dt><dd>{displayName(selected,lang)}</dd></div><div><dt>{t('animals')}</dt><dd>{tag||'—'} · {species==='cow'?tr('गाई','Cow'):species==='buffalo'?tr('भैंसी','Buffalo'):tr('बाख्रा','Goat')}</dd></div><div><dt>{t('service')}</dt><dd>{t(type)}</dd></div><div><dt>{t('date')}</dt><dd>{date}</dd></div>{visibleDetails.filter(k=>details[k]).map(k=><div key={k}><dt>{t(k)}</dt><dd>{details[k]}</dd></div>)}</dl>
  <AiDateSummary log={{type,species,date,feedback}} lang={lang}/>

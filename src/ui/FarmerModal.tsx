@@ -15,6 +15,7 @@ export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose
  const {setState,t,notify,lang,shared,state,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const user=state.users.find(u=>u.id===activeUserId)
+ const wardLockedByTech=Boolean(existing&&user?.role==='technician')
  const wards=shared&&user?.role==='technician'?user.wards:[1,2,3,4,5,6,7]
  const [animals,setAnimals]=useState<AnimalRecord[]>(()=>initialAnimals(existing))
  const [newTag,setNewTag]=useState('')
@@ -67,7 +68,7 @@ export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose
   const phone=String(f.get('phone')||'').trim()
   const cleanPhone=normalizePhone(phone)
   const tole=String(f.get('tole')||'').trim()
-  const ward=Number(f.get('ward'))
+  const ward=wardLockedByTech&&existing?existing.ward:Number(f.get('ward'))
   if(!name||!Number.isInteger(ward)||!wards.includes(ward)){
    setError(t('invalid'))
    return
@@ -132,9 +133,10 @@ export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose
    </label>)}
    <label>
     {t('ward')}
-    <select name="ward" required defaultValue={existing?.ward??wards[0]}>
+    <select name="ward" required disabled={wardLockedByTech} defaultValue={existing?.ward??wards[0]}>
      {wards.map(n=><option key={n} value={n}>{wardLabel(n,lang)}</option>)}
     </select>
+    {wardLockedByTech&&<small>{tr('किसानको वडा दर्ताकै समयमा तय भएको छ (प्राविधिकले बदल्न मिल्दैन)।','Farmer ward is fixed from registration and cannot be changed by technicians.')}</small>}
    </label>
    <fieldset className="animal-editor">
     <legend>{tr('दर्ता गरिएका पशुहरू','Registered animals')} ({animals.length})</legend>

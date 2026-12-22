@@ -1,11 +1,11 @@
-/* Modern Minimal Two-Column Login & Registration Portal + Local Workspace Start */
+/* Rupa Valley Harvest & Meadow — Two-Column Login & Registration Portal (Zero Gradients) */
 .portal-page{
  min-height:100dvh;
  display:flex;
  align-items:center;
  justify-content:center;
- background:radial-gradient(ellipse at 15% 10%,#e2f2e8 0,transparent 42rem),linear-gradient(150deg,#f5f8f6,#eaf2ed);
- color:#1e293b;
+ background:#f4f1e8;
+ color:#1b2822;
  padding:clamp(1rem,2.8vw,2.25rem);
 }
 
@@ -16,24 +16,23 @@
  grid-template-columns:minmax(320px,1.05fr) minmax(320px,1fr);
  gap:clamp(1.25rem,2.5vw,2rem);
  background:#ffffff;
- border:1px solid #dce7e0;
- border-radius:28px;
+ border:1.5px solid #e2ddd0;
+ border-radius:22px;
  padding:clamp(1rem,2vw,1.5rem);
- box-shadow:0 20px 50px rgba(15,52,38,.08);
+ box-shadow:0 6px 24px rgba(26,42,33,.07);
  align-items:stretch;
 }
 
-/* Left Section: Fixed-track rectangular panel so logo, illustration & badges never shift across languages */
+/* Left Section: Deep Himalayan Pine with warm marigold accents & locked heights */
 .portal-left-panel{
  display:grid;
  grid-template-rows:56px 252px 1fr;
  align-content:start;
  gap:1.35rem;
- border-radius:22px;
+ border-radius:16px;
  padding:clamp(1.5rem,3vw,2.25rem);
  color:#ffffff;
- background:radial-gradient(circle at 82% 16%,rgba(34,197,142,.26) 0,transparent 54%),linear-gradient(145deg,#064e3b,#065f46 58%,#0b7a5a);
- box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
+ background:#164432;
  min-width:0;
 }
 
@@ -65,11 +64,11 @@
  display:block;
  height:18px;
  line-height:18px;
- font-size:.71rem;
- font-weight:700;
+ font-size:.72rem;
+ font-weight:750;
  letter-spacing:.04em;
  text-transform:uppercase;
- color:#a7f3d0;
+ color:#f7d87c;
  margin-bottom:.1rem;
  white-space:nowrap;
  overflow:hidden;
@@ -150,14 +149,14 @@
  justify-content:flex-start;
  gap:.35rem;
  height:34px;
- font-size:.74rem;
+ font-size:.75rem;
  line-height:1;
  font-weight:650;
- color:#ecfdf5;
- background:rgba(255,255,255,.12);
- border:1px solid rgba(255,255,255,.18);
+ color:#fef9e7;
+ background:#215843;
+ border:1px solid #35765c;
  border-radius:999px;
- padding:0 .72rem;
+ padding:0 .75rem;
  white-space:nowrap;
  overflow:hidden;
  text-overflow:ellipsis;
@@ -165,6 +164,7 @@
 
 .portal-brand-badges span svg{
  flex-shrink:0;
+ color:#f4b731;
 }
 
 /* Right Section: Top-anchored fixed slots so toggle, inputs & icons never shift across languages */
@@ -193,16 +193,16 @@
  align-items:center;
  justify-content:center;
  height:32px;
- width:126px;
+ width:132px;
  flex-shrink:0;
- background:#ecfdf5;
- color:#065f46;
- border:1px solid #c6e6d5;
+ background:#e6f6ec;
+ color:#145c39;
+ border:1px solid #b8e0c7;
  border-radius:999px;
  padding:0 .65rem;
- font-size:.76rem;
+ font-size:.77rem;
  line-height:1;
- font-weight:700;
+ font-weight:750;
  letter-spacing:.02em;
  white-space:nowrap;
  overflow:hidden;
@@ -278,31 +278,31 @@
  width:100%;
  height:46px;
  min-height:46px;
- border:1.5px solid #cbd5e1;
- border-radius:12px;
+ border:1.5px solid #d5cfc0;
+ border-radius:11px;
  padding:.55rem .9rem;
- background:#f8fafc;
- color:#0f172a;
- font-size:.9rem;
+ background:#faf8f3;
+ color:#16261f;
+ font-size:.92rem;
  line-height:1.25;
  transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease;
 }
 
 .portal-field input::placeholder{
- color:#94a3b8;
+ color:#8a948e;
 }
 
 .portal-field input:hover:not(:disabled),
 .portal-field select:hover:not(:disabled){
- border-color:#94a3b8;
+ border-color:#9cb8a8;
 }
 
 .portal-field input:focus,
 .portal-field select:focus{
  outline:none;
  background:#ffffff;
- border-color:#059669;
- box-shadow:0 0 0 3.5px rgba(5,150,105,.15);
+ border-color:#17784c;
+ box-shadow:0 0 0 3px rgba(23,120,76,.16);
 }
 
 .portal-field.has-error input,
@@ -392,6 +392,34 @@
  animation:field-reveal .2s ease-out;
 }
 
+.captcha-field label{
+ display:inline-flex;
+ align-items:center;
+ gap:.35rem;
+}
+
+.captcha-visual-row{
+ display:flex;
+ align-items:center;
+ gap:.6rem;
+ flex-wrap:wrap;
+}
+
+.captcha-img{
+ display:block;
+ width:200px;
+ height:52px;
+ border-radius:10px;
+ border:1.5px solid #d5cebd;
+ background:#f7f4eb;
+}
+
+.captcha-refresh-btn{
+ min-height:42px!important;
+ height:42px;
+ font-size:.82rem;
+}
+
 @keyframes field-reveal{
  from{opacity:0;transform:translateY(-4px)}
  to{opacity:1;transform:translateY(0)}
@@ -404,14 +432,13 @@
  min-height:48px;
  padding:0 2.75rem;
  margin-top:.25rem;
- border-radius:12px;
- background:linear-gradient(135deg,#065f46,#059669);
+ border-radius:11px;
+ background:#17784c;
  color:#ffffff;
- font-size:.92rem;
+ font-size:.94rem;
  line-height:1;
- font-weight:700;
+ font-weight:750;
  white-space:nowrap;
- box-shadow:0 6px 16px rgba(6,95,70,.2);
 }
 
 .portal-submit-btn svg{
@@ -423,7 +450,7 @@
 }
 
 .portal-submit-btn:hover:not(:disabled){
- background:linear-gradient(135deg,#064e3b,#047857);
+ background:#125f3c;
 }
 
 .portal-switch-row{
@@ -484,13 +511,13 @@
 }
 
 /* Preserved Local Demo WorkspaceStart styles */
-.workspace-start{min-height:100vh;background:linear-gradient(155deg,#f7faf5,#e8f3ec);color:#16362c;padding:clamp(.9rem,2.5vw,2rem) clamp(1rem,3vw,2.4rem) 2.5rem;border-top:4px solid #065f46}
-.workspace-brand{display:flex;align-items:center;justify-content:space-between;gap:1rem;max-width:1240px;min-height:76px;margin:0 auto;padding-bottom:1rem;border-bottom:1px solid #cde0d4;flex-wrap:wrap}
-.civic-kicker{display:block;height:16px;line-height:16px;font-size:.7rem;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#087657;white-space:nowrap}
+.workspace-start{min-height:100vh;background:#f5f6f3;color:#1c2420;padding:clamp(.9rem,2.5vw,2rem) clamp(1rem,3vw,2.4rem) 2.5rem;border-top:3px solid #15543e}
+.workspace-brand{display:flex;align-items:center;justify-content:space-between;gap:1rem;max-width:1240px;min-height:76px;margin:0 auto;padding-bottom:1rem;border-bottom:1px solid #d7e0da;flex-wrap:wrap}
+.civic-kicker{display:block;height:16px;line-height:16px;font-size:.7rem;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#1b6548;white-space:nowrap}
 .portal-top-meta{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
-.portal-date-pill{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-width:236px;height:38px;background:#ffffffcc;border:1px solid #c6dcd0;color:#184a38;border-radius:99px;padding:0 .8rem;font-size:.78rem;line-height:1;font-weight:650;white-space:nowrap}
+.portal-date-pill{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-width:236px;height:38px;background:#ffffff;border:1px solid #d5e0d9;color:#1f382d;border-radius:99px;padding:0 .8rem;font-size:.78rem;line-height:1;font-weight:650;white-space:nowrap}
 .portal-date-pill svg{flex-shrink:0}
-.portal-hero-card{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(190px,.85fr);gap:1rem;align-items:center;background:linear-gradient(128deg,#054a38,#076b4f 68%,#0b825f);color:#fff;border-radius:22px;padding:clamp(1.2rem,2.6vw,1.75rem);margin-bottom:1.4rem;min-height:260px}
+.portal-hero-card{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(190px,.85fr);gap:1rem;align-items:center;background:#15543e;color:#fff;border-radius:16px;padding:clamp(1.2rem,2.6vw,1.75rem);margin-bottom:1.4rem;min-height:260px}
 .portal-hero-copy{display:grid;gap:.65rem;justify-items:start}
 .portal-hero-copy h1{font-size:clamp(1.35rem,2.3vw,1.95rem);line-height:1.26;min-height:2.55em;font-weight:800;margin:0;color:#fff}
 .portal-hero-copy p{margin:0;color:#dcf4e5;font-size:.9rem;line-height:1.54;min-height:3.15em}
@@ -633,4 +660,27 @@
  .portal-hero-card{
   grid-template-columns:1fr;
  }
+}
+
+/* Nepali optical scaling inside Login/Register portal (preserves locked box heights!) */
+:root[lang="ne"] .portal-kicker{font-size:.82rem}
+:root[lang="ne"] .portal-brand-title{font-size:clamp(1.12rem,1.55vw,1.32rem)}
+:root[lang="ne"] .portal-welcome-copy h1{font-size:clamp(1.24rem,1.75vw,1.5rem)}
+:root[lang="ne"] .portal-welcome-copy p{font-size:.92rem;line-height:1.54}
+:root[lang="ne"] .portal-brand-badges span{font-size:.82rem}
+:root[lang="ne"] .portal-mode-tag{font-size:.86rem}
+:root[lang="ne"] .portal-form-header h2{font-size:clamp(1.48rem,2.1vw,1.76rem)}
+:root[lang="ne"] .portal-form-subtitle{font-size:.92rem;line-height:1.5}
+:root[lang="ne"] .portal-field label{font-size:.92rem}
+:root[lang="ne"] .portal-field input,
+:root[lang="ne"] .portal-field select{font-size:.98rem}
+:root[lang="ne"] .portal-submit-btn{font-size:1rem}
+:root[lang="ne"] .portal-switch-row{font-size:.92rem}
+:root[lang="ne"] .field-error{font-size:.88rem}
+:root[lang="ne"] .password-rules em{font-size:.8rem}
+@media(max-width:520px){
+ :root[lang="ne"] .portal-welcome-copy h1{font-size:1.12rem}
+ :root[lang="ne"] .portal-welcome-copy p{font-size:.84rem;line-height:1.48}
+ :root[lang="ne"] .portal-brand-badges span{font-size:.74rem}
+ :root[lang="ne"] .portal-form-subtitle{font-size:.88rem}
 }

@@ -11,8 +11,9 @@ import {
  isFlaggedCompletion
 } from '../src/lib/technicianRequests.ts'
 
-const house={lat:28.14500,lng:84.11200,accuracy:8}
-const atHouse={lat:28.14515,lng:84.11200,accuracy:9}
+const house={lat:28.14500,lng:84.11200,accuracy:5}
+// ~5.6 m north (inside default 10 m auto-approval range)
+const atHouse={lat:28.14505,lng:84.11200,accuracy:5}
 // ~4.5 km away (another ward in Rupa Rural Municipality)
 const otherWard={lat:28.18500,lng:84.11200,accuracy:10}
 
@@ -38,6 +39,14 @@ test('Android OS mock location is hard-blocked even inside house radius and even
  })
  assert.equal(blockedNormal.ok,false)
  if(!blockedNormal.ok)assert.equal(blockedNormal.reason,'mock_location_detected')
+
+ // Pending out-of-range submission MUST NOT bypass OS-detected fake GPS either.
+ const blockedPending=completeTechnicianRequest(req,'tech-1',atHouse,'2026-12-20T09:15:00Z',{
+  integrity:spoofedIntegrity,
+  submitPendingWhenOutOfRange:true
+ })
+ assert.equal(blockedPending.ok,false)
+ if(!blockedPending.ok)assert.equal(blockedPending.reason,'mock_location_detected')
 
  // Problem override MUST NOT bypass OS-detected fake GPS.
  const blockedOverride=completeTechnicianRequest(req,'tech-1',atHouse,'2026-12-20T09:15:00Z',{

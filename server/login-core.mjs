@@ -83,8 +83,10 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
    typeof password!=='string'||!password.length||password.length>1024)return fail('credentials')
   const id=identifier.trim()
   if(action==='register'){
+   const isTechReg=requestedRole==='technician'
+   const hasValidWard=Number.isInteger(ward)&&ward>=1&&ward<=7
    if(admin||!emailPattern.test(id)||typeof name!=='string'||!name.trim()||name.length>100||
-    !Number.isInteger(ward)||ward<1||ward>7)return fail('registration')
+    (!isTechReg&&!hasValidWard))return fail('registration')
    if(!isValidRegistrationPassword(password))return fail('weak_password')
    if(confirmPassword!==undefined&&(typeof confirmPassword!=='string'||confirmPassword!==password))return fail('registration')
    const cleanPhone=normalizePhone10(phone)
@@ -109,10 +111,10 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
    if(taken)return fail('duplicate_phone')
    const meta={
     full_name:name.trim(),
-    ward,
+    ...(hasValidWard&&!isTechReg?{ward}:{}),
     phone:cleanPhone,
     ...(cleanTole?{tole:cleanTole}:{}),
-    ...(requestedRole==='technician'?{requested_role:'technician',requested_license:cleanLicense}:{})
+    ...(isTechReg?{requested_role:'technician',requested_license:cleanLicense}:{})
    }
    const {data,error}=await auth.signUp({email:id,password,options:{data:meta}})
    if(data?.session)await auth.signOut({scope:'local'})

@@ -10,6 +10,8 @@ import {
  type RegistrationFormValues,
  type RegistrationRole
 } from '../lib/authValidation'
+import {createCaptchaChallenge,verifyCaptchaAnswer,type CaptchaChallenge} from '../lib/captcha'
+import {CaptchaField} from './CaptchaField'
 import {PasswordField} from './PasswordField'
 import type {Language} from './store'
 
@@ -47,12 +49,22 @@ export function RegisterForm({
  const tr=(en:string,ne:string)=>lang==='ne'?ne:en
  const [values,setValues]=useState<RegistrationFormValues>(initialValues)
  const [errors,setErrors]=useState<RegistrationFieldErrors>({})
+ const [captcha,setCaptcha]=useState<CaptchaChallenge>(()=>createCaptchaChallenge())
+ const [captchaInput,setCaptchaInput]=useState('')
+ const [captchaError,setCaptchaError]=useState('')
+
+ function refreshCaptcha(){
+  setCaptcha(createCaptchaChallenge())
+  setCaptchaInput('')
+  setCaptchaError('')
+ }
 
  function updateField<K extends keyof RegistrationFormValues>(key:K,value:RegistrationFormValues[K]){
   onClearServerFieldError?.(key)
   setValues(prev=>{
    const next={...prev,[key]:value}
    if(key==='role'&&value==='farmer')next.licenseNumber=''
+   if(key==='role'&&value==='technician')next.ward=''
    return next
   })
   if(key==='phone'){
@@ -61,9 +73,10 @@ export function RegisterForm({
    return
   }
   setErrors(prev=>{
-   if(!prev[key]&&!(key==='role'&&prev.licenseNumber)&&!(key==='password'&&prev.confirmPassword))return prev
+   if(!prev[key]&&!(key==='role'&&(prev.licenseNumber||prev.ward))&&!(key==='password'&&prev.confirmPassword))return prev
    const next={...prev,[key]:undefined}
    if(key==='role'&&value==='farmer')next.licenseNumber=undefined
+   if(key==='role'&&value==='technician')next.ward=undefined
    if(key==='password'&&prev.confirmPassword)next.confirmPassword=undefined
    return next
   })
@@ -77,16 +90,29 @@ export function RegisterForm({
  function handleSubmit(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault()
   const validation=validateRegistrationValues(values,lang)
-  if(!validation.ok){
+  const captchaOk=verifyCaptchaAnswer(captcha.code,captchaInput)
+  if(!captchaOk){
+   setCaptchaError(captchaInput.trim()
+    ?tr('CAPTCHA code did not match. Try the new code shown.','क्याप्चा कोड मिलेन। नयाँ देखिएको कोड लेख्नुहोस्।')
+    :tr('Please enter the CAPTCHA verification code.','कृपया क्याप्चा प्रमाणीकरण कोड लेख्नुहोस्।'))
+   setCaptcha(createCaptchaChallenge())
+   setCaptchaInput('')
+  }else{
+   setCaptchaError('')
+  }
+  if(!validation.ok||!captchaOk){
    setErrors(validation.errors)
    return
   }
   setErrors({})
+  setCaptcha(createCaptchaChallenge())
+  setCaptchaInput('')
   void onSubmit({
    ...values,
    fullName:values.fullName.trim(),
    email:values.email.trim(),
    phone:normalizePhone(values.phone),
+   ward:values.role==='farmer'?values.ward:'',
    tole:values.tole.trim(),
    licenseNumber:values.role==='technician'?values.licenseNumber.trim():''
   })
@@ -174,8 +200,8 @@ export function RegisterForm({
     {phoneError&&<small id="reg-phone-error" className="field-error" role="alert">{phoneError}</small>}
    </div>
 
-   {/* 4. Ward Number */}
-   <div className={'portal-field '+(errors.ward?'has-error':'')}>
+   {/* 4. Ward Number (Farmer only — Technicians have wards assigned by Admin on approval) */}
+   {!isTechnician?<div className={'portal-field '+(errors.ward?'has-error':'')}>
     <label htmlFor="reg-ward">{tr('Ward Number','वडा नम्बर')}</label>
     <select
      id="reg-ward"
@@ -192,7 +218,9 @@ export function RegisterForm({
      {[1,2,3,4,5,6,7].map(n=><option key={n} value={String(n)}>{wardLabel(n,lang)}</option>)}
     </select>
     {errors.ward&&<small id="reg-ward-error" className="field-error" role="alert">{errors.ward}</small>}
-   </div>
+   </div>:<p className="field-hint">
+    {tr('Wards (individual 1–7 or All) will be assigned by Administration when approving your technician account.','तपाईंको प्राविधिक खाता स्वीकृत गर्दा प्रशासनले वडा (१–७ वा सबै) तोक्नेछ।')}
+   </p>}
 
    {/* 5. Tole / Address */}
    <div className={'portal-field '+(errors.tole?'has-error':'')}>
@@ -288,6 +316,17 @@ export function RegisterForm({
     />
     {errors.licenseNumber&&<small id="reg-license-error" className="field-error" role="alert">{errors.licenseNumber}</small>}
    </div>}
+
+   {/* 10. Human Verification CAPTCHA (Register only, never on Login) */}
+   <CaptchaField
+    lang={lang}
+    challenge={captcha}
+    value={captchaInput}
+    error={captchaError}
+    disabled={busy}
+    onChange={val=>{setCaptchaInput(val);if(captchaError)setCaptchaError('')}}
+    onRefresh={refreshCaptcha}
+   />
 
    <button type="submit" className="portal-submit-btn" disabled={busy}>
     <UserPlus size={18}/>

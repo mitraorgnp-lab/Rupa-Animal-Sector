@@ -139,7 +139,7 @@ export function AccountSignIn({
    name:values.fullName,
    identifier:values.email,
    phone:values.phone,
-   ward:Number(values.ward),
+   ward:values.role==='farmer'?Number(values.ward):undefined,
    tole:values.tole,
    requestedRole:values.role,
    password:values.password,

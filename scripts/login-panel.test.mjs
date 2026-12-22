@@ -17,7 +17,7 @@ test('Login and Registration portal views, field order, conditional license, and
    assert.match(html,/name="identifier"/)
    assert.match(html,/type="password"/)
    assert.match(html,/aria-label="Show password"/)
-   assert.doesNotMatch(html,/<select|name="code"|name="requestedRole"|name="licenseNumber"/)
+   assert.doesNotMatch(html,/<select|name="code"|name="requestedRole"|name="licenseNumber"|name="captcha"/)
    assert.equal(html.includes('Register'),!admin)
    assert.equal(html.includes('Administrator Login'),admin)
   }
@@ -43,6 +43,7 @@ test('Login and Registration portal views, field order, conditional license, and
   }
   assert.match(html,/<option value="farmer" selected="">Farmer<\/option>/)
   assert.doesNotMatch(html,/name="licenseNumber"/)
+  assert.match(html,/name="captcha"/)
   assert.match(html,/Already have an account\?/)
  })
 
@@ -156,7 +157,6 @@ test('Login and Registration portal views, field order, conditional license, and
    name:'Bikash Thapa',
    identifier:'bikash@example.org',
    phone:'9812345678',
-   ward:4,
    tole:'Bazar Tole',
    requestedRole:'technician',
    password:'Strong12',
@@ -166,7 +166,6 @@ test('Login and Registration portal views, field order, conditional license, and
   assert.deepEqual(validTech,{registered:true})
   assert.deepEqual(lastMeta,{
    full_name:'Bikash Thapa',
-   ward:4,
    phone:'9812345678',
    tole:'Bazar Tole',
    requested_role:'technician',

@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {FileSpreadsheet,Printer} from 'lucide-react'
 import {useApp,displayName} from './store'
 import {localDate,serviceTypes} from '../data/records'
-import {formatBilingualDate} from '../lib/nepaliDates'
+import {formatBilingualDate,recentBsMonths} from '../lib/nepaliDates'
 import {buildMunicipalReport,buildTechnicianReportCsv,buildWardReportCsv} from '../lib/reports'
 
 function downloadCsv(filename:string,lines:string[]){
@@ -13,7 +13,8 @@ function downloadCsv(filename:string,lines:string[]){
 export function ServiceAnalytics(){
  const {state,t,lang}=useApp()
  const today=localDate()
- const [from,setFrom]=useState(today.slice(0,7)+'-01'),[to,setTo]=useState(today),[ward,setWard]=useState('all')
+ const bsPresets=recentBsMonths(today,3)
+ const [from,setFrom]=useState(bsPresets[0].startAd),[to,setTo]=useState(bsPresets[0].endAd),[ward,setWard]=useState('all')
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const report=buildMunicipalReport(
   state.farmers,
@@ -39,6 +40,16 @@ export function ServiceAnalytics(){
     <button type="button" className="secondary compact" onClick={exportTechCsv}><FileSpreadsheet size={16}/>{tr('प्राविधिक CSV','Technician CSV')}</button>
     <button type="button" className="secondary compact" onClick={()=>window.print()}><Printer size={16}/>{t('print')}</button>
    </div>
+  </div>
+  <div className="chips">
+   {bsPresets.map((p,i)=><button
+    type="button"
+    key={p.slug}
+    className={from===p.startAd&&to===p.endAd?'chip chosen':'chip'}
+    onClick={()=>{setFrom(p.startAd);setTo(p.endAd)}}
+   >
+    {i===0?tr('यो महिना','This BS month'):i===1?tr('गत महिना','Last BS month'):tr('२ महिना अघि','2 months ago')} · {lang==='ne'?p.labelNe:p.labelEn}
+   </button>)}
   </div>
   <div className="filter-grid">
    <label>{t('from')}<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>

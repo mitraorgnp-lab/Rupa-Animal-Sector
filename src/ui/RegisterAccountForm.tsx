@@ -1,0 +1,337 @@
+import {useState} from 'react'
+import {UserPlus} from 'lucide-react'
+import {wardLabel,type Farmer,type User} from '../data/records'
+import {
+ checkPasswordStrength,
+ getPhoneError,
+ isValidEmail,
+ normalizePhone
+} from '../lib/authValidation'
+import {broadcastWorkspaceUpdate} from '../lib/liveSync'
+import {PasswordField} from './PasswordField'
+import {WardSelector} from './WardSelector'
+import {id,useApp} from './store'
+
+interface RegisterAccountFormProps {
+ role:'farmer'|'technician'|'admin'
+ onCreated?:(user:User,farmer?:Farmer)=>void
+ title?:string
+}
+
+export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormProps){
+ const {state,setState,lang,notify,shared}=useApp()
+ const tr=(ne:string,en:string)=>lang==='ne'?ne:en
+ const [busy,setBusy]=useState(false)
+ const [fullName,setFullName]=useState('')
+ const [fullNameNe,setFullNameNe]=useState('')
+ const [username,setUsername]=useState('')
+ const [phone,setPhone]=useState('')
+ const [phoneError,setPhoneError]=useState<string|undefined>(undefined)
+ const [ward,setWard]=useState('1')
+ const [wards,setWards]=useState<number[]>(role==='admin'?[1,2,3,4,5,6,7]:[])
+ const [tole,setTole]=useState('')
+ const [tags,setTags]=useState('')
+ const [licenseNumber,setLicenseNumber]=useState('')
+ const [password,setPassword]=useState('')
+ const [confirmPassword,setConfirmPassword]=useState('')
+ const [error,setError]=useState('')
+ const [success,setSuccess]=useState('')
+
+ const strength=checkPasswordStrength(password)
+
+ function onPhoneChange(val:string){
+  setPhone(val)
+  setPhoneError(getPhoneError(val,lang,true))
+  if(error)setError('')
+ }
+
+ async function handleSubmit(e:React.FormEvent){
+  e.preventDefault()
+  if(busy)return
+  setError('')
+  setSuccess('')
+
+  const cleanName=fullName.trim()
+  if(cleanName.length<2||cleanName.length>100){
+   setError(tr('पूरा नाम कम्तीमा २ अक्षरको लेख्नुहोस्।','Enter a full name (2–100 characters).'))
+   return
+  }
+
+  const cleanUser=username.trim().toLowerCase()
+  if(!cleanUser||cleanUser.length<2||cleanUser.length>254||(cleanUser.includes('@')&&!isValidEmail(cleanUser))||(shared&&!isValidEmail(cleanUser))){
+   setError(shared
+    ?tr('मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।','Enter a valid email address (e.g. name@example.com).')
+    :tr('मान्य इमेल वा प्रयोगकर्ता नाम लेख्नुहोस्।','Enter a valid email or username (at least 2 characters).'))
+   return
+  }
+
+  const pErr=getPhoneError(phone,lang,false)
+  if(pErr){
+   setPhoneError(pErr)
+   setError(pErr)
+   return
+  }
+  const cleanPhone=normalizePhone(phone)
+
+  if(state.users.some(u=>normalizePhone(u.phone)===cleanPhone)){
+   const dup=tr(
+    'यो मोबाइल नम्बरबाट पहिले नै खाता दर्ता भइसकेको छ। एउटा फोन नम्बरबाट एउटा मात्र खाता दर्ता गर्न मिल्छ।',
+    'This phone number is already registered to another account. One phone number can register only one account.'
+   )
+   setPhoneError(dup)
+   setError(dup)
+   return
+  }
+
+  if(state.users.some(u=>u.email.toLowerCase()===cleanUser)){
+   setError(tr('यो इमेल वा प्रयोगकर्ता नाम पहिले नै दर्ता छ।','This email / username is already registered.'))
+   return
+  }
+
+  if(!strength.valid){
+   setError(tr('पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','Password must be at least 8 characters with both letters and numbers.'))
+   return
+  }
+  if(confirmPassword!==password){
+   setError(tr('पासवर्ड र पुष्टि पासवर्ड मिलेन।','Confirm password does not match password.'))
+   return
+  }
+
+  let assignedWards:number[]=[1,2,3,4,5,6,7]
+  let cleanTole=''
+  let cleanLicense=''
+
+  if(role==='farmer'){
+   const wardNum=Number(ward)
+   if(!Number.isInteger(wardNum)||wardNum<1||wardNum>7){
+    setError(tr('मान्य वडा नम्बर (१–७) छान्नुहोस्।','Select a valid ward (1–7).'))
+    return
+   }
+   cleanTole=tole.trim()
+   if(!cleanTole){
+    setError(tr('टोल / ठेगाना आवश्यक छ।','Tole / address is required.'))
+    return
+   }
+   if(state.farmers.some(f=>normalizePhone(f.phone)===cleanPhone)){
+    const dup=tr('यो मोबाइल नम्बर अर्को किसानको नाममा दर्ता छ।','This phone number is already registered to another farmer.')
+    setPhoneError(dup)
+    setError(dup)
+    return
+   }
+   assignedWards=[wardNum]
+  }else if(role==='technician'){
+   cleanLicense=licenseNumber.trim()
+   if(!cleanLicense||cleanLicense.length<2){
+    setError(tr('प्राविधिकको इजाजतपत्र (लाइसेन्स) नम्बर अनिवार्य छ।','Inseminator license number is required.'))
+    return
+   }
+   if(state.users.some(u=>u.licenseNumber?.toLowerCase()===cleanLicense.toLowerCase())){
+    setError(tr('यो लाइसेन्स नम्बर पहिले नै दर्ता छ।','This license number is already registered.'))
+    return
+   }
+   if(!wards.length){
+    setError(tr('सबै वडा वा कम्तीमा १ वटा वडा तोक्नुहोस्।','Assign All wards or at least one ward (1–7).'))
+    return
+   }
+   assignedWards=wards
+  }
+
+  if(shared&&role!=='admin'){
+   setBusy(true)
+   try{
+    const response=await fetch('/api/auth',{
+     method:'POST',
+     headers:{'Content-Type':'application/json','X-Rupa-Login':'1'},
+     body:JSON.stringify({
+      action:'register',
+      name:cleanName,
+      identifier:cleanUser,
+      phone:cleanPhone,
+      ward:role==='farmer'?assignedWards[0]:undefined,
+      tole:cleanTole||undefined,
+      requestedRole:role,
+      password,
+      confirmPassword,
+      licenseNumber:role==='technician'?cleanLicense:undefined
+     })
+    })
+    const result=await response.json()
+    if(result.error){
+     const errMap:Record<string,string>={
+      duplicate_phone:tr('यो मोबाइल नम्बरबाट पहिले नै खाता दर्ता भइसकेको छ।','This phone number is already registered to another account.'),
+      invalid_phone:tr('फोन नम्बर ठीक १० अङ्कको हुनुपर्छ।','Phone number must be exactly 10 digits.'),
+      duplicate_email:tr('यो इमेल ठेगाना पहिले नै दर्ता छ।','This email address is already registered.'),
+      weak_password:tr('पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','Password must be at least 8 characters with letters and numbers.')
+     }
+     const msg=errMap[result.error]||tr('दर्ता पूरा हुन सकेन। विवरण र सर्भर सेटअप जाँच्नुहोस्।','Could not complete registration. Check details and backend setup.')
+     if(result.error==='duplicate_phone'||result.error==='invalid_phone')setPhoneError(msg)
+     setError(msg)
+     return
+    }
+    const okMsg=role==='farmer'
+     ?tr(`किसान खाता दर्ता भयो (${cleanUser})। इमेल पुष्टिपछि सिधै लगइन गर्न मिल्छ।`,`Farmer account registered (${cleanUser}). They can log in once email is confirmed.`)
+     :tr(`प्राविधिक दर्ता भयो (${cleanUser})। इमेल पुष्टिपछि Users बाट वडा (${assignedWards.length===7?'सबै १–७':assignedWards.join(', ')}) र लाइसेन्स स्वीकृत गर्नुहोस्।`,`Technician registered (${cleanUser}). Once email is confirmed, authorize their wards (${assignedWards.length===7?'All 1–7':assignedWards.join(', ')}) and license.`)
+    setSuccess(okMsg)
+    notify(okMsg)
+    setFullName('');setFullNameNe('');setUsername('');setPhone('');setPhoneError(undefined)
+    setTole('');setTags('');setLicenseNumber('');setPassword('');setConfirmPassword('')
+    if(role==='technician')setWards([])
+    return
+   }catch{
+    setError(tr('दर्ता सर्भरसँग जोडिन सकिएन।','Could not reach the registration service.'))
+    return
+   }finally{
+    setBusy(false)
+   }
+  }
+
+  const userId=id()
+  const farmerId=role==='farmer'?id():undefined
+  const animalTags=role==='farmer'
+   ?[...new Set(tags.split(',').map(s=>s.trim()).filter(Boolean))]
+   :[]
+
+  const newUser:User={
+   id:userId,
+   name:cleanName,
+   nameNe:fullNameNe.trim()||cleanName,
+   phone:cleanPhone,
+   email:cleanUser,
+   role,
+   wards:assignedWards,
+   active:true,
+   ...(farmerId?{farmerId}:{}),
+   ...(role==='technician'?{licenseNumber:cleanLicense}:{})
+  }
+
+  const newFarmer:Farmer|undefined=farmerId?{
+   id:farmerId,
+   name:cleanName,
+   nameNe:fullNameNe.trim()||cleanName,
+   phone:cleanPhone,
+   ward:assignedWards[0],
+   tole:cleanTole,
+   animals:animalTags
+  }:undefined
+
+  setState(prev=>({
+   ...prev,
+   users:[...prev.users,newUser],
+   farmers:newFarmer?[newFarmer,...prev.farmers]:prev.farmers
+  }))
+  broadcastWorkspaceUpdate('state')
+
+  const createdMsg=role==='farmer'
+   ?tr(`किसान खाता दर्ता भयो (${cleanUser} · वडा ${assignedWards[0]})।`,`Farmer account registered (${cleanUser} · Ward ${assignedWards[0]}).`)
+   :role==='technician'
+   ?tr(`प्राविधिक खाता दर्ता र स्वीकृत भयो (${cleanUser})।`,`Technician account registered & activated (${cleanUser}).`)
+   :tr(`प्रशासक खाता दर्ता भयो (${cleanUser})।`,`Admin account registered (${cleanUser}).`)
+
+  setSuccess(createdMsg)
+  notify(createdMsg)
+  setFullName('');setFullNameNe('');setUsername('');setPhone('');setPhoneError(undefined)
+  setTole('');setTags('');setLicenseNumber('');setPassword('');setConfirmPassword('')
+  if(role==='technician')setWards([])
+  onCreated?.(newUser,newFarmer)
+ }
+
+ return <form className="form-grid" noValidate onSubmit={handleSubmit}>
+  {title&&<h3 className="full">{title}</h3>}
+  <label>
+   {tr('पूरा नाम (अंग्रेजी)','Full name (English)')}
+   <input required maxLength={100} value={fullName} onChange={e=>setFullName(e.target.value)} placeholder={tr('जस्तै: Ram Gurung','e.g. Ram Gurung')}/>
+  </label>
+  <label>
+   {tr('पूरा नाम (नेपाली — ऐच्छिक)','Full name (Nepali — optional)')}
+   <input maxLength={100} value={fullNameNe} onChange={e=>setFullNameNe(e.target.value)} placeholder={tr('जस्तै: राम गुरुङ','e.g. राम गुरुङ')}/>
+  </label>
+  <label>
+   {tr('इमेल / प्रयोगकर्ता नाम (लगइन आईडी)','Email / Username (login ID)')}
+   <input required maxLength={254} autoCapitalize="none" value={username} onChange={e=>setUsername(e.target.value)} placeholder={tr('जस्तै: ram@example.com वा ram01','e.g. ram@example.com or ram01')}/>
+  </label>
+  <label>
+   {tr('मोबाइल नम्बर (ठीक १० अङ्क)','Phone number (exact 10 digits)')}
+   <input
+    type="tel"
+    inputMode="numeric"
+    maxLength={25}
+    required
+    value={phone}
+    onChange={e=>onPhoneChange(e.target.value)}
+    onBlur={()=>setPhoneError(getPhoneError(phone,lang,false))}
+    placeholder={tr('१० अङ्क (जस्तै ९८XXXXXXXX)','10 digits (e.g. 98XXXXXXXX)')}
+   />
+   {phoneError&&<small className="field-error" role="alert">{phoneError}</small>}
+  </label>
+
+  {role==='farmer'&&<>
+   <label>
+    {tr('वडा नम्बर (१–७ — जुनसुकै वडा)','Ward number (1–7 — any ward)')}
+    <select required value={ward} onChange={e=>setWard(e.target.value)}>
+     {[1,2,3,4,5,6,7].map(n=><option key={n} value={String(n)}>{wardLabel(n,lang)}</option>)}
+    </select>
+   </label>
+   <label>
+    {tr('टोल / ठेगाना','Tole / address')}
+    <input required maxLength={120} value={tole} onChange={e=>setTole(e.target.value)} placeholder={tr('टोल वा गाउँको नाम','Tole or village address')}/>
+   </label>
+   <label className="full">
+    {tr('पशु ट्याग नम्बरहरू (ऐच्छिक, कमाले छुट्याउनुहोस्)','Animal tags (optional, comma-separated)')}
+    <input value={tags} onChange={e=>setTags(e.target.value)} placeholder="C-01, B-01"/>
+   </label>
+  </>}
+
+  {role==='technician'&&<>
+   <label className="full">
+    {tr('इजाजतपत्र (लाइसेन्स) नम्बर','Inseminator license number')}
+    <input required maxLength={80} value={licenseNumber} onChange={e=>setLicenseNumber(e.target.value)} placeholder={tr('जस्तै: LIC-RUPA-05','e.g. LIC-RUPA-05')}/>
+   </label>
+   <div className="full">
+    <WardSelector
+     lang={lang}
+     wards={wards}
+     onChange={setWards}
+     legend={tr('कार्य क्षेत्रका वडा तोक्नुहोस् (सबै वा १–७)','Assign technician wards (All or individual 1–7)')}
+    />
+   </div>
+  </>}
+
+  <PasswordField
+   id={`reg-acc-pass-${role}`}
+   name="password"
+   label={tr('पासवर्ड','Password')}
+   value={password}
+   placeholder={tr('अक्षर र अङ्कसहित कम्तीमा ८ अक्षर','At least 8 characters with letters & numbers')}
+   autoComplete="new-password"
+   showLabel={tr('पासवर्ड देखाउनुहोस्','Show password')}
+   hideLabel={tr('पासवर्ड लुकाउनुहोस्','Hide password')}
+   hint={<span className="password-rules">
+    <em className={strength.minLength?'met':''}>{tr('८+ अक्षर','8+ chars')}</em>
+    <em className={strength.hasLetter&&strength.hasNumber?'met':''}>{tr('अक्षर र अङ्क','Letters & numbers')}</em>
+   </span>}
+   onChange={setPassword}
+  />
+  <PasswordField
+   id={`reg-acc-confirm-${role}`}
+   name="confirmPassword"
+   label={tr('पासवर्ड पुष्टि गर्नुहोस्','Confirm password')}
+   value={confirmPassword}
+   placeholder={tr('पासवर्ड पुनः लेख्नुहोस्','Re-enter password')}
+   autoComplete="new-password"
+   showLabel={tr('पुष्टि पासवर्ड देखाउनुहोस्','Show confirm password')}
+   hideLabel={tr('पुष्टि पासवर्ड लुकाउनुहोस्','Hide confirm password')}
+   onChange={setConfirmPassword}
+  />
+
+  {error&&<p className="reason full" role="alert">{error}</p>}
+  {success&&<p className="workspace-success full" role="status">{success}</p>}
+  <button className="primary full" type="submit" disabled={busy}>
+   <UserPlus size={18}/>{' '}
+   {role==='farmer'
+    ?tr('किसान खाता दर्ता गर्नुहोस्','Register farmer account')
+    :role==='technician'
+    ?tr('प्राविधिक खाता दर्ता गर्नुहोस्','Register technician account')
+    :tr('प्रशासक खाता दर्ता गर्नुहोस्','Register admin account')}
+  </button>
+ </form>
+}

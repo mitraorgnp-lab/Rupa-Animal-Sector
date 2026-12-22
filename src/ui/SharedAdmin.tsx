@@ -1,5 +1,6 @@
 import {useState} from 'react'
 import {serviceTypes} from '../data/records'
+import {WardSelector} from './WardSelector'
 import {useApp,displayName} from './store'
 
 export function SharedUsers(){
@@ -37,7 +38,7 @@ export function SharedUsers(){
   <form className="workspace-form" onSubmit={authorize}>
    <label>{lang==='ne'?'दर्ता भएको इमेल':'Registered email'}<input type="email" name="address" required maxLength={254}/></label>
    <label>{lang==='ne'?'लाइसेन्स नं.':'License number'}<input required maxLength={80} value={license} onChange={e=>setLicense(e.target.value)}/></label>
-   <fieldset><legend>{t('wards')}</legend><div className="inline-actions">{[1,2,3,4,5,6,7].map(n=><label key={n}><input type="checkbox" checked={wards.includes(n)} onChange={e=>setWards(e.target.checked?[...wards,n]:wards.filter(w=>w!==n))}/>{n}</label>)}</div></fieldset>
+   <WardSelector lang={lang} wards={wards} onChange={setWards} legend={t('wards')}/>
    <button className="primary" disabled={busy||!client||!wards.length}>{lang==='ne'?'अनुमति दिनुहोस्':'Authorize technician'}</button>
   </form>
   {feedback&&<p role="status">{feedback}</p>}

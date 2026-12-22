@@ -4,7 +4,6 @@ import {useApp,displayName} from './store'
 import {localDate,wardLabel} from '../data/records'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {AiDateSummary} from './AiDateSummary'
-import {FollowUpInbox,UpcomingFollowUps} from './FollowUpInbox'
 import {FarmerCallPanel} from './TechnicianCallPanel'
 
 export function FarmerScreen(){
@@ -13,7 +12,7 @@ export function FarmerScreen(){
  const farmerId=user?.farmerId
  const farmer=state.farmers.find(f=>f.id===farmerId)
  const logs=state.logs.filter(l=>l.farmerId===farmerId).slice().sort((a,b)=>b.date.localeCompare(a.date))
- const pendingCalls=(state.technicianRequests||[]).filter(r=>r.farmerId===farmerId&&r.status==='pending').length
+ const openCalls=(state.technicianRequests||[]).filter(r=>r.farmerId===farmerId&&(r.status==='pending'||r.status==='accepted')).length
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const speciesLabel=(sp?:string)=>sp==='cow'?tr('गाई','Cow'):sp==='buffalo'?tr('भैंसी','Buffalo'):sp==='goat'?tr('बाख्रा','Goat'):tr('पशु','Animal')
  const animalList=farmer?.animalDetails?.length
@@ -33,14 +32,13 @@ export function FarmerScreen(){
     </div>
    </div>
    <div className="farmer-stat-strip">
-    <div><strong>{animalList.length}</strong><small>{tr('दर्ता पशु','Registered animals')}</small></div>
-    <div><strong>{logs.length}</strong><small>{tr('सेवा अभिलेख','Service records')}</small></div>
-    <div><strong>{pendingCalls}</strong><small>{tr('चालु प्राविधिक अनुरोध','Open technician calls')}</small></div>
+    <div className="stat-meadow"><strong>{animalList.length}</strong><small>{tr('दर्ता पशु','Registered animals')}</small></div>
+    <div className="stat-sky"><strong>{logs.length}</strong><small>{tr('सेवा अभिलेख','Service records')}</small></div>
+    <div className="stat-amber"><strong>{openCalls}</strong><small>{tr('चालु प्राविधिक अनुरोध','Open technician calls')}</small></div>
    </div>
   </section>
 
-  {farmerId&&<FarmerCallPanel farmerId={farmerId}/>}
-  {farmerId?<><FollowUpInbox farmerId={farmerId}/><UpcomingFollowUps farmerId={farmerId}/></>:<Empty/>}
+  {farmerId?<FarmerCallPanel farmerId={farmerId}/>:<Empty/>}
 
   <section className="panel" id="farmer-animals">
    <div className="row-between">
@@ -52,7 +50,7 @@ export function FarmerScreen(){
     return <article className="easy-choice animal-card" key={animal.tag}>
      <div className="row-between full">
       <span className="animal-tag-pill"><Beef size={17}/> {animal.tag}</span>
-      <small className="species-chip">{speciesLabel(animal.species)}</small>
+      <small className={'species-chip species-'+(animal.species||'other')}>{speciesLabel(animal.species)}</small>
      </div>
      {(animal.breed||animal.ageMonths!=null)&&<small>{animal.breed||speciesLabel(animal.species)}{animal.ageMonths!=null?` · ${animal.ageMonths} ${tr('महिना','mo')}`:''}</small>}
      <small>{tr('पछिल्लो सेवा','Latest service')}: <b>{latest?`${t(latest.type)} (${formatBilingualDate(latest.date,lang)})`:'—'}</b></small>

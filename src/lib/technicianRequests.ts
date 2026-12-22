@@ -1,4 +1,4 @@
-import type {ServiceType} from '../data/records'
+import type {AnimalSpecies,ServiceType} from '../data/records'
 import {distanceMeters,formatCoordinates,formatDistance,isValidCoordinates,type GeoPoint} from './geoMath.ts'
 import {
  enrichIntegrityWithHistory,
@@ -11,18 +11,20 @@ import {
 
 export {distanceMeters,formatCoordinates,formatDistance,isValidCoordinates,type GeoPoint}
 
-export const DEFAULT_HOUSE_AREA_RADIUS_METERS=50
-export const MIN_HOUSE_AREA_RADIUS_METERS=10
+export const DEFAULT_HOUSE_AREA_RADIUS_METERS=10
+export const MIN_HOUSE_AREA_RADIUS_METERS=5
 export const MAX_HOUSE_AREA_RADIUS_METERS=100
 
-export type TechnicianRequestStatus='pending'|'completed'|'cancelled'
+export type TechnicianRequestStatus='pending'|'accepted'|'completed'|'cancelled'
 export type CompletionLocationStatus='verified'|'out_of_range_override'|'gps_unavailable_override'
+export type RequestApprovalStatus='approved'|'pending'|'rejected'
 
 export interface TechnicianRequest {
  id:string
  farmerId:string
  requestedByUserId:string
  serviceType:ServiceType
+ animalSpecies?:AnimalSpecies
  animalTag?:string
  notes:string
  followUpEventId?:string
@@ -31,6 +33,8 @@ export interface TechnicianRequest {
  applicantLocation:GeoPoint
  permittedRadiusMeters:number
  status:TechnicianRequestStatus
+ acceptedByUserId?:string
+ acceptedAt?:string
  completedByUserId?:string
  completedAt?:string
  completionLocation?:GeoPoint
@@ -38,6 +42,11 @@ export interface TechnicianRequest {
  completionLocationStatus?:CompletionLocationStatus
  completionProblemNote?:string
  completionIntegrity?:LocationIntegrity
+ approvalStatus?:RequestApprovalStatus
+ autoApproved?:boolean
+ adminReviewedByUserId?:string
+ adminReviewedAt?:string
+ adminReviewNote?:string
  linkedLogId?:string
 }
 
@@ -58,6 +67,7 @@ export interface CreateRequestInput {
  farmerId:string
  requestedByUserId:string
  serviceType:ServiceType
+ animalSpecies?:AnimalSpecies
  animalTag?:string
  notes?:string
  followUpEventId?:string
@@ -71,8 +81,13 @@ export type CreateRequestResult=
  |{ok:true;request:TechnicianRequest}
  |{ok:false;reason:'missing_farmer'|'missing_location'}
 
+export type AcceptRequestResult=
+ |{ok:true;request:TechnicianRequest}
+ |{ok:false;reason:'already_assigned'|'not_pending'}
+
 export type CompleteRequestFailureReason=
  |'not_pending'
+ |'assigned_to_other'
  |'missing_problem_note'
  |'mock_location_detected'
  |'android_app_required'
@@ -81,6 +96,10 @@ export type CompleteRequestFailureReason=
 export type CompleteRequestResult=
  |{ok:true;request:TechnicianRequest;check:LocationCheckResult;integrity?:LocationIntegrity}
  |{ok:false;reason:CompleteRequestFailureReason;check?:LocationCheckResult;integrity?:LocationIntegrity}
+
+export type ReviewRequestResult=
+ |{ok:true;request:TechnicianRequest}
+ |{ok:false;reason:'not_completed'|'missing_reason'}
 
 export function clampHouseRadius(radius:number|null|undefined):number{
  if(radius==null||!Number.isFinite(radius))return DEFAULT_HOUSE_AREA_RADIUS_METERS
@@ -117,6 +136,7 @@ export function createTechnicianRequest(input:CreateRequestInput,newId:()=>strin
   farmerId:input.farmerId,
   requestedByUserId:input.requestedByUserId,
   serviceType:input.serviceType,
+  ...(input.animalSpecies?{animalSpecies:input.animalSpecies}:{}),
   ...(input.animalTag?.trim()?{animalTag:input.animalTag.trim()}:{}),
   notes:(input.notes||'').trim(),
   ...(input.followUpEventId?{followUpEventId:input.followUpEventId}:{}),
@@ -129,6 +149,58 @@ export function createTechnicianRequest(input:CreateRequestInput,newId:()=>strin
  return {ok:true,request}
 }
 
+export function acceptTechnicianRequest(
+ request:TechnicianRequest,
+ technicianUserId:string,
+ acceptedAt:string
+):AcceptRequestResult{
+ if(request.status==='accepted'||request.acceptedByUserId)return {ok:false,reason:'already_assigned'}
+ if(request.status!=='pending')return {ok:false,reason:'not_pending'}
+ return {
+  ok:true,
+  request:{
+   ...request,
+   status:'accepted',
+   acceptedByUserId:technicianUserId,
+   acceptedAt
+  }
+ }
+}
+
+// FIFO ordering: oldest pending request first so farmers who called first are served first.
+export function sortRequestsFifo(requests:TechnicianRequest[]):TechnicianRequest[]{
+ return requests.slice().sort((a,b)=>{
+  const cmp=a.requestedAt.localeCompare(b.requestedAt)
+  return cmp!==0?cmp:a.id.localeCompare(b.id)
+ })
+}
+
+export type AtomicAcceptResult=
+ |{ok:true;requests:TechnicianRequest[];accepted:TechnicianRequest}
+ |{ok:false;reason:'not_found'|'already_assigned'|'not_pending';assignedToUserId?:string}
+
+// Atomic single-winner acceptance over a request list to prevent multiple acceptance.
+export function tryAcceptRequestAtomic(
+ requests:TechnicianRequest[],
+ requestId:string,
+ technicianUserId:string,
+ acceptedAt:string
+):AtomicAcceptResult{
+ const target=requests.find(r=>r.id===requestId)
+ if(!target)return {ok:false,reason:'not_found'}
+ if(target.status==='accepted'||target.acceptedByUserId){
+  return {ok:false,reason:'already_assigned',assignedToUserId:target.acceptedByUserId}
+ }
+ if(target.status!=='pending')return {ok:false,reason:'not_pending'}
+ const res=acceptTechnicianRequest(target,technicianUserId,acceptedAt)
+ if(!res.ok)return {ok:false,reason:res.reason,assignedToUserId:target.acceptedByUserId}
+ return {
+  ok:true,
+  accepted:res.request,
+  requests:requests.map(r=>r.id===requestId?res.request:r)
+ }
+}
+
 export function completeTechnicianRequest(
  request:TechnicianRequest,
  technicianUserId:string,
@@ -138,13 +210,21 @@ export function completeTechnicianRequest(
   permittedRadiusMeters?:number|null
   linkedLogId?:string
   allowProblemOverride?:boolean
+  submitPendingWhenOutOfRange?:boolean
   problemNote?:string
   integrity?:LocationIntegrity
   priorCompletions?:PriorCompletionSample[]
   requireAndroidApp?:boolean
  }
 ):CompleteRequestResult{
- if(request.status!=='pending')return {ok:false,reason:'not_pending'}
+ if(request.status==='accepted'){
+  if(request.acceptedByUserId&&request.acceptedByUserId!==technicianUserId){
+   return {ok:false,reason:'assigned_to_other'}
+  }
+ }else if(request.status!=='pending'){
+  return {ok:false,reason:'not_pending'}
+ }
+
  const radius=clampHouseRadius(options?.permittedRadiusMeters??request.permittedRadiusMeters)
  const check=verifyCompletionLocation(request.applicantLocation,technicianLocation,radius)
  const hasValidTechLocation=isValidCoordinates(technicianLocation)
@@ -174,16 +254,50 @@ export function completeTechnicianRequest(
   return {ok:false,reason:'mock_location_detected',check,integrity:enrichedIntegrity}
  }
 
+ const acceptedBy=request.acceptedByUserId??technicianUserId
+ const acceptedAt=request.acceptedAt??completedAt
+
+ // Within permitted range (default 10 m) -> automatically approved unless integrity is suspicious.
  if(check.allowed&&cleanPoint&&check.distanceMeters!==null){
+  const suspicious=isSuspiciousIntegrity(enrichedIntegrity)
   const updated:TechnicianRequest={
    ...request,
    status:'completed',
+   acceptedByUserId:acceptedBy,
+   acceptedAt,
    permittedRadiusMeters:radius,
    completedByUserId:technicianUserId,
    completedAt,
    completionLocation:cleanPoint,
    completionDistanceMeters:check.distanceMeters,
    completionLocationStatus:'verified',
+   approvalStatus:suspicious?'pending':'approved',
+   autoApproved:!suspicious,
+   ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
+   ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
+  }
+  return {ok:true,request:updated,check,integrity:enrichedIntegrity}
+ }
+
+ // Outside 10 m (e.g. technician tapped Completed returning home) or GPS unavailable ->
+ // submit immediately as pending for manual Admin verification & approval.
+ if(options?.submitPendingWhenOutOfRange){
+  const note=(options.problemNote||'').trim()
+  const locationStatus:CompletionLocationStatus=cleanPoint?'out_of_range_override':'gps_unavailable_override'
+  const updated:TechnicianRequest={
+   ...request,
+   status:'completed',
+   acceptedByUserId:acceptedBy,
+   acceptedAt,
+   permittedRadiusMeters:radius,
+   completedByUserId:technicianUserId,
+   completedAt,
+   ...(cleanPoint?{completionLocation:cleanPoint}:{}),
+   ...(check.distanceMeters!==null?{completionDistanceMeters:check.distanceMeters}:{}),
+   completionLocationStatus:locationStatus,
+   ...(note?{completionProblemNote:note}:{}),
+   approvalStatus:'pending',
+   autoApproved:false,
    ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
    ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
   }
@@ -203,6 +317,8 @@ export function completeTechnicianRequest(
  const updated:TechnicianRequest={
   ...request,
   status:'completed',
+  acceptedByUserId:acceptedBy,
+  acceptedAt,
   permittedRadiusMeters:radius,
   completedByUserId:technicianUserId,
   completedAt,
@@ -210,13 +326,56 @@ export function completeTechnicianRequest(
   ...(check.distanceMeters!==null?{completionDistanceMeters:check.distanceMeters}:{}),
   completionLocationStatus:locationStatus,
   completionProblemNote:note,
+  approvalStatus:'pending',
+  autoApproved:false,
   ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
   ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
  }
  return {ok:true,request:updated,check,integrity:enrichedIntegrity}
 }
 
-export function isFlaggedCompletion(request:Pick<TechnicianRequest,'status'|'completionLocationStatus'|'completionIntegrity'>):boolean{
+export function reviewCompletedRequest(
+ request:TechnicianRequest,
+ adminUserId:string,
+ decision:'approved'|'rejected',
+ note:string,
+ reviewedAt:string
+):ReviewRequestResult{
+ if(request.status!=='completed')return {ok:false,reason:'not_completed'}
+ const trimmed=note.trim()
+ if(decision==='rejected'&&!trimmed)return {ok:false,reason:'missing_reason'}
+ return {
+  ok:true,
+  request:{
+   ...request,
+   approvalStatus:decision,
+   autoApproved:false,
+   adminReviewedByUserId:adminUserId,
+   adminReviewedAt:reviewedAt,
+   adminReviewNote:trimmed
+  }
+ }
+}
+
+export function isPendingAdminApproval(
+ request:Pick<TechnicianRequest,'status'|'approvalStatus'|'completionLocationStatus'|'completionIntegrity'>
+):boolean{
+ if(request.status!=='completed')return false
+ if(request.approvalStatus)return request.approvalStatus==='pending'
+ return isFlaggedCompletion(request)
+}
+
+export function isApprovedRequest(
+ request:Pick<TechnicianRequest,'status'|'approvalStatus'|'completionLocationStatus'|'completionIntegrity'>
+):boolean{
+ if(request.status!=='completed')return false
+ if(request.approvalStatus)return request.approvalStatus==='approved'
+ return !isFlaggedCompletion(request)
+}
+
+export function isFlaggedCompletion(
+ request:Pick<TechnicianRequest,'status'|'completionLocationStatus'|'completionIntegrity'>
+):boolean{
  if(request.status!=='completed')return false
  if(request.completionLocationStatus==='out_of_range_override'||request.completionLocationStatus==='gps_unavailable_override')return true
  return isSuspiciousIntegrity(request.completionIntegrity)

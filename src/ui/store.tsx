@@ -6,6 +6,7 @@ import type {RecordReview} from '../lib/recordReviews'
 import type {TechnicianRequest} from '../lib/technicianRequests'
 import type {LocationSecurityAlert} from '../lib/locationIntegrity'
 import type {Batch} from '../lib/workspaceChanges'
+import {LIVE_CHANNEL_NAME} from '../lib/liveSync'
 import type {SupabaseClient} from '@supabase/supabase-js'
 export type Language='ne'|'en'
 export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean}
@@ -43,8 +44,25 @@ function useStoreValue(){
  const [notice,setNotice]=useState('')
  useEffect(()=>{try{localStorage.setItem('rupa-workspace-v3',JSON.stringify(state))}catch{setNotice('Local storage is full or unavailable. Recent changes are not saved. / स्थानीय भण्डारणमा सुरक्षित हुन सकेन।')}},[state])
  useEffect(()=>{
+  const syncFromStorage=()=>{try{const raw=localStorage.getItem('rupa-workspace-v3');if(raw)setState(JSON.parse(raw))}catch{/* Ignore malformed local data. */}}
   const receive=(e:StorageEvent)=>{if(e.key==='rupa-workspace-v3'&&e.newValue)try{setState(JSON.parse(e.newValue))}catch{/* Ignore malformed local data. */}}
-  window.addEventListener('storage',receive);return()=>window.removeEventListener('storage',receive)
+  const onVisible=()=>{if(document.visibilityState==='visible')syncFromStorage()}
+  let channel:BroadcastChannel|null=null
+  if(typeof BroadcastChannel!=='undefined'){
+   try{
+    channel=new BroadcastChannel(LIVE_CHANNEL_NAME)
+    channel.onmessage=()=>syncFromStorage()
+   }catch{/* ignore */}
+  }
+  window.addEventListener('storage',receive)
+  window.addEventListener('focus',syncFromStorage)
+  document.addEventListener('visibilitychange',onVisible)
+  return()=>{
+   channel?.close()
+   window.removeEventListener('storage',receive)
+   window.removeEventListener('focus',syncFromStorage)
+   document.removeEventListener('visibilitychange',onVisible)
+  }
  },[])
  useEffect(()=>{localStorage.setItem('rupa-language',lang);document.documentElement.lang=lang},[lang])
  useEffect(()=>{
