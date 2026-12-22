@@ -1,37 +1,6 @@
 import {useState} from 'react'
 import {serviceTypes} from '../data/records'
-import {WardSelector} from './WardSelector'
 import {useApp} from './store'
-
-export function SharedAuthorizeTechnicianForm(){
- const {t,lang,client,shared}=useApp()
- const [license,setLicense]=useState('')
- const [wards,setWards]=useState<number[]>([])
- const [busy,setBusy]=useState(false)
- const [feedback,setFeedback]=useState('')
- async function authorize(event:React.FormEvent<HTMLFormElement>){
-  event.preventDefault()
-  if(!client||!wards.length)return
-  setBusy(true);setFeedback('')
-  const address=new FormData(event.currentTarget).get('address')
-  const {error}=await client.rpc('authorize_technician',{target_email:address,license,wards})
-  setBusy(false)
-  if(error)setFeedback(lang==='ne'?'पुष्टि भएको खाता र अद्वितीय लाइसेन्स जाँच्नुहोस्।':'Check the confirmed account email and unique license.')
-  else{
-   setLicense('');setWards([])
-   setFeedback(lang==='ne'?'प्राविधिक स्वीकृत भयो। प्राविधिकले फेरि लगइन गर्नुपर्छ।':'Technician authorized. They must sign in again.')
-   void shared?.refresh()
-  }
- }
- return <form className="workspace-form" onSubmit={authorize}>
-  <p className="chart-caption">{lang==='ne'?'पहिले नै इमेल दर्ता गरिसकेको प्रयोगकर्ताको लाइसेन्स र वडा तोकी प्राविधिक अनुमति दिनुहोस्।':'Promote an already-registered confirmed email to Technician by assigning their license and wards.'}</p>
-  <label>{lang==='ne'?'दर्ता भएको इमेल':'Registered email'}<input type="email" name="address" required maxLength={254}/></label>
-  <label>{lang==='ne'?'लाइसेन्स नं.':'License number'}<input required maxLength={80} value={license} onChange={e=>setLicense(e.target.value)}/></label>
-  <WardSelector lang={lang} wards={wards} onChange={setWards} legend={t('wards')}/>
-  <button className="primary" disabled={busy||!client||!wards.length}>{lang==='ne'?'प्राविधिक अनुमति दिनुहोस्':'Authorize technician'}</button>
-  {feedback&&<p role="status">{feedback}</p>}
- </form>
-}
 
 export function SharedSuperAdminPromote(){
  const {lang,client}=useApp()

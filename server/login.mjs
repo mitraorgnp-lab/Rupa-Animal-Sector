@@ -49,9 +49,10 @@ export function endpoint(admin,env=process.env,sendRequest=fetch){
    const {body}=parsed
    if(body.action==='cancel'){setCookie('');return send(200,{})}
    if(typeof body.action!=='string')return send(400,fail('denied'))
+   const callerAuth=body.action==='admin_register'&&typeof req.headers.authorization==='string'?req.headers.authorization:undefined
    const response=await sendRequest(new URL('/functions/v1/rupa-login',url),{
     method:'POST',redirect:'error',headers:{'Content-Type':'application/json',apikey:key},
-    body:JSON.stringify({portal:admin?'admin':'common',nonce,body})
+    body:JSON.stringify({portal:admin?'admin':'common',nonce,body,...(callerAuth?{callerAuth}:{})})
    })
    if(response.status===404)return send(503,{error:'unavailable',reason:'missing_function'})
    const result=await response.json()

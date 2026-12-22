@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 108"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#e5f2d7"/><stop offset="1" stop-color="#b2d9b5"/></linearGradient></defs><rect x="3" y="3" width="114" height="102" rx="22" fill="url(#a)"/><path d="M8 78q28-19 56-5t48-7v24q-30 21-65 11T8 90z" fill="#8cbd89" opacity=".6"/><ellipse cx="60" cy="85" rx="30" ry="5" fill="#547e61" opacity=".2"/><rect x="36" y="39" width="48" height="42" rx="9" fill="#f4e8c7" stroke="#426e51" stroke-width="2"/><path d="M52 39v-7h16v7" fill="none" stroke="#426e51" stroke-width="4"/><path d="M56 48h8v9h9v8h-9v9h-8v-9h-9v-8h9z" fill="#218560"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect x="4" y="4" width="112" height="112" rx="26" fill="#fdf2ed" stroke="#f2c4b0" stroke-width="3"/>
+  <!-- Medicine bottle -->
+  <rect x="34" y="22" width="34" height="12" rx="4" fill="#c95930" stroke="#6e2a12" stroke-width="2.4"/>
+  <rect x="26" y="34" width="50" height="62" rx="12" fill="#ffffff" stroke="#6e2a12" stroke-width="2.6"/>
+  <!-- Label band -->
+  <rect x="30" y="46" width="42" height="36" rx="5" fill="#fef4ec"/>
+  <!-- Veterinary red cross -->
+  <path d="M47 52h8v8h8v8h-8v8h-8v-8h-8v-8h8z" fill="#d43f35"/>
+  <!-- Deworming / medicine capsule -->
+  <g transform="rotate(-30 88 80)">
+    <rect x="74" y="64" width="28" height="15" rx="7.5" fill="#17784c" stroke="#12422b" stroke-width="2.4"/>
+    <path d="M88 64h6.5a7.5 7.5 0 0 1 0 15H88z" fill="#f4b731" stroke="#12422b" stroke-width="2.4"/>
+  </g>
+</svg>

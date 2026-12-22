@@ -107,7 +107,7 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
   const update=()=>{setOnline(navigator.onLine);void refresh()}
   const onVisible=()=>{if(!document.hidden&&navigator.onLine)void refresh()}
   const install=(e:Event)=>{e.preventDefault();setInstall(e as Event&{prompt:()=>Promise<void>})}
-  const timer=window.setInterval(()=>{if(!document.hidden&&navigator.onLine)void refresh()},30000)
+  const timer=window.setInterval(()=>{if(!document.hidden&&navigator.onLine)void refresh()},10000)
   window.addEventListener('online',update);window.addEventListener('offline',update)
   document.addEventListener('visibilitychange',onVisible)
   window.addEventListener('beforeinstallprompt',install)

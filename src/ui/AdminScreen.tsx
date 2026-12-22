@@ -9,7 +9,7 @@ import {formatBilingualDate} from '../lib/nepaliDates'
 import {calculateTechnicianPayouts,createPaymentBatch,markBatchPaid,monthDateRange} from '../lib/payments'
 import {clampHouseRadius,formatCoordinates,formatDistance,isPendingAdminApproval,MAX_HOUSE_AREA_RADIUS_METERS,MIN_HOUSE_AREA_RADIUS_METERS} from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
-import {SharedAuthorizeTechnicianForm,SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
+import {SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
 import {TechnicianApplications} from './TechnicianApplications'
 import {ServicePhoto} from './ServicePhoto'
 import {LocalCheckouts} from './CheckoutList'
@@ -37,7 +37,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState('')
  const [userModal,setUserModal]=useState<User|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<Farmer|'new'|null>(null)
  const [approvalWards,setApprovalWards]=useState<Record<string,number[]>>({})
- const [showAddTech,setShowAddTech]=useState(false),[techAddMode,setTechAddMode]=useState<'register'|'authorize'>('register'),[techSearch,setTechSearch]=useState('')
+ const [showAddTech,setShowAddTech]=useState(false),[techSearch,setTechSearch]=useState('')
  const [showAddFarmer,setShowAddFarmer]=useState(false)
  const [search,setSearch]=useState(''),[ward,setWard]=useState('all'),[tole,setTole]=useState(''),[index,setIndex]=useState(0)
  const [tech,setTech]=useState('all'),[type,setType]=useState('all'),[status,setStatus]=useState('all'),[from,setFrom]=useState(''),[to,setTo]=useState('')
@@ -285,20 +285,15 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    <div className="row-between">
     <div>
      <h2><UserPlus size={20}/> {tr('प्राविधिक थप्नुहोस्','Add technician')}</h2>
-     <p className="chart-caption">{tr('नयाँ प्राविधिकको विवरण, लाइसेन्स, वडा (सबै वा १–७) र पासवर्डसहित दर्ता गर्नुहोस्।','Register a new technician with full details, license number, assigned wards (All or 1–7), and password.')}</p>
+     <p className="chart-caption">{tr('नयाँ प्राविधिकको विवरण, लाइसेन्स, वडा (सबै वा १–७) र पासवर्डसहित तुरुन्त दर्ता र सक्रिय गर्नुहोस्।','Register and activate a new technician immediately with full details, license number, assigned wards (All or 1–7), and password.')}</p>
     </div>
     <div className="inline-actions">
-     <button type="button" className="primary compact" onClick={()=>{setTechAddMode('register');setShowAddTech(v=>techAddMode==='register'?!v:true)}}>
-      <Plus size={17}/> {showAddTech&&techAddMode==='register'?tr('फारम बन्द गर्नुहोस्','Close form'):tr('प्राविधिक थप्नुहोस्','Add technician')}
+     <button type="button" className="primary compact" onClick={()=>setShowAddTech(v=>!v)}>
+      <Plus size={17}/> {showAddTech?tr('फारम बन्द गर्नुहोस्','Close form'):tr('प्राविधिक थप्नुहोस्','Add technician')}
      </button>
-     {shared&&<button type="button" className="secondary compact" onClick={()=>{setTechAddMode('authorize');setShowAddTech(v=>techAddMode==='authorize'?!v:true)}}>
-      <UserCheck size={17}/> {showAddTech&&techAddMode==='authorize'?tr('बन्द गर्नुहोस्','Close'):tr('दर्ता इमेल अनुमति','Authorize existing email')}
-     </button>}
     </div>
    </div>
-   {showAddTech&&(techAddMode==='register'
-    ?<RegisterAccountForm role="technician" onCreated={()=>setShowAddTech(false)}/>
-    :<SharedAuthorizeTechnicianForm/>)}
+   {showAddTech&&<RegisterAccountForm role="technician" onCreated={()=>setShowAddTech(false)}/>}
   </section>
 
   <section className="panel">

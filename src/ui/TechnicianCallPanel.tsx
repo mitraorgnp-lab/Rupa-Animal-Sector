@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {Bell,BellRing,Check,CircleCheck,CircleX,Clock,LocateFixed,MapPin,PhoneCall,ShieldAlert,ShieldBan,ShieldCheck,Smartphone,SquareCheck,TriangleAlert,UserCheck} from 'lucide-react'
+import {Bell,BellRing,Check,CircleCheck,CircleX,Clock,LocateFixed,Lock,MapPin,PhoneCall,ShieldAlert,ShieldBan,ShieldCheck,Smartphone,SquareCheck,TriangleAlert,UserCheck} from 'lucide-react'
 import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
@@ -56,6 +56,32 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
  const [submitting,setSubmitting]=useState(false)
  const [error,setError]=useState('')
  const [openMapId,setOpenMapId]=useState<string|null>(null)
+
+ const allServiceLabels=serviceTypes.flatMap(k=>[
+  t(k),
+  k==='ai'?'Artificial insemination':k==='pd'?'Pregnancy diagnosis':k==='vaccination'?'Vaccination':k==='treatment'?'Treatment / deworming':'Other livestock service',
+  k==='ai'?'कृत्रिम गर्भधान':k==='pd'?'गर्भ परीक्षण':k==='vaccination'?'खोप सेवा':k==='treatment'?'उपचार / जुकाको औषधी':'अन्य पशु सेवा'
+ ])
+
+ function selectService(next:ServiceType){
+  setServiceType(next)
+  const label=t(next)
+  setNotes(prev=>{
+   const trimmed=prev.trim()
+   if(!trimmed)return `${label}: `
+   for(const known of allServiceLabels){
+    if(trimmed===known||trimmed===`${known}:`||trimmed===`${known} -`||trimmed===`${known} —`){
+     return `${label}: `
+    }
+    const prefixMatch=trimmed.match(new RegExp('^'+known.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*[:\\-—]\\s*','i'))
+    if(prefixMatch){
+     const rest=trimmed.slice(prefixMatch[0].length)
+     return `${label}: ${rest}`
+    }
+   }
+   return `${label}: ${trimmed}`
+  })
+ }
 
  const myRequests=(state.technicianRequests||[])
   .filter(r=>r.farmerId===farmerId)
@@ -150,17 +176,22 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
   <form className="call-form" onSubmit={submitRequest}>
    <div>
     <label className="field-label">{t('service')}</label>
-    <div className="easy-choices">
-     {serviceTypes.map(k=><button
-      type="button"
-      key={k}
-      aria-pressed={serviceType===k}
-      className={serviceType===k?'easy-choice selected':'easy-choice'}
-      onClick={()=>setServiceType(k)}
-     >
-      <img className="service-art" src={'/services/'+k+'.svg'} alt=""/>
-      {t(k)}
-     </button>)}
+    <div className="service-picker-grid" role="radiogroup" aria-label={t('service')}>
+     {serviceTypes.map(k=>{
+      const chosen=serviceType===k
+      return <button
+       type="button"
+       key={k}
+       role="radio"
+       aria-checked={chosen}
+       className={chosen?'service-choice-card selected':'service-choice-card'}
+       onClick={()=>selectService(k)}
+      >
+       {chosen&&<i className="service-check-badge" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
+       <img className="service-art" src={'/services/'+k+'.svg'} alt=""/>
+       <span>{t(k)}</span>
+      </button>
+     })}
     </div>
    </div>
    <div>
@@ -192,8 +223,11 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
     <input value={animalTag} onChange={e=>setAnimalTag(e.target.value)} placeholder={tr('जस्तै: C-01','e.g. C-01')}/>
    </label>
    <label>
-    {tr('समस्या र सेवा विवरण','Symptoms / call details')}
-    <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder={tr('पशुको लक्षण, समस्या वा सेवाको विवरण लेख्नुहोस्','Describe symptoms, problem, or service details before calling')}/>
+    <span className="row-between">
+     <span>{tr('समस्या र सेवा विवरण','Symptoms / call details')}</span>
+     <small className="selected-service-chip">{t(serviceType)}</small>
+    </span>
+    <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder={tr('माथि सेवा थिच्नुहोस् वा पशुको लक्षण, समस्या र विवरण लेख्नुहोस्','Tap a service above or describe symptoms, problem, or service details')}/>
    </label>
    <div className="location-capture-box">
     <div className="row-between">
@@ -256,8 +290,8 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
       <p className="location-meta">
        <MapPin size={15}/> {formatCoordinates(req.applicantLocation)} · {tr(`दायरा ${req.permittedRadiusMeters} मि.`,`Range ${req.permittedRadiusMeters} m`)}
       </p>
-      {req.status==='accepted'&&tech&&<p className="verified-note">
-       <UserCheck size={16}/> {tr('जिम्मा लिने प्राविधिक','Assigned technician')}: {displayName(tech,lang)}
+      {req.status==='accepted'&&(tech||req.acceptedByName)&&<p className="verified-note">
+       <UserCheck size={16}/> {tr('जिम्मा लिने प्राविधिक','Assigned technician')}: {tech?displayName(tech,lang):req.acceptedByName}
       </p>}
       {req.status==='completed'&&<p className={approved?'verified-note':'flagged-note'}>
        {approved?<CircleCheck size={16}/>:<Clock size={16}/>} {tr('प्राविधिक','Technician')}: {displayName(tech,lang)}
@@ -301,7 +335,7 @@ type TechTab='ward'|'completed_tab'|'history'
 type AdminTab='all'|'pending_approval'|'pending'|'accepted'|'approved'
 
 export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenService?:(request:TechnicianRequest)=>void}){
- const {state,setState,activeUserId,t,lang,notify,shared}=useApp()
+ const {state,setState,activeUserId,t,lang,notify,shared,client}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const user=state.users.find(u=>u.id===activeUserId)
  const currentRadius=clampHouseRadius(state.houseAreaRadiusMeters)
@@ -336,6 +370,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
  const [adminTab,setAdminTab]=useState<AdminTab>('all')
  const [checkingId,setCheckingId]=useState<string|null>(null)
  const [acceptingId,setAcceptingId]=useState<string|null>(null)
+ const acceptLockRef=useRef<Set<string>>(new Set())
  const [blockedAttempts,setBlockedAttempts]=useState<Record<string,SecurityBlockAttempt>>({})
  const [completionNotes,setCompletionNotes]=useState<Record<string,string>>({})
  const [adminNotes,setAdminNotes]=useState<Record<string,string>>({})
@@ -428,12 +463,43 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   setState(s=>({...s,locationAlerts:[alert,...(s.locationAlerts||[])]}))
  }
 
- // Atomic single-winner acceptance to prevent multiple technicians accepting the same request.
- function handleAccept(req:TechnicianRequest){
-  if(mode!=='technician'||acceptingId)return
+ // Atomic single-winner acceptance to prevent simultaneous or consecutive acceptance from two technicians.
+ async function handleAccept(req:TechnicianRequest){
+  if(mode!=='technician'||acceptingId||acceptLockRef.current.has(req.id))return
+  acceptLockRef.current.add(req.id)
   setAcceptingId(req.id)
   try{
    const nowIso=new Date().toISOString()
+
+   // Live Supabase shared mode: acquire PostgreSQL row-level FOR UPDATE lock via atomic RPC first.
+   if(shared&&client){
+    const {data,error}=await client.rpc('accept_technician_request',{request_id:req.id})
+    if(!error&&data&&typeof data==='object'){
+     const res=data as {ok?:boolean;reason?:string;assignedToUserId?:string;assignedToName?:string}
+     if(res.ok){
+      await shared.refresh()
+      setTechTab('completed_tab')
+      notify(tr('अनुरोध स्वीकार गरियो। काम सकिएपछि Completed ट्याबबाट GPS सहित पठाउनुहोस्।','Request accepted! Use the Completed tab to submit with GPS once finished.'))
+      return
+     }
+     await shared.refresh()
+     const winnerLabel=res.assignedToName||(res.assignedToUserId?displayName(state.users.find(u=>u.id===res.assignedToUserId),lang):'')
+     notify(winnerLabel
+      ?tr(`यो अनुरोध पहिले नै ${winnerLabel} ले जिम्मा लिइसक्नुभयो (दोहोरो स्वीकार रोकियो)।`,`Already assigned to ${winnerLabel} — consecutive acceptance prevented.`)
+      :tr('यो अनुरोध अरू प्राविधिकले पहिले नै जिम्मा लिइसक्नुभयो।','This request is already assigned to another technician.'))
+     return
+    }
+    const errCode=String(error?.code||'')
+    const errMsg=String(error?.message||'')
+    const missingRpc=errCode==='PGRST202'||errCode==='42883'||/Could not find the function|does not exist/i.test(errMsg)
+    if(!missingRpc){
+     await shared.refresh()
+     notify(tr('अनुरोध स्वीकार गर्न सकिएन। सूची ताजा गरी फेरि हेर्नुहोस्।','Could not accept this request. The list has been refreshed.'))
+     return
+    }
+    // Graceful fallback if the atomic RPC migration has not been applied to the remote DB yet.
+   }
+
    // Re-read freshest persisted workspace first so concurrent clicks across browser tabs cannot double-accept.
    let latestRequests=state.technicianRequests||[]
    if(!shared){
@@ -452,7 +518,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
     // Refresh React state to show Assigned immediately
     setState(s=>({...s,technicianRequests:latestRequests}))
     notify(winner
-     ?tr(`यो अनुरोध पहिले नै ${displayName(winner,'ne')} ले जिम्मा लिइसक्नुभयो (दोहोरो स्वीकार रोकियो)।`,`Already assigned to ${displayName(winner,'en')} — multiple acceptance prevented.`)
+     ?tr(`यो अनुरोध पहिले नै ${displayName(winner,'ne')} ले जिम्मा लिइसक्नुभयो (दोहोरो स्वीकार रोकियो)।`,`Already assigned to ${displayName(winner,'en')} — consecutive acceptance prevented.`)
      :tr('यो अनुरोध अरू प्राविधिकले पहिले नै जिम्मा लिइसक्नुभयो।','This request is already assigned to another technician.'))
     return
    }
@@ -470,6 +536,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    setTechTab('completed_tab')
    notify(tr('अनुरोध स्वीकार गरियो। काम सकिएपछि Completed ट्याबबाट GPS सहित पठाउनुहोस्।','Request accepted! Use the Completed tab to submit with GPS once finished.'))
   }finally{
+   acceptLockRef.current.delete(req.id)
    setAcceptingId(null)
   }
  }
@@ -496,7 +563,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    permittedRadiusMeters:currentRadius,
    linkedLogId:logId,
    submitPendingWhenOutOfRange:true,
-   problemNote:note||(!captured.ok?geolocationErrorMessage(captured.reason,lang):undefined),
+   problemNote:note||(!captured.ok?geolocationErrorMessage(captured.reason,lang):tr('प्रशासनको म्यानुअल जाँचका लागि पठाइयो।','Submitted for manual Administration review.')),
    integrity:point?.integrity,
    priorCompletions:state.technicianRequests||[],
    requireAndroidApp
@@ -659,7 +726,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       </small>
      </div>
     </div>
-    <button type="button" className="primary compact" disabled={acceptingId===first.id} onClick={()=>handleAccept(first)}>
+    <button type="button" className="primary compact" disabled={acceptingId===first.id} onClick={()=>void handleAccept(first)}>
      <Check size={16}/> {tr('स्वीकार (Accept #१)','Accept #1')}
     </button>
    </div>
@@ -772,15 +839,15 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
 
      {/* TECHNICIAN ACTIONS: STRICTLY Accept OR Assigned OR Completed */}
      {mode==='technician'&&req.status==='pending'&&<div className="inline-actions">
-      <button type="button" className="primary" disabled={acceptingId===req.id} onClick={()=>handleAccept(req)}>
-       <Check size={18}/> {tr('स्वीकार गर्नुहोस् (Accept)','Accept')}
+      <button type="button" className="primary" disabled={acceptingId===req.id} onClick={()=>void handleAccept(req)}>
+       <Check size={18}/> {acceptingId===req.id?tr('स्वीकार हुँदैछ…','Accepting…'):tr('स्वीकार गर्नुहोस् (Accept)','Accept')}
       </button>
      </div>}
 
      {mode==='technician'&&assignedToOther&&<div className="inline-actions">
-      <button type="button" className="secondary" disabled>
-       <UserCheck size={17}/> {tr('जिम्मा लिइएको (Assigned)','Assigned')}{acceptedBy?` · ${displayName(acceptedBy,lang)}`:''}
-      </button>
+      <span className="assigned-locked-badge" role="status" aria-label={tr('जिम्मा लिइएको (Assigned)','Assigned')}>
+       <Lock size={16}/> <UserCheck size={17}/> {tr('जिम्मा लिइएको (Assigned)','Assigned')}{(acceptedBy?` · ${displayName(acceptedBy,lang)}`:req.acceptedByName?` · ${req.acceptedByName}`:'')}
+      </span>
      </div>}
 
      {mode==='technician'&&assignedToMe&&<div className="tick-complete-area">
@@ -819,7 +886,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
 
      {/* ADMIN VIEW OF ASSIGNED REQUEST */}
      {mode==='admin'&&req.status==='accepted'&&<p className="verified-note">
-      <UserCheck size={16}/> {tr('जिम्मा लिइएको प्राविधिक','Assigned to')}: {displayName(acceptedBy,lang)}
+      <UserCheck size={16}/> {tr('जिम्मा लिइएको प्राविधिक','Assigned to')}: {acceptedBy?displayName(acceptedBy,lang):(req.acceptedByName||'—')}
       {req.acceptedAt&&` · ${new Date(req.acceptedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`}
      </p>}
 

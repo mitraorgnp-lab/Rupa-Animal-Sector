@@ -3,7 +3,7 @@ import {Buffer} from 'node:buffer'
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const emailPattern=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const phonePattern=/^[0-9]{10}$/
-const licensePattern=/^[A-Za-z0-9][A-Za-z0-9./_-]{1,79}$/
+const licensePattern=/^[A-Za-z0-9][A-Za-z0-9 ./_-]{1,79}$/
 const nepaliDigits={'०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'}
 const fail=error=>({error})
 
@@ -201,4 +201,110 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
  if(challenge.error)return challenge
  const {error}=await auth.signInWithOtp({email:challenge.email,options:{shouldCreateUser:false}})
  return error?fail(error?.status===429?'cooldown':'delivery'):{nonce:challenge.nonce}
+}
+
+// Authenticated Admin/Technician provisioning: creates email-confirmed accounts immediately
+// with role, assigned wards, license, and farmer/animal records ready on first sign-in.
+export async function adminRegister(body,caller,rpc,options={}){
+ if(!caller||!['admin','technician'].includes(caller.role))return fail('denied')
+ const {role,identifier,password,confirmPassword,name,nameNe,phone,ward,wards,tole,animals,licenseNumber}=body
+ if(role!=='farmer'&&role!=='technician')return fail('registration')
+ if(caller.role==='technician'&&role!=='farmer')return fail('denied')
+ if(typeof identifier!=='string'||!identifier.trim()||identifier.length>254)return fail('registration')
+ const id=identifier.trim().toLowerCase()
+ if(!emailPattern.test(id))return fail('registration')
+ if(typeof name!=='string'||name.trim().length<2||name.trim().length>100)return fail('registration')
+ const cleanName=name.trim()
+ const cleanNameNe=typeof nameNe==='string'?nameNe.trim().slice(0,100):''
+ if(!isValidRegistrationPassword(password))return fail('weak_password')
+ if(confirmPassword!==undefined&&(typeof confirmPassword!=='string'||confirmPassword!==password))return fail('registration')
+ const cleanPhone=normalizePhone10(phone)
+ if(!cleanPhone)return fail('invalid_phone')
+
+ let cleanWard=null
+ let cleanWards=[]
+ let cleanTole=''
+ let cleanAnimals=[]
+ let cleanLicense=''
+
+ if(role==='farmer'){
+  if(!Number.isInteger(ward)||ward<1||ward>7)return fail('registration')
+  cleanWard=ward
+  if(typeof tole!=='string'||!tole.trim()||tole.trim().length>120)return fail('registration')
+  cleanTole=tole.trim()
+  if(Array.isArray(animals)){
+   cleanAnimals=Array.from(new Set(animals.map(a=>String(a||'').trim()).filter(Boolean))).slice(0,50)
+  }
+ }else{
+  if(typeof licenseNumber!=='string')return fail('invalid_license')
+  cleanLicense=licenseNumber.trim()
+  if(!licensePattern.test(cleanLicense))return fail('invalid_license')
+  if(!Array.isArray(wards))return fail('registration')
+  cleanWards=Array.from(new Set(wards.filter(w=>Number.isInteger(w)&&w>=1&&w<=7))).sort((a,b)=>a-b)
+  if(!cleanWards.length)return fail('registration')
+ }
+
+ // Fail closed if verified-login DB functions aren't installed.
+ await rpc('login_address',{identifier:''})
+ if(await isPhoneTaken(cleanPhone,rpc,options.fallbackPhoneCheck))return fail('duplicate_phone')
+ if(role==='technician'&&typeof options.isLicenseTaken==='function'&&await options.isLicenseTaken(cleanLicense)){
+  return fail('duplicate_license')
+ }
+
+ const meta={
+  full_name:cleanName,
+  ...(cleanNameNe?{full_name_ne:cleanNameNe}:{}),
+  phone:cleanPhone,
+  ...(role==='farmer'?{ward:cleanWard,tole:cleanTole}:{})
+ }
+ const {data,error}=await options.accounts.createUser({
+  email:id,
+  password,
+  email_confirm:true,
+  user_metadata:meta,
+  app_metadata:{
+   provisioned_by:caller.id,
+   provisioned_role:role,
+   ...(role==='farmer'?{farmer_self_registration:true}:{})
+  }
+ })
+ if(error||!data?.user?.id){
+  let errCode=classifySignUpError(error)
+  if(errCode==='registration'&&/Database error saving new user/i.test(String(error?.message||''))){
+   try{
+    if(await isPhoneTaken(cleanPhone,rpc,options.fallbackPhoneCheck))errCode='duplicate_phone'
+   }catch{/* keep original classified error */}
+  }
+  return fail(errCode)
+ }
+ try{
+  const provisioned=typeof options.provision==='function'
+   ?await options.provision({
+     userId:data.user.id,
+     role,
+     name:cleanName,
+     nameNe:cleanNameNe,
+     phone:cleanPhone,
+     ward:cleanWard,
+     wards:cleanWards,
+     tole:cleanTole,
+     animals:cleanAnimals,
+     licenseNumber:cleanLicense,
+     createdBy:caller.id
+    })
+   :{}
+  return {
+   registered:true,
+   instant:true,
+   role,
+   userId:data.user.id,
+   ...(provisioned?.farmerId?{farmerId:provisioned.farmerId}:{})
+  }
+ }catch(err){
+  try{await options.accounts.deleteUser?.(data.user.id)}catch{/* best-effort rollback */}
+  const msg=String(err?.message||'')
+  if(/license/i.test(msg)&&/unique|duplicate/i.test(msg))return fail('duplicate_license')
+  if(/phone/i.test(msg)&&/unique|duplicate/i.test(msg))return fail('duplicate_phone')
+  throw err
+ }
 }

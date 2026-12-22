@@ -5,6 +5,7 @@ import {
  checkPasswordStrength,
  getPhoneError,
  isValidEmail,
+ isValidLicenseNumber,
  normalizePhone
 } from '../lib/authValidation'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
@@ -19,7 +20,7 @@ interface RegisterAccountFormProps {
 }
 
 export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormProps){
- const {state,setState,lang,notify,shared}=useApp()
+ const {state,setState,lang,notify,shared,client,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const [busy,setBusy]=useState(false)
  const [fullName,setFullName]=useState('')
@@ -121,8 +122,8 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
    assignedWards=[wardNum]
   }else if(role==='technician'){
    cleanLicense=licenseNumber.trim()
-   if(!cleanLicense||cleanLicense.length<2){
-    setError(tr('प्राविधिकको इजाजतपत्र (लाइसेन्स) नम्बर अनिवार्य छ।','Inseminator license number is required.'))
+   if(!cleanLicense||!isValidLicenseNumber(cleanLicense)){
+    setError(tr('मान्य लाइसेन्स नम्बर लेख्नुहोस् (कम्तीमा २ अक्षर/अङ्क)।','Enter a valid inseminator license number (2–80 characters, letters/numbers).'))
     return
    }
    if(state.users.some(u=>u.licenseNumber?.toLowerCase()===cleanLicense.toLowerCase())){
@@ -139,29 +140,70 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
   if(shared&&role!=='admin'){
    setBusy(true)
    try{
-    const response=await fetch('/api/auth',{
+    const callerUser=state.users.find(u=>u.id===activeUserId)
+    const isAdminCaller=callerUser?.role==='admin'
+    const animalTagList=role==='farmer'
+     ?[...new Set(tags.split(',').map(s=>s.trim()).filter(Boolean))]
+     :[]
+    const sessionToken=client?(await client.auth.getSession()).data.session?.access_token:''
+    const endpointUrl=isAdminCaller?'/api/admin':'/api/auth'
+    const headers:Record<string,string>={'Content-Type':'application/json','X-Rupa-Login':'1'}
+    if(sessionToken)headers.Authorization='Bearer '+sessionToken
+
+    let response=await fetch(endpointUrl,{
      method:'POST',
-     headers:{'Content-Type':'application/json','X-Rupa-Login':'1'},
+     headers,
      body:JSON.stringify({
-      action:'register',
+      action:'admin_register',
+      role,
       name:cleanName,
+      nameNe:fullNameNe.trim()||undefined,
       identifier:cleanUser,
       phone:cleanPhone,
       ward:role==='farmer'?assignedWards[0]:undefined,
+      wards:role==='technician'?assignedWards:undefined,
       tole:cleanTole||undefined,
-      requestedRole:role,
+      animals:animalTagList,
       password,
       confirmPassword,
       licenseNumber:role==='technician'?cleanLicense:undefined
      })
     })
-    const result=await response.json()
+    let result=await response.json()
+
+    // Graceful fallback if the hosted rupa-login Edge Function hasn't been redeployed with admin_register yet:
+    // Farmers created via public register already have email_confirm=true on the hosted backend.
+    const edgeOutdated=result.error==='expired'||result.error==='credentials'
+    if(edgeOutdated&&role==='farmer'){
+     response=await fetch('/api/auth',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-Rupa-Login':'1'},
+      body:JSON.stringify({
+       action:'register',
+       name:cleanName,
+       identifier:cleanUser,
+       phone:cleanPhone,
+       ward:assignedWards[0],
+       tole:cleanTole||undefined,
+       requestedRole:'farmer',
+       password,
+       confirmPassword
+      })
+     })
+     result=await response.json()
+    }
+
     if(result.error){
      const errMap:Record<string,string>={
       duplicate_phone:tr('यो मोबाइल नम्बरबाट पहिले नै खाता दर्ता भइसकेको छ।','This phone number is already registered to another account.'),
       invalid_phone:tr('फोन नम्बर ठीक १० अङ्कको हुनुपर्छ।','Phone number must be exactly 10 digits.'),
       duplicate_email:tr('यो इमेल ठेगाना पहिले नै दर्ता छ।','This email address is already registered.'),
-      weak_password:tr('पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','Password must be at least 8 characters with letters and numbers.')
+      duplicate_license:tr('यो लाइसेन्स नम्बर पहिले नै अर्को प्राविधिकको नाममा दर्ता छ।','This license number is already registered to another technician.'),
+      invalid_license:tr('मान्य लाइसेन्स नम्बर लेख्नुहोस् (अक्षर/अङ्क)।','Enter a valid license number (letters and numbers).'),
+      weak_password:tr('पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','Password must be at least 8 characters with letters and numbers.'),
+      denied:tr('प्रशासक सत्र प्रमाणित भएन। कृपया पुनः लगइन गर्नुहोस्।','Staff session could not be verified. Please sign in again.'),
+      expired:tr('तुरुन्त प्राविधिक दर्ताका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable instant technician creation without email confirmation.'),
+      credentials:tr('तुरुन्त प्राविधिक दर्ताका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable instant technician creation without email confirmation.')
      }
      const msg=errMap[result.error]||tr('दर्ता पूरा हुन सकेन। विवरण र सर्भर सेटअप जाँच्नुहोस्।','Could not complete registration. Check details and backend setup.')
      if(result.error==='duplicate_phone'||result.error==='invalid_phone')setPhoneError(msg)
@@ -169,11 +211,11 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
      return
     }
     const okMsg=role==='farmer'
-     ?tr(`किसान खाता दर्ता भयो (${cleanUser})। इमेल पुष्टिपछि सिधै लगइन गर्न मिल्छ।`,`Farmer account registered (${cleanUser}). They can log in once email is confirmed.`)
-     :tr(`प्राविधिक दर्ता भयो (${cleanUser})। इमेल पुष्टिपछि तलको दर्ता अनुरोध समीक्षा वा इमेल अनुमतिबाट वडा (${assignedWards.length===7?'सबै १–७':assignedWards.join(', ')}) स्वीकृत गर्नुहोस्।`,`Technician registered (${cleanUser}). Once email is confirmed, accept them in Review requests (or authorize email) for wards (${assignedWards.length===7?'All 1–7':assignedWards.join(', ')}).`)
+     ?tr(`किसान खाता तुरुन्त दर्ता र सक्रिय भयो (${cleanUser} · वडा ${assignedWards[0]})। कुनै इमेल पुष्टि आवश्यक छैन — सिधै पासवर्डले लगइन गर्न मिल्छ।`,`Farmer account registered & active immediately (${cleanUser} · Ward ${assignedWards[0]}). No email confirmation required — ready to log in with password.`)
+     :tr(`प्राविधिक खाता तुरुन्त दर्ता र सक्रिय भयो (${cleanUser} · वडा ${assignedWards.length===7?'सबै १–७':assignedWards.join(', ')})। कुनै इमेल पुष्टि आवश्यक छैन।`,`Technician registered & activated immediately (${cleanUser} · ${assignedWards.length===7?'All wards 1–7':'Ward '+assignedWards.join(', ')}). No email confirmation required.`)
     setSuccess(okMsg)
     notify(okMsg)
-    void shared?.refresh()
+    await shared.refresh()
     setFullName('');setFullNameNe('');setUsername('');setPhone('');setPhoneError(undefined)
     setTole('');setTags('');setLicenseNumber('');setPassword('');setConfirmPassword('')
     if(role==='technician')setWards([])

@@ -266,3 +266,95 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   assert.equal((await verify(next.nonce)).error,'expired')
  })
 })
+
+test('Admin and Technician instant account registration skips email confirmation and enforces role boundaries',async()=>{
+ const env={VITE_SUPABASE_URL:'https://example.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'public',VERCEL:'1'}
+ const secrets=new Map([['SUPABASE_URL',env.VITE_SUPABASE_URL],['SUPABASE_PUBLISHABLE_KEYS','{"default":"public"}'],['SUPABASE_SECRET_KEYS','{"default":"server"}']])
+ const createdUsers=[],upsertedProfiles=[],insertedFarmers=[],insertedAnimals=[]
+ const callerRoles={'Bearer admin-jwt':{id:'admin-1',role:'admin'},'Bearer tech-jwt':{id:'tech-1',role:'technician'},'Bearer farmer-jwt':{id:'farmer-1',role:'farmer'}}
+
+ const makeClient=(_url,key,opts)=>{
+  const authHeader=opts?.global?.headers?.Authorization
+  if(key==='public'&&authHeader){
+   const caller=callerRoles[authHeader]
+   return {
+    auth:{getUser:async()=>caller?{data:{user:{id:caller.id}}}:{error:{status:401}}},
+    rpc:async name=>name==='current_user_role'?{data:caller?.role??null}:{data:null}
+   }
+  }
+  return {
+   auth:{
+    admin:{
+     createUser:async payload=>{
+      assert.equal(payload.email_confirm,true)
+      const u={id:'new-'+createdUsers.length,email:payload.email}
+      createdUsers.push({user:u,payload})
+      return {data:{user:u}}
+     },
+     deleteUser:async()=>({})
+    }
+   },
+   rpc:async name=>name==='phone_is_registered'?{data:false}:{data:null},
+   from:table=>({
+    select:()=>({ilike:()=>({limit:async()=>({data:[]})})}),
+    upsert:async row=>{
+     if(table==='profiles')upsertedProfiles.push(row)
+     return {}
+    },
+    insert:row=>{
+     if(table==='farmers'){
+      const f={id:'farm-'+insertedFarmers.length,...row}
+      insertedFarmers.push(f)
+      return {select:()=>({single:async()=>({data:{id:f.id}})})}
+     }
+     if(table==='animals')insertedAnimals.push(row)
+     return Promise.resolve({})
+    }
+   })
+  }
+ }
+
+ const forward=async(url,options)=>handle(new Request(url,options),makeClient,secrets)
+ const adminEndpoint=endpoint(true,env,forward)
+ const commonEndpoint=endpoint(false,env,forward)
+ async function post(handler,body,authorization){
+  const req={method:'POST',headers:{'content-type':'application/json','x-rupa-login':'1',...(authorization?{authorization}:{})},body}
+  const res={setHeader(){},end(text){this.json=JSON.parse(text)}}
+  await handler(req,res)
+  return res
+ }
+
+ // 1. Unauthenticated or Farmer caller is rejected
+ const noAuth=await post(adminEndpoint,{action:'admin_register',role:'technician',name:'Ramesh Thapa',identifier:'ramesh@example.org',phone:'9875412421',licenseNumber:'liv 2452',wards:[1,7],password:'zxcvbnm@11',confirmPassword:'zxcvbnm@11'})
+ assert.equal(noAuth.statusCode,403)
+ const farmerCaller=await post(commonEndpoint,{action:'admin_register',role:'farmer',name:'Test Farmer',identifier:'f@example.org',phone:'9800001234',ward:1,tole:'Simpani',password:'Strong12',confirmPassword:'Strong12'},'Bearer farmer-jwt')
+ assert.equal(farmerCaller.statusCode,403)
+
+ // 2. Admin creates Technician (with space in license "liv 2452" & wards [1, 7]) -> instant & email-confirmed!
+ const techRes=await post(adminEndpoint,{action:'admin_register',role:'technician',name:'Ramesh Thapa',nameNe:'रमेश थापा',identifier:'rameshthapa@gmail.com',phone:'9875412421',licenseNumber:'liv 2452',wards:[1,7],password:'zxcvbnm@11',confirmPassword:'zxcvbnm@11'},'Bearer admin-jwt')
+ assert.equal(techRes.statusCode,200)
+ assert.equal(techRes.json.registered,true)
+ assert.equal(techRes.json.instant,true)
+ assert.equal(techRes.json.role,'technician')
+ assert.equal(upsertedProfiles[0].role,'technician')
+ assert.equal(upsertedProfiles[0].license_number,'liv 2452')
+ assert.deepEqual(upsertedProfiles[0].assigned_wards,[1,7])
+ assert.equal(upsertedProfiles[0].is_active,true)
+
+ // 3. Admin creates Farmer -> instant, email-confirmed, farm + animals provisioned!
+ const farmRes=await post(adminEndpoint,{action:'admin_register',role:'farmer',name:'Sita Gurung',identifier:'sita@gmail.com',phone:'9812345678',ward:2,tole:'Deurali',animals:['C-01','B-01'],password:'Strong12',confirmPassword:'Strong12'},'Bearer admin-jwt')
+ assert.equal(farmRes.statusCode,200)
+ assert.equal(farmRes.json.registered,true)
+ assert.equal(farmRes.json.instant,true)
+ assert.equal(farmRes.json.farmerId,'farm-0')
+ assert.equal(insertedFarmers[0].ward_no,2)
+ assert.equal(insertedAnimals.length,2)
+ assert.equal(upsertedProfiles[1].farmer_id,'farm-0')
+
+ // 4. Technician can register a Farmer, but CANNOT register a Technician
+ const techMakesTech=await post(commonEndpoint,{action:'admin_register',role:'technician',name:'Bad',identifier:'bad@gmail.com',phone:'9811112222',licenseNumber:'LIC 1',wards:[1],password:'Strong12',confirmPassword:'Strong12'},'Bearer tech-jwt')
+ assert.equal(techMakesTech.statusCode,403)
+ const techMakesFarmer=await post(commonEndpoint,{action:'admin_register',role:'farmer',name:'Hari Thapa',identifier:'hari@gmail.com',phone:'9811113333',ward:6,tole:'Akilet',password:'Strong12',confirmPassword:'Strong12'},'Bearer tech-jwt')
+ assert.equal(techMakesFarmer.statusCode,200)
+ assert.equal(techMakesFarmer.json.instant,true)
+})

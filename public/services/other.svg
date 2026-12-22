@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 108"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#e5f2d7"/><stop offset="1" stop-color="#b2d9b5"/></linearGradient></defs><rect x="3" y="3" width="114" height="102" rx="22" fill="url(#a)"/><path d="M8 78q28-19 56-5t48-7v24q-30 21-65 11T8 90z" fill="#8cbd89" opacity=".6"/><ellipse cx="60" cy="85" rx="30" ry="5" fill="#547e61" opacity=".2"/><path d="M36 70q24-31 48-31-1 31-30 40z" fill="#83b77a" stroke="#426e51" stroke-width="2"/><path d="M39 82q20-23 40-37" fill="none" stroke="#426e51" stroke-width="3" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect x="4" y="4" width="112" height="112" rx="26" fill="#f7f5eb" stroke="#dfd5b8" stroke-width="3"/>
+  <!-- Veterinary doctor kit bag -->
+  <path d="M45 38v-9a6 6 0 0 1 6-6h18a6 6 0 0 1 6 6v9" fill="none" stroke="#164432" stroke-width="5" stroke-linecap="round"/>
+  <rect x="20" y="38" width="80" height="58" rx="14" fill="#1c8252" stroke="#12422b" stroke-width="2.8"/>
+  <rect x="20" y="54" width="80" height="8" fill="#164432"/>
+  <!-- Brass clasp -->
+  <rect x="52" y="51" width="16" height="14" rx="4" fill="#f4b731" stroke="#6e4b05" stroke-width="2.2"/>
+  <!-- Care cross inside badge -->
+  <circle cx="60" cy="78" r="14" fill="#ffffff"/>
+  <path d="M57 70h6v5h5v6h-5v5h-6v-5h-5v-6h5z" fill="#17784c"/>
+</svg>

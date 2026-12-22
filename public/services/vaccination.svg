@@ -1,1 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 108"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#e5f2d7"/><stop offset="1" stop-color="#b2d9b5"/></linearGradient></defs><rect x="3" y="3" width="114" height="102" rx="22" fill="url(#a)"/><path d="M8 78q28-19 56-5t48-7v24q-30 21-65 11T8 90z" fill="#8cbd89" opacity=".6"/><ellipse cx="60" cy="85" rx="30" ry="5" fill="#547e61" opacity=".2"/><g transform="rotate(-35 60 60)" stroke="#406854" stroke-width="2"><rect x="50" y="36" width="20" height="37" rx="4" fill="#f7e9c6"/><path d="M55 73h10v8H55z" fill="#74a98c"/><path d="M60 81v10M46 35h28M60 35v-8" fill="none" stroke-linecap="round"/><path d="M52 55h16v15H52z" fill="#6cb396"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <rect x="4" y="4" width="112" height="112" rx="26" fill="#edf6fd" stroke="#badcf7" stroke-width="3"/>
+  <!-- Vaccine syringe angled clearly -->
+  <g transform="rotate(-40 58 60)">
+    <!-- Plunger handle -->
+    <rect x="46" y="16" width="24" height="6" rx="3" fill="#1e74bd" stroke="#124570" stroke-width="2.2"/>
+    <rect x="55" y="22" width="6" height="14" fill="#8ec6f2" stroke="#124570" stroke-width="2.2"/>
+    <!-- Barrel -->
+    <rect x="43" y="36" width="30" height="44" rx="6" fill="#ffffff" stroke="#124570" stroke-width="2.6"/>
+    <!-- Vaccine liquid inside -->
+    <rect x="46" y="54" width="24" height="23" rx="3" fill="#2ea3d8"/>
+    <!-- Measurement ticks -->
+    <path d="M46 44h8M46 51h11M46 58h8M46 65h11" stroke="#124570" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Collar & needle -->
+    <rect x="52" y="80" width="12" height="8" rx="2" fill="#1e74bd" stroke="#124570" stroke-width="2.2"/>
+    <path d="M58 88v18" stroke="#124570" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <!-- Protection shield badge -->
+  <path d="M92 68l16 6v12c0 11-7 19-16 23-9-4-16-12-16-23V74z" fill="#17784c" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M85 88l5 5 10-10" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

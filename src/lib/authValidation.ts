@@ -24,7 +24,7 @@ export const PASSWORD_MIN_LENGTH=8
 
 const EMAIL_PATTERN=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const PHONE_PATTERN=/^[0-9]{10}$/
-const LICENSE_PATTERN=/^[A-Za-z0-9][A-Za-z0-9./_-]{1,79}$/
+const LICENSE_PATTERN=/^[A-Za-z0-9][A-Za-z0-9 ./_-]{1,79}$/
 const NEPALI_DIGIT_MAP:Record<string,string>={'०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'}
 
 export function toAsciiDigits(raw:string):string {
@@ -83,6 +83,11 @@ export function isValidEmail(value:string):boolean {
 
 export function isValidPhone(value:string):boolean {
  return PHONE_PATTERN.test(normalizePhone(value))
+}
+
+export function isValidLicenseNumber(value:string):boolean {
+ const trimmed=value.trim()
+ return LICENSE_PATTERN.test(trimmed)
 }
 
 export function checkPasswordStrength(password:string):{

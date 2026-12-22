@@ -150,3 +150,116 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
  await db.exec('reset role;set role anon')
  await assert.rejects(snapshot(),/permission denied/)
 })
+
+test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows Assigned to late technicians',async t=>{
+ const db=new PGlite()
+ t.after(()=>db.close())
+ await db.exec(`create role anon;create role authenticated;create role service_role;
+ create schema auth; create table auth.users(id uuid primary key,email text,phone text,email_confirmed_at timestamptz,raw_user_meta_data jsonb);
+ create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz default now());
+ create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('aal','aal1','session_id',current_setting('test.uid',true))$$;
+ create function auth.uid() returns uuid language sql stable as $$select current_setting('test.uid',true)::uuid$$;
+ grant usage on schema auth to authenticated;
+ create schema storage;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(bucket_id text,name text);
+ alter table storage.objects enable row level security;
+ grant usage on schema storage to authenticated;
+ grant select,insert on storage.objects to authenticated;`)
+ await db.exec(setupSql())
+ const admin=id(),tech1=id(),tech2=id(),otherWardTech=id(),farmer=id(),fid=id(),req1=id(),req2=id()
+ async function login(uid){await db.exec("reset role;set test.uid='"+uid+"';set role authenticated")}
+ async function snapshot(){return (await db.query('select public.workspace_snapshot() as s')).rows[0].s}
+ const send=(uid,commands,op=id())=>db.query('select public.apply_workspace_change($1,$2,$3::jsonb,false)',[uid,op,JSON.stringify(commands)])
+ const cmd=(kind,data)=>({kind,data})
+ for(const [uid,name,role,wards,lic] of [
+  [admin,'Admin User','admin',[],null],
+  [tech1,'Ram Tech','technician',[1,2],'LIC-W1-A'],
+  [tech2,'Sita Tech','technician',[1],'LIC-W1-B'],
+  [otherWardTech,'Hari Ward5','technician',[5],'LIC-W5-A'],
+  [farmer,'Ward1 Farmer','farmer',[],null]
+ ]){
+  await db.query('insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,now(),$3)',[uid,uid+'@example.org',JSON.stringify({full_name:name})])
+  if(role!=='farmer'){
+   await db.query('update public.profiles set full_name=$2,role=$3,assigned_wards=$4,license_number=$5 where id=$1',[uid,name,role,wards,lic])
+  }
+ }
+ await db.exec(`insert into auth.sessions(id,user_id) select id,id from auth.users;
+  insert into rupa_private.verified_sessions(session_id,actor,account_role) select id,id,role from public.profiles;`)
+ await login(admin)
+ await send(admin,[cmd('farmer',{id:fid,name:'Ward1 Farmer',phone:'9800001111',ward:1,tole:'Simpani',animals:['C-01']})])
+ await db.exec('reset role')
+ await db.query('update public.profiles set farmer_id=$2 where id=$1',[farmer,fid])
+
+ // Farmer in Ward 1 sends two service calls
+ await login(farmer)
+ await send(farmer,[
+  cmd('call',{id:req1,farmerId:fid,serviceType:'treatment',animalSpecies:'cow',animalTag:'C-01',notes:'Fever',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},status:'pending'}),
+  cmd('call',{id:req2,farmerId:fid,serviceType:'ai',animalSpecies:'cow',animalTag:'C-01',notes:'Heat',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},status:'pending'})
+ ])
+
+ // Ward 5 technician sees ZERO requests from Ward 1
+ await login(otherWardTech)
+ assert.equal((await snapshot()).technicianRequests.length,0)
+ await assert.rejects(db.query('select public.accept_technician_request($1)',[req1]),/ward/)
+
+ // BOTH Ward 1 technicians see req1 as pending
+ await login(tech1)
+ assert.equal((await snapshot()).technicianRequests.find(r=>r.id===req1).status,'pending')
+ await login(tech2)
+ assert.equal((await snapshot()).technicianRequests.find(r=>r.id===req1).status,'pending')
+
+ // Tech 1 clicks Accept first -> succeeds atomically
+ await login(tech1)
+ const firstAccept=(await db.query('select public.accept_technician_request($1) as res',[req1])).rows[0].res
+ assert.equal(firstAccept.ok,true)
+ assert.equal(firstAccept.acceptedByUserId,tech1)
+
+ // Tech 2 clicks Accept consecutively -> BLOCKED with already_assigned!
+ await login(tech2)
+ const secondAccept=(await db.query('select public.accept_technician_request($1) as res',[req1])).rows[0].res
+ assert.equal(secondAccept.ok,false)
+ assert.equal(secondAccept.reason,'already_assigned')
+ assert.equal(secondAccept.assignedToUserId,tech1)
+ assert.equal(secondAccept.assignedToName,'Ram Tech')
+
+ // Tech 2's snapshot clearly shows Assigned with Ram Tech's name
+ const tech2View=(await snapshot()).technicianRequests.find(r=>r.id===req1)
+ assert.equal(tech2View.status,'accepted')
+ assert.equal(tech2View.acceptedByUserId,tech1)
+ assert.equal(tech2View.acceptedByName,'Ram Tech')
+
+ // Tech 2 CANNOT accept via apply_workspace_change OR complete Tech 1's assigned request
+ await assert.rejects(send(tech2,[cmd('call',{...tech2View,status:'accepted'})]),/Already assigned/)
+ await assert.rejects(send(tech2,[cmd('call',{...tech2View,status:'completed',completionLocation:{lat:28.145,lng:84.112,accuracy:5}})]),/Assigned to another technician/)
+
+ // Tech 1 completes req1 within 10 m -> auto-approved!
+ await login(tech1)
+ const tech1View=(await snapshot()).technicianRequests.find(r=>r.id===req1)
+ await send(tech1,[cmd('call',{...tech1View,status:'completed',completionLocation:{lat:28.14502,lng:84.112,accuracy:5},completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
+ const doneReq1=(await snapshot()).technicianRequests.find(r=>r.id===req1)
+ assert.equal(doneReq1.status,'completed')
+ assert.equal(doneReq1.approvalStatus,'approved')
+ assert.equal(doneReq1.autoApproved,true)
+
+ // Tech 2 accepts req2 and completes it > 10 m away (returning home) -> pending manual Admin approval
+ await login(tech2)
+ const acc2=(await db.query('select public.accept_technician_request($1) as res',[req2])).rows[0].res
+ assert.equal(acc2.ok,true)
+ const req2Accepted=(await snapshot()).technicianRequests.find(r=>r.id===req2)
+ await send(tech2,[cmd('call',{...req2Accepted,status:'completed',completionLocation:{lat:28.147,lng:84.112,accuracy:8},completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
+ const doneReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
+ assert.equal(doneReq2.status,'completed')
+ assert.equal(doneReq2.completionLocationStatus,'out_of_range_override')
+ assert.equal(doneReq2.approvalStatus,'pending')
+ assert.equal(doneReq2.autoApproved,false)
+
+ // Admin sees pending req2 and manually approves it
+ await login(admin)
+ const adminReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
+ assert.equal(adminReq2.approvalStatus,'pending')
+ await send(admin,[cmd('call',{...adminReq2,approvalStatus:'approved',adminReviewNote:'Verified by phone with farmer'})])
+ const approvedReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
+ assert.equal(approvedReq2.approvalStatus,'approved')
+ assert.equal(approvedReq2.adminReviewNote,'Verified by phone with farmer')
+})

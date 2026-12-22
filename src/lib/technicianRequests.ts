@@ -34,6 +34,7 @@ export interface TechnicianRequest {
  permittedRadiusMeters:number
  status:TechnicianRequestStatus
  acceptedByUserId?:string
+ acceptedByName?:string
  acceptedAt?:string
  completedByUserId?:string
  completedAt?:string
