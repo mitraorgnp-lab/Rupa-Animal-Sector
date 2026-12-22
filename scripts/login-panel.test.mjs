@@ -58,13 +58,21 @@ test('Login and Registration portal views, field order, conditional license, and
    ward:'3',
    tole:'Deurali Tole',
    role:'farmer',
-   password:'StrongPassword123',
-   confirmPassword:'StrongPassword123',
+   password:'Strong12',
+   confirmPassword:'Strong12',
    licenseNumber:''
   }
   assert.equal(validateRegistrationValues(baseFarmer).ok,true)
 
-  const mismatched=validateRegistrationValues({...baseFarmer,confirmPassword:'DifferentPassword123'})
+  const over10=validateRegistrationValues({...baseFarmer,phone:'98066585897'})
+  assert.equal(over10.ok,false)
+  assert.ok(over10.errors.phone)
+
+  const multiPhone=validateRegistrationValues({...baseFarmer,phone:'9841234567, 9841234568'})
+  assert.equal(multiPhone.ok,false)
+  assert.ok(multiPhone.errors.phone)
+
+  const mismatched=validateRegistrationValues({...baseFarmer,confirmPassword:'Different12'})
   assert.equal(mismatched.ok,false)
   assert.ok(mismatched.errors.confirmPassword)
 
@@ -115,7 +123,7 @@ test('Login and Registration portal views, field order, conditional license, and
   },false,undefined,mockAuth,mockRpc)
   assert.equal(missingTechLicense.error,'registration')
 
-  const validTech=await login({
+  const countryCodePhone=await login({
    action:'register',
    name:'Bikash Thapa',
    identifier:'bikash@example.org',
@@ -123,15 +131,43 @@ test('Login and Registration portal views, field order, conditional license, and
    ward:4,
    tole:'Bazar Tole',
    requestedRole:'technician',
-   password:'StrongPassword123',
-   confirmPassword:'StrongPassword123',
+   password:'Strong12',
+   confirmPassword:'Strong12',
+   licenseNumber:'LIC-409'
+  },false,undefined,mockAuth,mockRpc)
+  assert.equal(countryCodePhone.error,'invalid_phone')
+
+  const duplicatePhone=await login({
+   action:'register',
+   name:'Bikash Thapa',
+   identifier:'bikash@example.org',
+   phone:'9812345678',
+   ward:4,
+   tole:'Bazar Tole',
+   requestedRole:'technician',
+   password:'Strong12',
+   confirmPassword:'Strong12',
+   licenseNumber:'LIC-409'
+  },false,undefined,mockAuth,async name=>name==='phone_is_registered'?true:null)
+  assert.equal(duplicatePhone.error,'duplicate_phone')
+
+  const validTech=await login({
+   action:'register',
+   name:'Bikash Thapa',
+   identifier:'bikash@example.org',
+   phone:'9812345678',
+   ward:4,
+   tole:'Bazar Tole',
+   requestedRole:'technician',
+   password:'Strong12',
+   confirmPassword:'Strong12',
    licenseNumber:'LIC-409'
   },false,undefined,mockAuth,mockRpc)
   assert.deepEqual(validTech,{registered:true})
   assert.deepEqual(lastMeta,{
    full_name:'Bikash Thapa',
    ward:4,
-   phone:'+9779812345678',
+   phone:'9812345678',
    tole:'Bazar Tole',
    requested_role:'technician',
    requested_license:'LIC-409'

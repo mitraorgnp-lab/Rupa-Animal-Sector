@@ -3,18 +3,56 @@ begin;
 alter table public.profiles add column if not exists is_super_admin boolean not null default false;
 alter table public.profiles alter column role set default 'farmer';
 
+-- Normalize a Nepali phone number to exactly 10 ASCII digits (legacy +977/977 normalized for uniqueness checks).
+create or replace function public.normalize_phone_10(raw text) returns text
+language sql immutable set search_path='' as $$
+ select case
+  when s ~ '^[0-9]{10}$' then s
+  when s ~ '^\+?977[0-9]{10}$' then right(s,10)
+  else null
+ end
+ from (
+  select regexp_replace(translate(trim(coalesce(raw,'')),'०१२३४५६७८९','0123456789'),'[\s()-]','','g') as s
+ ) norm
+$$;
+
 -- Never derive privileges or registry ownership from user-supplied metadata.
+-- Persist normalized 10-digit phone and block duplicates across accounts.
 create or replace function public.handle_new_auth_user_profile() returns trigger
 language plpgsql security definer set search_path='' as $$
+declare
+ reg_phone text;
 begin
- insert into public.profiles(id,role,full_name)
- values(new.id,'farmer',nullif(left(trim(new.raw_user_meta_data->>'full_name'),100),''))
+ reg_phone:=public.normalize_phone_10(coalesce(new.raw_user_meta_data->>'phone',new.phone));
+ if reg_phone is not null and exists(
+  select 1 from public.profiles x
+  where x.id<>new.id and public.normalize_phone_10(x.phone)=reg_phone
+ ) then
+  raise exception 'duplicate_phone' using errcode='23505';
+ end if;
+ insert into public.profiles(id,role,full_name,phone)
+ values(new.id,'farmer',nullif(left(trim(new.raw_user_meta_data->>'full_name'),100),''),reg_phone)
  on conflict(id) do nothing;
  return new;
 end $$;
 drop trigger if exists on_auth_user_created_profile on auth.users;
 create trigger on_auth_user_created_profile after insert on auth.users
  for each row execute function public.handle_new_auth_user_profile();
+
+create unique index if not exists profiles_phone_10_uidx
+ on public.profiles (public.normalize_phone_10(phone))
+ where public.normalize_phone_10(phone) is not null;
+
+-- Server-only check across confirmed profiles and pending auth.users registrations.
+create or replace function public.phone_is_registered(target_phone text) returns boolean
+language sql stable security definer set search_path='' as $$
+ with norm as (select public.normalize_phone_10(target_phone) as p)
+ select case when (select p from norm) is null then false else
+  exists(select 1 from public.profiles pr, norm where public.normalize_phone_10(pr.phone)=norm.p)
+  or exists(select 1 from auth.users u, norm where public.normalize_phone_10(u.raw_user_meta_data->>'phone')=norm.p)
+  or exists(select 1 from auth.users u, norm where public.normalize_phone_10(u.phone)=norm.p)
+ end
+$$;
 
 -- Only the server can exchange a successful password check for a challenge.
 create table rupa_private.login_challenges(
@@ -78,13 +116,13 @@ begin
     then return '{"error":"expired"}'; end if;
    -- Provision a new registry row only after mailbox verification. Never claim a pre-existing farm.
    ward:=u.raw_user_meta_data->>'ward';
-   reg_phone:=nullif(left(trim(coalesce(u.raw_user_meta_data->>'phone','')),25),'');
+   reg_phone:=coalesce(p.phone,public.normalize_phone_10(u.raw_user_meta_data->>'phone'));
    reg_tole:=nullif(left(trim(coalesce(u.raw_user_meta_data->>'tole','')),120),'');
    if p.role='farmer' and p.farmer_id is null and ward ~ '^[1-7]$' and p.full_name is not null then
     insert into public.farmers(full_name,ward_no,tole,phone,created_by)
     values(p.full_name,ward::int,reg_tole,reg_phone,p.id) returning id into farm;
     update public.profiles set farmer_id=farm,
-     phone=coalesce(p.phone,case when reg_phone is not null and not exists(select 1 from public.profiles x where x.phone=reg_phone) then reg_phone end)
+     phone=coalesce(p.phone,case when reg_phone is not null and not exists(select 1 from public.profiles x where x.id<>p.id and public.normalize_phone_10(x.phone)=public.normalize_phone_10(reg_phone)) then reg_phone end)
      where id=p.id;
    end if;
    delete from rupa_private.login_challenges where nonce=challenge;
@@ -103,8 +141,8 @@ begin
  end if;
  return jsonb_build_object('nonce',c.nonce,'email',c.email,'actor',c.actor);
 end $$;
-revoke all on function public.login_step(text,boolean,uuid,uuid,uuid,text),public.login_address(text) from public,anon,authenticated;
-grant execute on function public.login_step(text,boolean,uuid,uuid,uuid,text),public.login_address(text) to service_role;
+revoke all on function public.login_step(text,boolean,uuid,uuid,uuid,text),public.login_address(text),public.phone_is_registered(text) from public,anon,authenticated;
+grant execute on function public.login_step(text,boolean,uuid,uuid,uuid,text),public.login_address(text),public.phone_is_registered(text) to service_role;
 
 -- A password-only or OTP-only GoTrue session has no matching application grant.
 create function public.verified_role() returns public.user_role

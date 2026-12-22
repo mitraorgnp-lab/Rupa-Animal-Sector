@@ -3,6 +3,7 @@ import {Plus,Trash2} from 'lucide-react'
 import {Modal} from './common'
 import {useApp,id} from './store'
 import {wardLabel,type AnimalRecord,type AnimalSpecies,type Farmer} from '../data/records'
+import {getPhoneError,normalizePhone} from '../lib/authValidation'
 
 function initialAnimals(existing?:Farmer):AnimalRecord[]{
  if(!existing)return []
@@ -64,10 +65,20 @@ export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose
   const name=String(f.get('name')||'').trim()
   const nameNe=String(f.get('nameNe')||'').trim()
   const phone=String(f.get('phone')||'').trim()
+  const cleanPhone=normalizePhone(phone)
   const tole=String(f.get('tole')||'').trim()
   const ward=Number(f.get('ward'))
   if(!name||!Number.isInteger(ward)||!wards.includes(ward)){
    setError(t('invalid'))
+   return
+  }
+  const phoneError=getPhoneError(phone,lang,false)
+  if(phoneError){
+   setError(phoneError)
+   return
+  }
+  if(state.farmers.some(item=>item.id!==existing?.id&&normalizePhone(item.phone)===cleanPhone)){
+   setError(tr('यो मोबाइल नम्बर अर्को किसानको नाममा दर्ता छ।','This phone number is already registered to another farmer.'))
    return
   }
   // Include a pending typed tag if the user forgot to press Add animal before Save.
@@ -90,7 +101,7 @@ export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose
    id:existing?.id||id(),
    name,
    nameNe,
-   phone,
+   phone:cleanPhone,
    ward,
    tole,
    animals:tagList,
@@ -109,7 +120,15 @@ export function FarmerModal({existing,onClose,onAdded}:{existing?:Farmer;onClose
   <form className="form-grid" onSubmit={save}>
    {(['name','nameNe','phone','tole'] as const).map(k=><label key={k}>
     {t(k)}
-    <input name={k} required={k==='name'||k==='phone'} defaultValue={existing?.[k]||''}/>
+    <input
+     name={k}
+     type={k==='phone'?'tel':'text'}
+     inputMode={k==='phone'?'numeric':undefined}
+     maxLength={k==='phone'?25:undefined}
+     placeholder={k==='phone'?tr('१० अङ्क (जस्तै ९८XXXXXXXX)','10 digits (e.g. 98XXXXXXXX)'):undefined}
+     required={k==='name'||k==='phone'}
+     defaultValue={existing?.[k]||''}
+    />
    </label>)}
    <label>
     {t('ward')}

@@ -42,7 +42,7 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   try{return (await query('select public.'+name+'('+named+') result',Object.values(args)))[0].result}
   finally{await reset()}
  }
- const users={},password=id()
+ const users={},password=id()+'a1'
  let emails=0
  const auth={
   async signUp({email,options}){
@@ -69,10 +69,14 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
  const start=(identifier,admin=false)=>run({action:'login',identifier,password},admin)
  const verify=(nonce,admin=false,code='123456')=>run({action:'verify',code},admin,nonce)
  const roles=['admin','technician','farmer']
+ const phones={admin:'9800000001',technician:'9800000002',farmer:'9800000003'}
  for(const role of roles){
   const identifier=role+'@example.org'
-  assert.deepEqual(await run({action:'register',identifier,password,name:role,ward:3,role:'admin'}),{registered:true})
+  assert.deepEqual(await run({action:'register',identifier,password,phone:phones[role],name:role,ward:3,role:'admin'}),{registered:true})
  }
+ assert.equal((await run({action:'register',identifier:'dup@example.org',password:'rupa2083',phone:phones.farmer,name:'Dup',ward:3})).error,'duplicate_phone')
+ assert.equal((await run({action:'register',identifier:'badphone@example.org',password:'rupa2083',phone:'98066585897',name:'Bad',ward:3})).error,'invalid_phone')
+ assert.equal((await run({action:'register',identifier:'weak@example.org',password:'rupakask',phone:'9800000009',name:'Weak',ward:3})).error,'weak_password')
  await query("insert into auth.users(id,email,raw_user_meta_data) values($1,'extra@example.org',$2)",[id(),'{"role":"admin","is_super_admin":true}'])
  assert.equal((await query("select * from profiles where role<>'farmer' or is_super_admin")).length,0)
  await db.exec("update profiles set role='admin' where full_name='admin'")
@@ -87,6 +91,7 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   await assert.rejects(query('select workspace_snapshot()'),/Second factor/)
   await assert.rejects(query("select login_step('begin',true)"),/permission denied/)
   await assert.rejects(query("select login_address('x')"),/permission denied/)
+  await assert.rejects(query("select phone_is_registered('9800000003')"),/permission denied/)
   await assert.rejects(query("select authorize_technician('x','L1','{1}')"),/Administrator required/)
   await reset()
  })

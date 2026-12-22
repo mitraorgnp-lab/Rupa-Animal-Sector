@@ -25,4 +25,10 @@ test('technician needs a license and at least one ward',()=>{
 })
 test('duplicate phone is reported',()=>{
  assert.equal(createWorkspaceProfile(base,[{phone:base.phone}],[],ids()).reason,'duplicate')
+ assert.equal(createWorkspaceProfile({...base,phone:'९८०००००००१'},[{phone:base.phone}],[],ids()).reason,'duplicate')
+})
+test('phone must be strictly one 10-digit number',()=>{
+ assert.equal(createWorkspaceProfile({...base,phone:'98066585897'},[],[],ids()).reason,'phone')
+ assert.equal(createWorkspaceProfile({...base,phone:'980000000'},[],[],ids()).reason,'phone')
+ assert.equal(createWorkspaceProfile({...base,phone:'9800000001, 9800000002'},[],[],ids()).reason,'phone')
 })

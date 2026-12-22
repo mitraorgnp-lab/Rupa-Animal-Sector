@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {KeyRound} from 'lucide-react'
 import type {SupabaseClient} from '@supabase/supabase-js'
-import type {LoginFormValues,RegistrationFormValues} from '../lib/authValidation'
+import type {LoginFormValues,RegistrationFieldErrors,RegistrationFormValues} from '../lib/authValidation'
 import {LoginForm} from './LoginForm'
 import {RegisterForm} from './RegisterForm'
 import type {Language} from './store'
@@ -25,6 +25,7 @@ export function AccountSignIn({
  const [otpCode,setOtpCode]=useState('')
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
+ const [fieldErrors,setFieldErrors]=useState<RegistrationFieldErrors>({})
  const [message,setMessage]=useState('')
  const [seconds,setSeconds]=useState(0)
 
@@ -37,16 +38,36 @@ export function AccountSignIn({
  const errors:Record<string,string>={
   credentials:tr('Invalid email/username or password, or your email has not been confirmed yet.','इमेल/आईडी वा पासवर्ड मिलेन, वा तपाईंको इमेल अझै पुष्टि भएको छैन।'),
   registration:tr('Could not complete registration. Check your details, email, and password.','दर्ता पूरा हुन सकेन। आफ्नो विवरण, इमेल र पासवर्ड जाँच्नुहोस्।'),
+  duplicate_phone:tr('This phone number is already registered to another account. Each phone number can register only one account.','यो मोबाइल नम्बरबाट पहिले नै अर्को खाता दर्ता भइसकेको छ। एउटा फोन नम्बरबाट एउटा मात्र खाता दर्ता गर्न मिल्छ।'),
+  invalid_phone:tr('Phone number must be exactly 10 digits (one number only, no spaces or country code).','फोन नम्बर ठीक १० अङ्कको एउटा मात्र नम्बर हुनुपर्छ (खाली ठाउँ वा देश कोड नराख्नुहोस्)।'),
+  duplicate_email:tr('This email address is already registered. Please log in instead.','यो इमेल ठेगानाबाट पहिले नै खाता दर्ता भइसकेको छ। कृपया लगइन गर्नुहोस्।'),
+  weak_password:tr('Password must be at least 8 characters and include both letters and numbers.','पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।'),
+  signup_disabled:tr('New account registration is currently disabled in the backend configuration.','नयाँ खाता दर्ता हाल ब्याकएन्ड सेटिङमा बन्द छ।'),
   cooldown:tr('Please wait at least a minute before requesting another code.','अर्को कोड माग्न कम्तीमा एक मिनेट पर्खनुहोस्।'),
-  delivery:tr('Verification email could not be sent. Please try again later.','प्रमाणीकरण इमेल पठाउन सकिएन। केही समयपछि प्रयास गर्नुहोस्।'),
+  delivery:tr('Verification or confirmation email could not be sent. Check SMTP settings and try again later.','प्रमाणीकरण इमेल पठाउन सकिएन। SMTP सेटिङ जाँची केही समयपछि प्रयास गर्नुहोस्।'),
   code:tr('Incorrect or expired verification code. Check your latest email.','कोड गलत छ वा म्याद सकियो। पछिल्लो इमेल हेर्नुहोस्।'),
   expired:tr('Verification session expired. Please log in again.','प्रमाणीकरणको म्याद सकियो। कृपया फेरि लगइन गर्नुहोस्।'),
   limit:tr('Too many attempts. Wait one minute and log in again.','धेरै प्रयास भयो। एक मिनेटपछि फेरि लगइन गर्नुहोस्।'),
   unavailable:tr('Authentication service is currently unavailable. Check your connection or backend configuration.','प्रमाणीकरण सेवा उपलब्ध छैन। इन्टरनेट वा सर्भर सेटअप जाँच्नुहोस्।')
  }
+ const unavailableReasons:Record<string,string>={
+  missing_env:tr(
+   'Authentication backend keys are missing on the server. Add VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables and redeploy.',
+   'सर्भरमा प्रमाणीकरण कुञ्जीहरू सेट गरिएका छैनन्। Vercel Environment Variables मा VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY र SUPABASE_SERVICE_ROLE_KEY राखी पुन: डिप्लोइ गर्नुहोस्।'
+  ),
+  missing_migration:tr(
+   'Database authentication functions are not installed yet. Run supabase/verified-login.sql in the Supabase SQL Editor.',
+   'डाटाबेस प्रमाणीकरण फङ्सन स्थापना भएको छैन। Supabase SQL Editor मा supabase/verified-login.sql चलाउनुहोस्।'
+  ),
+  invalid_key:tr(
+   'Server Supabase key was rejected. Ensure SUPABASE_SERVICE_ROLE_KEY uses the Service Role / Secret key (not the publishable key) and redeploy.',
+   'सर्भर Supabase कुञ्जी अस्वीकृत भयो। SUPABASE_SERVICE_ROLE_KEY मा Service Role / Secret कुञ्जी राखिएको सुनिश्चित गरी पुन: डिप्लोइ गर्नुहोस्।'
+  )
+ }
 
  function switchMode(next:AuthViewMode){
   setError('')
+  setFieldErrors({})
   setMessage('')
   setOtpCode('')
   setMode(next)
@@ -54,7 +75,7 @@ export function AccountSignIn({
 
  async function postAuth(payload:Record<string,unknown>){
   if(busy)return
-  setBusy(true);setError('');setMessage('')
+  setBusy(true);setError('');setFieldErrors({});setMessage('')
   try{
    const response=await fetch(admin?'/api/admin':'/api/auth',{
     method:'POST',
@@ -65,7 +86,13 @@ export function AccountSignIn({
    if(result.error){
     if(['expired','limit'].includes(result.error))setMode('login')
     if(result.error==='cooldown')setSeconds(60)
-    setError(errors[result.error]||errors.unavailable)
+    const msg=result.error==='unavailable'&&typeof result.reason==='string'
+     ?(unavailableReasons[result.reason]||errors.unavailable)
+     :(errors[result.error]||errors.unavailable)
+    setError(msg)
+    if(result.error==='duplicate_phone'||result.error==='invalid_phone'){
+     setFieldErrors({phone:msg})
+    }
    }else if(result.registered){
     const techSubmitted=payload.requestedRole==='technician'
     setIdentifier(String(payload.identifier||''))
@@ -170,6 +197,8 @@ export function AccountSignIn({
    lang={lang}
    busy={busy}
    serverError={error}
+   serverFieldErrors={fieldErrors}
+   onClearServerFieldError={field=>setFieldErrors(prev=>({...prev,[field]:undefined}))}
    onSubmit={handleRegister}
    onSwitchToLogin={()=>switchMode('login')}
   />

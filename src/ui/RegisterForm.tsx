@@ -3,6 +3,7 @@ import {UserPlus} from 'lucide-react'
 import {wardLabel} from '../data/records'
 import {
  checkPasswordStrength,
+ getPhoneError,
  normalizePhone,
  validateRegistrationValues,
  type RegistrationFieldErrors,
@@ -16,6 +17,8 @@ interface RegisterFormProps {
  lang:Language
  busy:boolean
  serverError?:string
+ serverFieldErrors?:RegistrationFieldErrors
+ onClearServerFieldError?:(field:keyof RegistrationFormValues)=>void
  onSubmit:(values:RegistrationFormValues)=>Promise<void>|void
  onSwitchToLogin:()=>void
 }
@@ -36,6 +39,8 @@ export function RegisterForm({
  lang,
  busy,
  serverError='',
+ serverFieldErrors,
+ onClearServerFieldError,
  onSubmit,
  onSwitchToLogin
 }:RegisterFormProps){
@@ -44,11 +49,17 @@ export function RegisterForm({
  const [errors,setErrors]=useState<RegistrationFieldErrors>({})
 
  function updateField<K extends keyof RegistrationFormValues>(key:K,value:RegistrationFormValues[K]){
+  onClearServerFieldError?.(key)
   setValues(prev=>{
    const next={...prev,[key]:value}
    if(key==='role'&&value==='farmer')next.licenseNumber=''
    return next
   })
+  if(key==='phone'){
+   const livePhoneErr=getPhoneError(String(value),lang,true)
+   setErrors(prev=>({...prev,phone:livePhoneErr}))
+   return
+  }
   setErrors(prev=>{
    if(!prev[key]&&!(key==='role'&&prev.licenseNumber)&&!(key==='password'&&prev.confirmPassword))return prev
    const next={...prev,[key]:undefined}
@@ -83,6 +94,7 @@ export function RegisterForm({
 
  const strength=checkPasswordStrength(values.password)
  const isTechnician=values.role==='technician'
+ const displayErrors:RegistrationFieldErrors={...serverFieldErrors,...errors}
 
  return <div className="portal-form-shell">
   <div className="portal-form-header">
@@ -139,24 +151,25 @@ export function RegisterForm({
    </div>
 
    {/* 3. Phone Number */}
-   <div className={'portal-field '+(errors.phone?'has-error':'')}>
+   <div className={'portal-field '+(displayErrors.phone?'has-error':'')}>
     <label htmlFor="reg-phone">{tr('Phone Number','फोन / मोबाइल नम्बर')}</label>
     <input
      id="reg-phone"
      name="phone"
      type="tel"
+     inputMode="numeric"
      autoComplete="tel"
-     maxLength={20}
+     maxLength={25}
      required
      disabled={busy}
-     placeholder={tr('98XXXXXXXX or +97798XXXXXXXX','९८XXXXXXXX वा +97798XXXXXXXX')}
+     placeholder={tr('10-digit mobile number (e.g. 98XXXXXXXX)','१० अङ्कको मोबाइल नम्बर (जस्तै ९८XXXXXXXX)')}
      value={values.phone}
-     aria-invalid={Boolean(errors.phone)}
-     aria-describedby={errors.phone?'reg-phone-error':undefined}
+     aria-invalid={Boolean(displayErrors.phone)}
+     aria-describedby={displayErrors.phone?'reg-phone-error':undefined}
      onChange={e=>updateField('phone',e.target.value)}
      onBlur={()=>validateSingleField('phone')}
     />
-    {errors.phone&&<small id="reg-phone-error" className="field-error" role="alert">{errors.phone}</small>}
+    {displayErrors.phone&&<small id="reg-phone-error" className="field-error" role="alert">{displayErrors.phone}</small>}
    </div>
 
    {/* 4. Ward Number */}
@@ -224,14 +237,14 @@ export function RegisterForm({
     name="password"
     label={tr('Password','पासवर्ड')}
     value={values.password}
-    placeholder={tr('At least 12 characters with letters & numbers','अक्षर र अङ्कसहित कम्तीमा १२ अक्षर')}
+    placeholder={tr('At least 8 characters with letters & numbers','अक्षर र अङ्कसहित कम्तीमा ८ अक्षर')}
     autoComplete="new-password"
     disabled={busy}
-    error={errors.password}
+    error={displayErrors.password}
     showLabel={tr('Show password','पासवर्ड देखाउनुहोस्')}
     hideLabel={tr('Hide password','पासवर्ड लुकाउनुहोस्')}
     hint={<span className="password-rules">
-     <em className={strength.minLength?'met':''}>{tr('12+ chars','१२+ अक्षर')}</em>
+     <em className={strength.minLength?'met':''}>{tr('8+ chars','८+ अक्षर')}</em>
      <em className={strength.hasLetter&&strength.hasNumber?'met':''}>{tr('Letters & numbers','अक्षर र अङ्क')}</em>
     </span>}
     onChange={val=>updateField('password',val)}
