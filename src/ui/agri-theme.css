@@ -1,5 +1,43 @@
 /* Emerald AgriTech visual system */
-:root{--green:#059669;--dark:#065f46;--navy:#1e293b;--ivory:#f8faf5;--line:#dbe5df}
+:root{--green:#059669;--dark:#065f46;--navy:#1e293b;--ivory:#f7faf5;--line:#d5e3dc}
+.topbar{border-top:3px solid #065f46;box-shadow:0 2px 12px #0f36280a}
+.topbar .civic-kicker{display:block;font-size:.69rem;font-weight:750;letter-spacing:.04em;text-transform:uppercase;color:#087657;line-height:1.15}
+.role-context-pill{display:inline-flex;align-items:center;gap:.45rem;background:#eef7f2;border:1px solid #c5dfd0;border-radius:99px;padding:.3rem .75rem;font-size:.82rem;color:#154634}
+.role-context-pill b{background:#065f46;color:#fff;border-radius:99px;padding:.14rem .55rem;font-size:.74rem;letter-spacing:.02em}
+.role-context-pill.role-farmer b{background:#0d7a5f}
+.role-context-pill.role-admin b{background:#1e3a5f}
+.role-context-pill span{font-weight:650;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.role-context-pill small{display:inline-flex;align-items:center;gap:.2rem;color:#3e6254;font-weight:600}
+.nav-dot-badge{position:absolute;top:5px;right:calc(50% - 22px);font-style:normal;background:#dc2626;color:#fff;border-radius:99px;min-width:18px;height:18px;padding:0 5px;font-size:.68rem;font-weight:800;display:inline-grid;place-items:center}
+
+.role-banner{position:relative;overflow:hidden;border-radius:22px;padding:clamp(1.15rem,2.5vw,1.65rem);color:#fff;background:radial-gradient(ellipse at 85% 15%,#138a63 0,transparent 55%),linear-gradient(125deg,#054a38,#076c4f 70%,#0b825f);box-shadow:0 12px 28px #064e3b21;border:1px solid #0b7554;margin-bottom:1.1rem;display:grid;gap:1rem}
+.admin-banner{background:radial-gradient(ellipse at 85% 12%,#16796f 0,transparent 55%),linear-gradient(125deg,#0f3538,#065f46 72%,#0b7a5c)}
+.farmer-banner{background:radial-gradient(ellipse at 85% 15%,#22946e 0,transparent 55%),linear-gradient(125deg,#06543e,#087656 68%,#158a62)}
+.role-banner-eyebrow{display:inline-flex;align-items:center;gap:.4rem;font-size:.76rem;font-weight:750;letter-spacing:.03em;text-transform:uppercase;background:#ffffff1a;border:1px solid #bbf7d03d;color:#e6faee;border-radius:99px;padding:.24rem .7rem;margin-bottom:.45rem}
+.role-banner h1{font-size:clamp(1.45rem,2.8vw,2.15rem);font-weight:800;line-height:1.2;margin:0 0 .55rem;color:#fff}
+.role-meta-pills{display:flex;flex-wrap:wrap;gap:.45rem}
+.role-meta-pills span{display:inline-flex;align-items:center;gap:.35rem;background:#032e2247;border:1px solid #a7f3d036;color:#ecfdf5;border-radius:99px;padding:.26rem .68rem;font-size:.8rem;font-weight:600}
+.role-banner-actions{display:flex;flex-wrap:wrap;gap:.65rem}
+.hero-cta-primary{background:#f7fbe9;color:#054a38;padding:.72rem 1.15rem;font-weight:750;box-shadow:0 3px 0 #022c2045}
+.hero-cta-primary:hover{background:#fff}
+.hero-cta-secondary{background:#ffffff1a;color:#fff;border:1px solid #bbf7d059;padding:.7rem 1.05rem;font-weight:650}
+.hero-cta-secondary:hover{background:#ffffff2b}
+
+.quick-service-strip{background:#fff;border:1px solid var(--line);border-radius:18px;padding:.9rem 1rem;margin:0 0 1rem;box-shadow:0 3px 10px #17382c08}
+.section-caption-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:.55rem;font-weight:650}
+.service-launch-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.55rem}
+.service-launch-card{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.4rem;padding:.65rem .45rem;min-height:92px;background:#f5faf7;border:1px solid #cde2d5;border-radius:14px;color:#144534;font-size:.81rem;font-weight:700;line-height:1.25}
+.service-launch-card img{width:42px;height:40px;object-fit:contain;filter:drop-shadow(0 3px 4px #18493422)}
+@media(hover:hover){.service-launch-card:hover{background:#e3f4ea;border-color:#059669;transform:translateY(-2px)}}
+
+.farmer-stat-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;border-top:1px solid #bbf7d036;padding-top:.85rem}
+.farmer-stat-strip div{background:#032e223b;border:1px solid #bbf7d02e;border-radius:13px;padding:.6rem .75rem}
+.farmer-stat-strip strong{display:block;font-size:1.35rem;font-weight:800;color:#fff;line-height:1.15}
+.farmer-stat-strip small{color:#d5f3e2;font-size:.78rem;font-weight:600}
+.farmer-animal-grid .animal-card{gap:.45rem;background:#f8fbf9;border-width:1px}
+.animal-tag-pill{display:inline-flex;align-items:center;gap:.35rem;font-weight:800;color:#064e3b;font-size:1rem}
+.species-chip{background:#dff3e7;color:#065f46;border-radius:99px;padding:.15rem .55rem;font-weight:700;font-size:.76rem}
+
 .identity-select{width:auto;max-width:220px;min-height:42px;font-size:.85rem}
 .panel h2 svg{display:inline-block;vertical-align:middle}
 .profile-avatar{border-radius:26%;box-shadow:0 5px 12px #184c3724;flex-shrink:0}
@@ -74,7 +112,13 @@ button:active:not(:disabled){transform:scale(.97)}
  .ward-buttons button{min-width:38px;min-height:44px}
  .hero-copy h2{font-size:1.6rem}
  .review-drawer{border-radius:16px 0 0 16px}
+ .service-launch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .role-banner-actions button{width:100%}
+ .role-context-pill span,.role-context-pill small{display:none}
+ .farmer-stat-strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
+ .farmer-stat-strip div{padding:.5rem}
 }
+@media print{.role-banner-actions,.quick-service-strip,.role-context-pill{display:none!important}.role-banner{background:none!important;color:#1e293b!important;border:1px solid #cbd5e1!important;box-shadow:none!important}.role-banner h1,.role-banner-eyebrow,.role-meta-pills span{color:#1e293b!important;background:none!important;border-color:#cbd5e1!important}}
 @media(prefers-reduced-motion:reduce){
  *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
  .kpi:hover,button:active:not(:disabled){transform:none}

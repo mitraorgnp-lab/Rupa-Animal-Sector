@@ -113,7 +113,7 @@ export function FollowUpResponses({technicianId}:{technicianId?:string}){
 }
 
 export interface FollowUpVisitPreset {
- farmerId:string
+ farmerId?:string
  animalTag?:string
  type:ServiceType
  species?:string

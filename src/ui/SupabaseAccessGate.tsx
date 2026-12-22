@@ -1,5 +1,8 @@
 import {useEffect,useEffectEvent,useState} from 'react'
+import {CalendarDays,ClipboardPlus,Landmark,MapPin,ShieldCheck,Tractor,WifiOff} from 'lucide-react'
 import type {Session} from '@supabase/supabase-js'
+import {localDate,wardLabel} from '../data/records'
+import {formatBilingualDate} from '../lib/nepaliDates'
 import {supabase} from '../lib/supabaseClient'
 import {clearOwnerSnapshot,loadSnapshot,saveCachedProfile,type CachedProfile} from '../lib/sharedDatabase'
 import {SharedCheckoutForm,SharedCheckoutHistory} from './SharedCheckouts'
@@ -130,34 +133,105 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
   return <SharedWorkspace key={profile.id+profile.role} client={client} actor={profile.id} lang={lang} setLang={setLang} signOut={()=>void signOut()}>{children}</SharedWorkspace>
  }
 
- return <main className="workspace-start"><div className="workspace-brand"><div className="brand-lockup"><img src="/icon.svg" alt=""/><div><strong>{text('Rupa Rural Municipality','रूपा गाउँपालिका')}</strong><small>{text('Livestock services','पशु सेवा व्यवस्थापन')}</small></div></div><div className="language-switch" aria-label="Language"><button className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button><button className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button></div></div>
-  <section className="workspace-body auth-card" aria-live="polite">
-   <span className="workspace-badge">{text('Secure sign-in','सुरक्षित लगइन')}</span>
-   {!client?<><h1>{text('Secure sign-in is not configured','सुरक्षित लगइन सेटअप गरिएको छैन')}</h1><p role="alert">{text('Set both the Supabase project URL and publishable key to enable sign-in. The app will not fall back to local workspaces while a Supabase setting is present.','लगइन सुरु गर्न Supabase प्रोजेक्ट URL र publishable key दुवै सेट गर्नुहोस्। Supabase सेटिङमध्ये कुनै एक दिइएको अवस्थामा एप स्थानीय कार्यक्षेत्रमा फर्कँदैन।')}</p></>:status==='loading'?<p>{text('Checking your session…','तपाईंको सत्र जाँच हुँदैछ…')}</p>:status==='signed_out'?<>
-    <h1>{text('Sign in to your workspace','आफ्नो कार्यक्षेत्रमा लगइन गर्नुहोस्')}</h1>
-    <p>{text('Use the account assigned by your administrator.','प्रशासनले दिएको खाता प्रयोग गर्नुहोस्।')}</p>
-    <AccountSignIn client={client} lang={lang}>
-    <form className="workspace-form" onSubmit={sendSignInLink}>
-     <label>{text('Email address','इमेल ठेगाना')}<input type="email" autoComplete="email" required maxLength={254} value={email} disabled={codeSent||busy} onChange={event=>setEmail(event.target.value)} /></label>
-     {codeSent&&<label>{text('Six-digit verification code','६ अङ्कको प्रमाणीकरण कोड')}<input type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} onChange={event=>setOtp(event.target.value.replace(/\\D/g,'').slice(0,6))} /></label>}
-     {error&&<p role="alert" className="workspace-error">{error}</p>}
-     {message&&<p role="status" className="workspace-success">{message}</p>}
-     <button className="primary" disabled={busy|| (codeSent&&otp.trim().length!==6)}>{busy?text('Please wait…','कृपया पर्खनुहोस्…'):codeSent?text('Verify code','कोड प्रमाणित गर्नुहोस्'):text('Send code','कोड पठाउनुहोस्')}</button>
-     {codeSent&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setCodeSent(false);setOtp('');setMessage('');setError('')}}>{text('Use a different email','अर्को इमेल प्रयोग गर्नुहोस्')}</button>}
-    </form>
-    </AccountSignIn>
-   </>:<>
-    <h1>{text('You are signed in','तपाईं लगइन हुनुभयो')}</h1>
-    <p>{profile?.full_name||text('Your account','तपाईंको खाता')} · {profile?.role}</p>
-    {profile?.role==='technician'&&<SharedCheckoutForm key={profile.id} client={client} lang={lang} wards={profile.wards} userId={profile.id}/>}
-    {profile?.role==='admin'&&<SharedCheckoutHistory key={profile.id} client={client} lang={lang}/>}
-    <div className="auth-notice" role="status">
-     <strong>{text('Shared workspace in testing','साझा कार्यक्षेत्र परीक्षणमा छ')}</strong>
-     <p>{text('Only technician checkouts are connected. Farmer records, service logs and payments are separate. Use test data only.','प्राविधिक चेकआउट मात्र जोडिएको छ। किसान विवरण, सेवा अभिलेख र भुक्तानी छुट्टै छन्। परीक्षणका लागि मात्र प्रयोग गर्नुहोस्।')}</p>
+ const pillars=[
+  {art:'/services/ai.svg',title:text('AI & Breeding Calendar','कृत्रिम गर्भाधान र प्रजनन पात्रो'),desc:text('21-day heat watch, 56-day non-return, cow/buffalo calving dates in BS & AD, plus FY 2083/84 historical registry.','२१-दिन हिट जाँच, ५६-दिन गर्भ फलोअप, गाई/भैंसी ब्याउने वि.सं./ई.सं. मिति र आ.व. २०८३/८४ ऐतिहासिक अभिलेख।')},
+  {art:'/services/pd.svg',title:text('GPS-Verified Home Calls','GPS प्रमाणित घरदैलो सेवा'),desc:text('Farmers request technicians with live coordinates; visits verify 50 m house-area checkout & anti-spoofing.','किसानले GPS सहित प्राविधिक बोलाउने र सेवा स्थलमै ५० मिटर क्षेत्रभित्र प्रमाणित चेकआउट।')},
+  {art:'/services/vaccination.svg',title:text('Vaccination & Treatment','खोप तथा पशु उपचार अभिलेख'),desc:text('Guided mobile visit wizard with animal tags, compressed photo proof and offline-capable field sync queue.','पशु ट्याग, कम्प्रेस गरिएको तस्बिर प्रमाण र अफलाइनमा पनि सुरक्षित हुने मैदानी सिङ्क।')},
+  {art:'/services/treatment.svg',title:text('Ward 1–7 Review & Payouts','वडा १–७ अनुगमन र भुक्तानी'),desc:text('Ward-scoped registry, administrative verification queue, live map audit and printable technician payout batches.','वडागत किसान दर्ता, प्रमाणीकरण कक्ष, नक्सा जाँच र प्रिन्टयोग्य प्राविधिक भत्ता प्रतिवेदन।')}
+ ]
+
+ return <main className="workspace-start">
+  <header className="workspace-brand">
+   <div className="brand-lockup">
+    <img src="/icon.svg" alt=""/>
+    <div>
+     <span className="civic-kicker">{text('Kaski District · Gandaki Province','कास्की जिल्ला · गण्डकी प्रदेश')}</span>
+     <strong>{text('Rupa Rural Municipality','रूपा गाउँपालिका')}</strong>
+     <small>{text('Livestock Service Management Section','पशु सेवा शाखा · डिजिटल सेवा व्यवस्थापन')}</small>
     </div>
-    {error&&<p role="alert" className="workspace-error">{error}</p>}
-    <button className="secondary" disabled={busy} onClick={()=>void signOut()}>{text('Sign out','लगआउट')}</button>
-   </>}
-  </section>
+   </div>
+   <div className="portal-top-meta">
+    <span className="portal-date-pill"><CalendarDays size={15}/> {formatBilingualDate(localDate(),lang)}</span>
+    <div className="language-switch" aria-label="Language">
+     <button className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button>
+     <button className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
+    </div>
+   </div>
+  </header>
+
+  <div className="portal-grid">
+   <section className="portal-showcase" aria-label={text('Municipal service overview','गाउँपालिका पशु सेवा परिचय')}>
+    <div className="portal-hero-card">
+     <div className="portal-hero-copy">
+      <span className="workspace-badge">{text('Bilingual Municipal Livestock Workspace','द्विभाषिक गाउँपालिका पशु सेवा पोर्टल')}</span>
+      <h1>{text(' Ward-level veterinary & AI services from farm doorstep to municipal review','घरदैलो पशु सेवा, कृत्रिम गर्भाधान र वडा १–७ को एकीकृत डिजिटल अभिलेख')}</h1>
+      <p>{text('Installable field-ready PWA connecting farmers, licensed veterinary technicians and municipal administration across all 7 wards of Rupa Rural Municipality.','रूपा गाउँपालिकाका सातै वडाका किसान, इजाजतप्राप्त प्राविधिक र पशु सेवा शाखालाई जोड्ने मोबाइल तथा कम्प्युटरमै चल्ने एकीकृत प्रणाली।')}</p>
+      <div className="portal-role-strip">
+       <span><Tractor size={15}/> {text('Farmer Portal','किसान पोर्टल')}</span>
+       <span><ClipboardPlus size={15}/> {text('Field Technician','प्राविधिक कार्यक्षेत्र')}</span>
+       <span><Landmark size={15}/> {text('Administration','प्रशासन र प्रतिवेदन')}</span>
+      </div>
+     </div>
+     <div className="portal-hero-art">
+      <img src="/rupa-landscape.svg" alt={text('Terraced hills and livestock farms of Rupa','रूपाका पहाड र पशुपालन फार्मको चित्र')}/>
+     </div>
+    </div>
+
+    <div className="portal-pillars">
+     {pillars.map(p=><article className="portal-pillar" key={p.title}>
+      <img src={p.art} alt="" aria-hidden="true"/>
+      <div>
+       <h2>{p.title}</h2>
+       <p>{p.desc}</p>
+      </div>
+     </article>)}
+    </div>
+
+    <div className="portal-wards-bar">
+     <span className="portal-wards-title"><MapPin size={15}/> {text('Service coverage','सेवा क्षेत्र')}:</span>
+     <div className="portal-ward-pills">
+      {[1,2,3,4,5,6,7].map(n=><span className="portal-ward-pill" key={n}>{wardLabel(n,lang)}</span>)}
+     </div>
+    </div>
+   </section>
+
+   <section className="auth-card" aria-live="polite">
+    <div className="auth-card-head">
+     <span className="workspace-badge"><ShieldCheck size={14}/> {text('Invite-only secure access','निमन्त्रित सुरक्षित प्रवेश')}</span>
+     <span className="offline-ready-pill"><WifiOff size={13}/> {text('Offline-ready PWA','अफलाइन मैत्री PWA')}</span>
+    </div>
+    {!client?<>
+     <h2>{text('Secure sign-in is not configured','सुरक्षित लगइन सेटअप गरिएको छैन')}</h2>
+     <p role="alert">{text('Set both the Supabase project URL and publishable key to enable sign-in. The app will not fall back to local workspaces while a Supabase setting is present.','लगइन सुरु गर्न Supabase प्रोजेक्ट URL र publishable key दुवै सेट गर्नुहोस्। Supabase सेटिङमध्ये कुनै एक दिइएको अवस्थामा एप स्थानीय कार्यक्षेत्रमा फर्कँदैन।')}</p>
+    </>:status==='loading'?<p className="auth-loading">{text('Checking your session…','तपाईंको सत्र जाँच हुँदैछ…')}</p>:status==='signed_out'?<>
+     <h2>{text('Sign in to your workspace','आफ्नो कार्यक्षेत्रमा लगइन गर्नुहोस्')}</h2>
+     <p className="auth-subtitle">{text('Use your municipal account (Farmer, Technician or Administrator) via 6-digit email code or password.','प्रशासनले तोकेको किसान, प्राविधिक वा प्रशासक खाताबाट ६ अङ्कको इमेल कोड वा पासवर्ड प्रयोग गरी प्रवेश गर्नुहोस्।')}</p>
+     <AccountSignIn client={client} lang={lang}>
+      <form className="workspace-form" onSubmit={sendSignInLink}>
+       <label>{text('Invited email address','निमन्त्रित इमेल ठेगाना')}<input type="email" autoComplete="email" placeholder="name@example.org" required maxLength={254} value={email} disabled={codeSent||busy} onChange={event=>setEmail(event.target.value)} /></label>
+       {codeSent&&<label>{text('Six-digit verification code','६ अङ्कको प्रमाणीकरण कोड')}<input type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="000000" required value={otp} onChange={event=>setOtp(event.target.value.replace(/\D/g,'').slice(0,6))} /></label>}
+       {error&&<p role="alert" className="workspace-error">{error}</p>}
+       {message&&<p role="status" className="workspace-success">{message}</p>}
+       <button className="primary" disabled={busy||(codeSent&&otp.trim().length!==6)}>{busy?text('Please wait…','कृपया पर्खनुहोस्…'):codeSent?text('Verify & open workspace','कोड प्रमाणित गरी खोल्नुहोस्'):text('Send 6-digit verification code','६ अङ्कको कोड पठाउनुहोस्')}</button>
+       {codeSent&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setCodeSent(false);setOtp('');setMessage('');setError('')}}>{text('Use a different email','अर्को इमेल प्रयोग गर्नुहोस्')}</button>}
+      </form>
+     </AccountSignIn>
+     <div className="auth-role-hint">
+      <small>{text('Role & ward permissions are automatically loaded from your verified municipal profile after sign-in.','लगइन भएपछि तपाईंको भूमिका (किसान / प्राविधिक / प्रशासक) र तोकिएको वडा स्वतः खुल्नेछ।')}</small>
+     </div>
+    </>:<>
+     <h2>{text('You are signed in','तपाईं लगइन हुनुभयो')}</h2>
+     <p>{profile?.full_name||text('Your account','तपाईंको खाता')} · {profile?.role}</p>
+     {profile?.role==='technician'&&<SharedCheckoutForm key={profile.id} client={client} lang={lang} wards={profile.wards} userId={profile.id}/>}
+     {profile?.role==='admin'&&<SharedCheckoutHistory key={profile.id} client={client} lang={lang}/>}
+     <div className="auth-notice" role="status">
+      <strong>{text('Standalone checkout pilot active','चेकआउट पाइलट मोड सक्रिय छ')}</strong>
+      <p>{text('Only technician GPS checkouts are connected in standalone mode. Enable VITE_SHARED_WORKSPACE=true for full farmer, service log, follow-up and payout synchronization.','अहिले प्राविधिक GPS चेकआउट मात्र जोडिएको छ। पूर्ण किसान, सेवा अभिलेख र भुक्तानी सिङ्कका लागि VITE_SHARED_WORKSPACE=true सक्रिय गर्नुहोस्।')}</p>
+     </div>
+     {error&&<p role="alert" className="workspace-error">{error}</p>}
+     <button className="secondary" disabled={busy} onClick={()=>void signOut()}>{text('Sign out','लगआउट')}</button>
+    </>}
+   </section>
+  </div>
  </main>
 }

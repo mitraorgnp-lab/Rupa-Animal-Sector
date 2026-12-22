@@ -1,5 +1,5 @@
 import React,{useEffect,useState,lazy,Suspense} from 'react'
-import {Users,ClipboardList,Clock,UserCheck,Wallet,Plus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle} from 'lucide-react'
+import {Users,ClipboardList,Clock,UserCheck,Wallet,Plus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,CalendarDays,ClipboardCheck,ChartNoAxesCombined} from 'lucide-react'
 import {useApp,displayName,id} from './store'
 import {Heading,Status,Modal,Empty} from './common'
 import {FarmerModal} from './FarmerModal'
@@ -27,7 +27,7 @@ import {FollowUpResponses} from './FollowUpInbox'
 import {LocationSecurityAlertsPanel,TechnicianCallsQueue} from './TechnicianCallPanel'
 const HistoricalAiSummary=lazy(()=>import('./HistoricalAiSummary').then(m=>({default:m.HistoricalAiSummary})))
 type Page='overview'|'queue'|'users'|'directory'|'reports'
-export function AdminScreen({page}:{page:Page}){
+export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>void}){
  const {state,setState,t,lang,notify,shared,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState('')
@@ -133,13 +133,33 @@ export function AdminScreen({page}:{page:Page}){
   setState(s=>({...s,paymentBatches:(s.paymentBatches||[]).map(b=>b.id===batch.id?markBatchPaid(b):b)}))
   if(!shared)notify(tr('भुक्तानी सम्पन्न चिन्ह लगाइयो।','Payment batch marked as paid.'))
  }
- return <><Heading title={page}/>
- {page==='overview'&&<><LocalCheckouts/><section className="panel"><h2>{t('queue')}</h2>{table(state.logs.filter(l=>l.status==='pending'))}</section><div className="kpi-grid admin-kpis">{([{key:'totalFarmers',value:state.farmers.length,Icon:Users},{key:'monthServices',value:current.length,Icon:ClipboardList},{key:'pending',value:state.logs.filter(l=>l.status==='pending').length,Icon:Clock},{key:'activeTech',value:state.users.filter(u=>u.role==='technician'&&u.active).length+' / '+state.users.filter(u=>u.role==='technician').length,Icon:UserCheck},{key:'payout',value:'रु. '+approved.reduce((n,l)=>n+l.rate,0),Icon:Wallet}] as const).map(({key,value,Icon})=><article className="kpi" key={key}><Icon size={22}/><small>{t(key)}</small><strong>{typeof value==='number'?<AnimatedNumber value={value}/>:value}</strong></article>)}</div>
+ return <>{page!=='overview'&&<Heading title={page}/>}
+ {page==='overview'&&<>
+  <section className="role-banner admin-banner">
+   <div className="role-banner-top">
+    <div>
+     <span className="role-banner-eyebrow">{tr('रूपा गाउँपालिका · पशु सेवा शाखा अनुगमन कक्ष','Rupa Rural Municipality · Livestock Service Command Center')}</span>
+     <h1>{t('overview')} · {tr('वडा १–७ एकीकृत विवरण','Wards 1–7 Unified Overview')}</h1>
+     <div className="role-meta-pills">
+      <span><CalendarDays size={14}/> {formatBilingualDate(localDate(),lang)}</span>
+      <span><MapPin size={14}/> {tr('सेवा क्षेत्र: वडा १ देखि ७','Coverage: Wards 1 to 7')}</span>
+      <span><ShieldCheck size={14}/> {tr(`घर क्षेत्र सीमा: ${clampHouseRadius(state.houseAreaRadiusMeters)} मि.`,`House geofence: ${clampHouseRadius(state.houseAreaRadiusMeters)} m`)}</span>
+     </div>
+    </div>
+   </div>
+   {onNavigate&&<div className="role-banner-actions">
+    <button className="hero-cta-primary" onClick={()=>onNavigate('queue')}><ClipboardCheck size={18}/> {t('queue')} ({state.logs.filter(l=>l.status==='pending').length})</button>
+    <button className="hero-cta-secondary" onClick={()=>onNavigate('directory')}><Users size={18}/> {t('directory')}</button>
+    <button className="hero-cta-secondary" onClick={()=>onNavigate('reports')}><ChartNoAxesCombined size={18}/> {t('reports')}</button>
+   </div>}
+  </section>
+  <div className="kpi-grid admin-kpis">{([{key:'totalFarmers',value:state.farmers.length,Icon:Users},{key:'monthServices',value:current.length,Icon:ClipboardList},{key:'pending',value:state.logs.filter(l=>l.status==='pending').length,Icon:Clock},{key:'activeTech',value:state.users.filter(u=>u.role==='technician'&&u.active).length+' / '+state.users.filter(u=>u.role==='technician').length,Icon:UserCheck},{key:'payout',value:'रु. '+approved.filter(l=>!l.historical).reduce((n,l)=>n+l.rate,0),Icon:Wallet}] as const).map(({key,value,Icon})=><article className="kpi" key={key}><Icon size={22}/><small>{t(key)}</small><strong>{typeof value==='number'?<AnimatedNumber value={value}/>:value}</strong></article>)}</div>
+  <LocalCheckouts/><section className="panel"><h2>{t('queue')}</h2>{table(state.logs.filter(l=>l.status==='pending'))}</section>
  <div className="chart-grid"><WardChart counts={[1,2,3,4,5,6,7].map(w=>current.filter(l=>wardOf(l)===w).length)}/><section className="panel"><h2>{t('breakdown')}</h2>{serviceTypes.map(k=><div className="summary-row" key={k}><span>{t(k)}</span><b>{current.filter(l=>l.type===k).length}</b></div>)}</section></div>
  <LocationSecurityAlertsPanel/>
  <TechnicianCallsQueue mode="admin"/>
  <details className="easy-secondary"><summary>{lang==='ne'?'प्राविधिक समीक्षा र चालु भ्रमण':'Reviews and live visits'}</summary>{!shared&&<LiveVisits/>}<FollowUpResponses/><RecordReviewPanel kind="technician_license"/></details>
- <details className="easy-secondary"><summary>{lang==='ne'?'थप दृश्य':'More views'}</summary><AgriHero compact/></details></>}
+ <details className="easy-secondary"><summary>{lang==='ne'?'रूपा वडा १–७ दृश्य र ३D नमुना':'Rupa Ward 1–7 landscape & 3D view'}</summary><AgriHero compact/></details></>}
  {page==='queue'&&<section className="panel"><div className="filter-grid"><label>{t('search')}<input type="search" placeholder={tr('किसान, फोन वा ट्याग','Farmer, phone or tag')} value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/></label><label>{t('technician')}<select value={tech} onChange={e=>setTech(e.target.value)}><option value="all">{t('all')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select></label><label>{t('ward')}{wards}</label><label>{t('service')}<select value={type} onChange={e=>setType(e.target.value)}><option value="all">{t('all')}</option>{serviceTypes.map(k=><option key={k} value={k}>{t(k)}</option>)}</select></label><label>{t('status')}<select value={status} onChange={e=>setStatus(e.target.value)}>{['all','pending','approved','rejected'].map(k=><option key={k} value={k}>{t(k as 'all')}</option>)}</select></label><label>{tr('प्रमाण फिल्टर','Proof filter')}<select value={proofFilter} onChange={e=>setProofFilter(e.target.value as 'all'|'flagged'|'photo'|'historical')}><option value="all">{t('all')}</option><option value="flagged">{tr('स्थान फरक / शंकास्पद','Flagged / mismatch')}</option><option value="photo">{tr('तस्बिरसहित','With photo')}</option><option value="historical">{tr('ऐतिहासिक AI','Historical AI')}</option></select></label><label>{t('from')}<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{t('to')}<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>{table(rows)}</section>}
  {page==='users'&&shared&&<SharedUsers/>}
  {page==='users'&&!shared&&<section className="panel"><button className="primary" onClick={()=>setUserModal('new')}><Plus size={18}/>{t('addUser')}</button><div className="table-scroll"><table><thead><tr><th>{t('name')}</th><th>{t('role')}</th><th>{t('wards')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{state.users.map(u=><tr key={u.id}><td><div className="identity-cell"><ProfileAvatar role={u.role} size={42}/><div>{displayName(u,lang)}<small className="block">{u.email}</small>{u.role==="technician"&&<small className="block">{t("license")} · {u.licenseNumber||t("licenseMissing")}</small>}</div></div></td><td>{t(u.role==='admin'?'administrator':u.role)}</td><td>{u.wards.join(', ')}</td><td>{t(u.active?'active':'inactive')}</td><td><div className="inline-actions"><button className="secondary compact" onClick={()=>setUserModal(u)}>{t('edit')}</button><button className="secondary compact" onClick={()=>setState(s=>({...s,users:s.users.map(x=>x.id===u.id?{...x,active:!x.active}:x)}))}>{t(u.active?'deactivate':'activate')}</button><button className="danger compact" onClick={()=>setRemove(u)}>{t('remove')}</button></div></td></tr>)}</tbody></table></div></section>}
