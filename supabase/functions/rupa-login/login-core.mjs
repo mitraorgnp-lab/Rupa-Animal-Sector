@@ -1,3 +1,5 @@
+import {Buffer} from 'node:buffer'
+
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const emailPattern=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const phonePattern=/^[0-9]{10}$/

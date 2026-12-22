@@ -14,7 +14,7 @@ import {
  isValidRegistrationPassword,
  login,
  normalizePhone10
-} from '../server/login-core.mjs'
+} from '../supabase/functions/rupa-login/login-core.mjs'
 
 const baseRegistration={
  fullName:'Sita Adhikari',

@@ -23,7 +23,7 @@ const publicKeysOnly:Plugin={
 const localLogin:Plugin={
  name:'rupa-login',
  configureServer(server){
-  const env=loadEnv(server.config.mode,server.config.root,['SUPABASE_','VITE_SUPABASE_','NEXT_PUBLIC_SUPABASE_'])
+  const env=loadEnv(server.config.mode,server.config.root,['VITE_SUPABASE_','NEXT_PUBLIC_SUPABASE_','SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','SUPABASE_ANON_KEY'])
   for(const path of ['/api/auth','/api/admin'])server.middlewares.use(path,async(req,res)=>{
    const {endpoint}=await server.ssrLoadModule('/server/login.mjs')
    await endpoint(path==='/api/admin',env)(req,res)

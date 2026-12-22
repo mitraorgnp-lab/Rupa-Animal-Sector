@@ -5,6 +5,7 @@ import {localDate,wardLabel} from '../data/records'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {AiDateSummary} from './AiDateSummary'
 import {FarmerCallPanel} from './TechnicianCallPanel'
+import {TechnicianApplications} from './TechnicianApplications'
 
 export function FarmerScreen(){
  const {state,activeUserId,workspaceUsers,t,lang,shared}=useApp()
@@ -39,6 +40,7 @@ export function FarmerScreen(){
   </section>
 
   {farmerId?<FarmerCallPanel farmerId={farmerId}/>:<Empty/>}
+  {shared&&<TechnicianApplications/>}
 
   <section className="panel" id="farmer-animals">
    <div className="row-between">

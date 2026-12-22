@@ -12,7 +12,7 @@ import {
  sortRequestsFifo,
  tryAcceptRequestAtomic
 } from '../src/lib/technicianRequests.ts'
-import {login} from '../server/login-core.mjs'
+import {login} from '../supabase/functions/rupa-login/login-core.mjs'
 
 test('CAPTCHA creates 5-char visual SVG challenge and verifies case-insensitively',()=>{
  const ch=createCaptchaChallenge()

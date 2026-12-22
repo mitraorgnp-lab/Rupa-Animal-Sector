@@ -245,7 +245,7 @@ export function RegisterForm({
 
    {/* 6. Role (Dropdown selection: Farmer default, Technician) */}
    <div className={'portal-field '+(errors.role?'has-error':'')}>
-    <label htmlFor="reg-role">{tr('Role','भूमिका')}</label>
+    <label htmlFor="reg-role">{tr('Account request','खाताको अनुरोध')}</label>
     <select
      id="reg-role"
      name="requestedRole"
@@ -256,8 +256,9 @@ export function RegisterForm({
      onChange={e=>updateField('role',e.target.value as RegistrationRole)}
     >
      <option value="farmer">{tr('Farmer','किसान (Farmer)')}</option>
-     <option value="technician">{tr('Technician','प्राविधिक (Technician)')}</option>
+     <option value="technician">{tr('Technician (approval required)','प्राविधिक (स्वीकृति आवश्यक)')}</option>
     </select>
+    {isTechnician&&<small>{tr('Confirm your email so an administrator can review your license. You can sign in as a farmer while you wait.','लाइसेन्स समीक्षाका लागि इमेल पुष्टि गर्नुहोस्। स्वीकृति नहुँदासम्म किसानको रूपमा प्रवेश गर्न सक्नुहुन्छ।')}</small>}
     {errors.role&&<small className="field-error" role="alert">{errors.role}</small>}
    </div>
 
