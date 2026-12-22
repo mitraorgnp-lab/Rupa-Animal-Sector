@@ -405,3 +405,88 @@ test('Admin and Technician instant account registration skips email confirmation
  assert.equal(techMakesFarmer.statusCode,200)
  assert.equal(techMakesFarmer.json.instant,true)
 })
+
+test('Admin can edit technician info, wards, license, and change technician password securely',async()=>{
+ const env={VITE_SUPABASE_URL:'https://example.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'public',VERCEL:'1'}
+ const secrets=new Map([['SUPABASE_URL',env.VITE_SUPABASE_URL],['SUPABASE_PUBLISHABLE_KEYS','{"default":"public"}'],['SUPABASE_SECRET_KEYS','{"default":"server"}']])
+ const techId=id(),adminId=id()
+ const profiles={[techId]:{id:techId,role:'technician',is_active:true,phone:'9816952528',license_number:'88884'},[adminId]:{id:adminId,role:'admin',is_active:true,phone:'9800000001'}}
+ const authUpdates=[],profileUpdates=[]
+ const callerRoles={'Bearer admin-jwt':{id:adminId,role:'admin'},'Bearer tech-jwt':{id:techId,role:'technician'}}
+
+ const makeClient=(_url,key,opts)=>{
+  const authHeader=opts?.global?.headers?.Authorization
+  if(key==='public'&&authHeader){
+   const caller=callerRoles[authHeader]
+   return {
+    auth:{getUser:async()=>caller?{data:{user:{id:caller.id}}}:{error:{status:401}}},
+    rpc:async name=>name==='current_user_role'?{data:caller?.role??null}:{data:null}
+   }
+  }
+  return {
+   auth:{
+    admin:{
+     updateUserById:async(uid,patch)=>{authUpdates.push({uid,patch});return {data:{user:{id:uid}}}},
+     listUsers:async()=>({data:{users:[]}})
+    }
+   },
+   rpc:async()=>({data:null}),
+   from:()=>({
+    select:cols=>({
+     eq:(_c,val)=>({maybeSingle:async()=>({data:profiles[val]||null})}),
+     not:async()=>({data:Object.values(profiles)}),
+     ilike:(_c,lic)=>({neq:(_c2,excl)=>({limit:async()=>({data:Object.values(profiles).filter(p=>p.id!==excl&&p.license_number?.toLowerCase()===lic.toLowerCase())})})})
+    }),
+    update:patch=>({
+     eq:(_c,uid)=>({eq:async()=>{profileUpdates.push({uid,patch});return {}}})
+    })
+   })
+  }
+ }
+
+ const forward=async(url,options)=>handle(new Request(url,options),makeClient,secrets)
+ const adminEndpoint=endpoint(true,env,forward)
+ async function post(body,authorization){
+  const req={method:'POST',headers:{'content-type':'application/json','x-rupa-login':'1',...(authorization?{authorization}:{})},body}
+  const res={setHeader(){},end(text){this.json=JSON.parse(text)}}
+  await adminEndpoint(req,res)
+  return res
+ }
+
+ // Non-admin rejected
+ const techCaller=await post({action:'admin_update_technician',userId:techId,name:'Uttam Gurung',phone:'9816952528',licenseNumber:'liv 99',wards:[1,2],active:true},'Bearer tech-jwt')
+ assert.equal(techCaller.statusCode,403)
+
+ // Cannot target an admin profile
+ const targetAdmin=await post({action:'admin_update_technician',userId:adminId,name:'Nope',phone:'9800000001',licenseNumber:'L1',wards:[1],active:true},'Bearer admin-jwt')
+ assert.equal(targetAdmin.statusCode,403)
+
+ // Weak password rejected
+ const weakPass=await post({action:'admin_update_technician',userId:techId,name:'Uttam Gurung',phone:'9816952528',licenseNumber:'liv 99',wards:[1,2],active:true,password:'short',confirmPassword:'short'},'Bearer admin-jwt')
+ assert.equal(weakPass.statusCode,400)
+ assert.equal(weakPass.json.error,'weak_password')
+
+ // Duplicate phone from another account rejected
+ const dupPhone=await post({action:'admin_update_technician',userId:techId,name:'Uttam Gurung',phone:'9800000001',licenseNumber:'liv 99',wards:[1,2],active:true},'Bearer admin-jwt')
+ assert.equal(dupPhone.statusCode,400)
+ assert.equal(dupPhone.json.error,'duplicate_phone')
+
+ // Edit details WITHOUT changing password
+ const infoOnly=await post({action:'admin_update_technician',userId:techId,name:'Uttam Gurung',nameNe:'उत्तम गुरुङ',phone:'9816952528',licenseNumber:'liv 99',wards:[1,2,3,4,5,6,7],active:true},'Bearer admin-jwt')
+ assert.equal(infoOnly.statusCode,200)
+ assert.equal(infoOnly.json.updated,true)
+ assert.equal(infoOnly.json.passwordChanged,false)
+ assert.equal(authUpdates.length,0)
+ assert.equal(profileUpdates[0].patch.full_name,'Uttam Gurung')
+ assert.deepEqual(profileUpdates[0].patch.assigned_wards,[1,2,3,4,5,6,7])
+
+ // Edit details AND change technician password
+ const withPass=await post({action:'admin_update_technician',userId:techId,name:'Uttam Gurung',phone:'9816952528',licenseNumber:'liv 99',wards:[3,4],active:false,password:'NewPass2083',confirmPassword:'NewPass2083'},'Bearer admin-jwt')
+ assert.equal(withPass.statusCode,200)
+ assert.equal(withPass.json.updated,true)
+ assert.equal(withPass.json.passwordChanged,true)
+ assert.equal(authUpdates.length,1)
+ assert.equal(authUpdates[0].uid,techId)
+ assert.equal(authUpdates[0].patch.password,'NewPass2083')
+ assert.equal(profileUpdates[1].patch.is_active,false)
+})

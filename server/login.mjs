@@ -49,7 +49,7 @@ export function endpoint(admin,env=process.env,sendRequest=fetch){
    const {body}=parsed
    if(body.action==='cancel'){setCookie('');return send(200,{})}
    if(typeof body.action!=='string')return send(400,fail('denied'))
-   const callerAuth=body.action==='admin_register'&&typeof req.headers.authorization==='string'?req.headers.authorization:undefined
+   const callerAuth=(body.action==='admin_register'||body.action==='admin_update_technician')&&typeof req.headers.authorization==='string'?req.headers.authorization:undefined
    const response=await sendRequest(new URL('/functions/v1/rupa-login',url),{
     method:'POST',redirect:'error',headers:{'Content-Type':'application/json',apikey:key},
     body:JSON.stringify({portal:admin?'admin':'common',nonce,body,...(callerAuth?{callerAuth}:{})})
@@ -60,7 +60,7 @@ export function endpoint(admin,env=process.env,sendRequest=fetch){
    if(result.nonce){setCookie(result.nonce);return send(200,{sent:true})}
    if(result.session||['expired','limit'].includes(result.error))setCookie('')
    if(result.error)return send(response.status,{error:result.error,reason:result.reason})
-   if(result.registered||result.session)return send(200,result)
+   if(result.registered||result.updated||result.session)return send(200,result)
    send(503,fail('unavailable'))
   }catch{return send(503,fail('unavailable'))}
  }

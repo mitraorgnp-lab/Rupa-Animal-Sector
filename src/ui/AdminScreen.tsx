@@ -26,6 +26,8 @@ import {RecordReviewPanel} from './RecordReviewPanel'
 import {AiDateSummary} from './AiDateSummary'
 import {LocationSecurityAlertsPanel,TechnicianCallsQueue} from './TechnicianCallPanel'
 import {BsMonthlyExportPanel} from './BsMonthlyExportPanel'
+import {checkPasswordStrength,getPhoneError,isValidEmail,isValidLicenseNumber,normalizePhone} from '../lib/authValidation'
+import {PasswordField} from './PasswordField'
 import {WardSelector} from './WardSelector'
 import {RegisterAccountForm} from './RegisterAccountForm'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
@@ -316,23 +318,23 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        <th>{t('license')}</th>
        <th>{t('wards')}</th>
        <th>{t('status')}</th>
-       {!shared&&<th/>}
+       <th/>
       </tr>
      </thead>
      <tbody>
       {filteredTechnicians.map(u=><tr key={u.id}>
-       <td><div className="identity-cell"><ProfileAvatar role="technician" size={38}/><div>{displayName(u,lang)}{u.email&&<small className="block">{u.email}</small>}</div></div></td>
+       <td><div className="identity-cell"><ProfileAvatar role="technician" size={38}/><div>{displayName(u,lang)||tr('(नाम नलेखिएको)','(Unnamed technician)')}{u.email&&<small className="block">{u.email}</small>}</div></div></td>
        <td>{u.phone||'—'}</td>
        <td>{u.licenseNumber||t('licenseMissing')}</td>
        <td>{u.wards.length===7?tr('सबै (१–७)','All (1–7)'):u.wards.join(', ')||'—'}</td>
        <td>{!u.active?<span className="status pending">{tr('स्वीकृति बाँकी','Pending approval')}</span>:<span className="status approved">{t('active')}</span>}</td>
-       {!shared&&<td>
+       <td>
         <div className="inline-actions">
-         <button className="secondary compact" onClick={()=>setUserModal(u)}>{t('edit')}</button>
-         <button className={!u.active?'primary compact':'secondary compact'} onClick={()=>setState(s=>({...s,users:s.users.map(x=>x.id===u.id?{...x,active:!x.active}:x)}))}>{!u.active?tr('स्वीकृत गर्नुहोस्','Accept'):t('deactivate')}</button>
-         <button className="danger compact" onClick={()=>setRemove(u)}>{t('remove')}</button>
+         <button className="secondary compact" onClick={()=>setUserModal(u)}><Pencil size={15}/> {t('edit')}</button>
+         {!shared&&<button className={!u.active?'primary compact':'secondary compact'} onClick={()=>setState(s=>({...s,users:s.users.map(x=>x.id===u.id?{...x,active:!x.active}:x)}))}>{!u.active?tr('स्वीकृत गर्नुहोस्','Accept'):t('deactivate')}</button>}
+         {!shared&&<button className="danger compact" onClick={()=>setRemove(u)}>{t('remove')}</button>}
         </div>
-       </td>}
+       </td>
       </tr>)}
      </tbody>
     </table>
@@ -513,20 +515,231 @@ function HouseRadiusPanel(){
  </section>
 }
 function UserModal({user,onClose}:{user?:User;onClose:()=>void}){
- const {state,setState,t,notify,lang}=useApp()
+ const {state,setState,t,notify,lang,shared,client}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
- const [role,setRole]=useState<User['role']>(user?.role||'technician')
+ const [name,setName]=useState(user?.name||'')
+ const [nameNe,setNameNe]=useState(user?.nameNe||'')
+ const [phone,setPhone]=useState(user?.phone||'')
+ const [phoneError,setPhoneError]=useState<string|undefined>(undefined)
+ const [email,setEmail]=useState(user?.email||'')
+ const [license,setLicense]=useState(user?.licenseNumber||'')
  const [wards,setWards]=useState<number[]>(user?.wards||[])
- function save(e:React.FormEvent<HTMLFormElement>){
+ const [active,setActive]=useState<boolean>(user?.active??true)
+ const [password,setPassword]=useState('')
+ const [confirmPassword,setConfirmPassword]=useState('')
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState('')
+ const strength=checkPasswordStrength(password)
+
+ async function save(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault()
-  const f=new FormData(e.currentTarget)
-  const license=String(f.get('licenseNumber')||'').trim()
-  if(role==='technician'&&state.users.some(x=>x.id!==user?.id&&x.licenseNumber?.toLowerCase()===license.toLowerCase())){notify(t('invalid'));return}
-  if(role==='technician'&&!wards.length){notify(tr('सबै वडा वा कम्तीमा १ वटा वडा छान्नुहोस्।','Select All or at least one ward (1–7).'));return}
-  const u:User={id:user?.id||id(),name:String(f.get('name')),nameNe:String(f.get('nameNe')),phone:String(f.get('phone')),email:String(f.get('email')),role,licenseNumber:role==='technician'?license:undefined,farmerId:role==='farmer'?String(f.get('farmerId')):undefined,wards:role==='admin'?[1,2,3,4,5,6,7]:wards,active:user?.active??true}
+  if(busy)return
+  setError('')
+
+  const cleanName=name.trim()
+  if(cleanName.length<2||cleanName.length>100){
+   setError(tr('पूरा नाम कम्तीमा २ अक्षरको लेख्नुहोस्।','Enter a full name (2–100 characters).'))
+   return
+  }
+
+  const pErr=getPhoneError(phone,lang,false)
+  if(pErr){
+   setPhoneError(pErr)
+   setError(pErr)
+   return
+  }
+  const cleanPhone=normalizePhone(phone)
+  if(state.users.some(x=>x.id!==user?.id&&normalizePhone(x.phone)===cleanPhone)){
+   const dup=tr('यो मोबाइल नम्बर अर्को खातामा पहिले नै दर्ता छ।','This phone number is already registered to another account.')
+   setPhoneError(dup)
+   setError(dup)
+   return
+  }
+
+  const cleanEmail=email.trim().toLowerCase()
+  if(cleanEmail&&!isValidEmail(cleanEmail)){
+   setError(tr('मान्य इमेल ठेगाना लेख्नुहोस् वा पुरानै राख्न खाली छोड्नुहोस्।','Enter a valid email address, or leave blank to keep the current email.'))
+   return
+  }
+
+  const cleanLicense=license.trim()
+  if(!cleanLicense||!isValidLicenseNumber(cleanLicense)){
+   setError(tr('मान्य लाइसेन्स नम्बर लेख्नुहोस् (कम्तीमा २ अक्षर/अङ्क)।','Enter a valid license number (2–80 characters, letters/numbers).'))
+   return
+  }
+  if(state.users.some(x=>x.id!==user?.id&&x.licenseNumber?.toLowerCase()===cleanLicense.toLowerCase())){
+   setError(tr('यो लाइसेन्स नम्बर पहिले नै अर्को प्राविधिकको नाममा दर्ता छ।','This license number is already registered to another technician.'))
+   return
+  }
+  if(!wards.length){
+   setError(tr('सबै वडा वा कम्तीमा १ वटा वडा छान्नुहोस्।','Select All or at least one ward (1–7).'))
+   return
+  }
+
+  if(password.length>0||confirmPassword.length>0){
+   if(!strength.valid){
+    setError(tr('नयाँ पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','New password must be at least 8 characters with both letters and numbers.'))
+    return
+   }
+   if(password!==confirmPassword){
+    setError(tr('नयाँ पासवर्ड र पुष्टि पासवर्ड मिलेन।','Confirm password does not match new password.'))
+    return
+   }
+  }
+
+  if(shared&&user){
+   setBusy(true)
+   try{
+    const sessionToken=client?(await client.auth.getSession()).data.session?.access_token:''
+    const headers:Record<string,string>={'Content-Type':'application/json','X-Rupa-Login':'1'}
+    if(sessionToken)headers.Authorization='Bearer '+sessionToken
+    const response=await fetch('/api/admin',{
+     method:'POST',
+     headers,
+     body:JSON.stringify({
+      action:'admin_update_technician',
+      userId:user.id,
+      name:cleanName,
+      nameNe:nameNe.trim()||'',
+      phone:cleanPhone,
+      ...(cleanEmail?{email:cleanEmail}:{}),
+      licenseNumber:cleanLicense,
+      wards,
+      active,
+      ...(password?{password,confirmPassword}:{})
+     })
+    })
+    const result=await response.json()
+    if(result.error){
+     const errMap:Record<string,string>={
+      duplicate_phone:tr('यो मोबाइल नम्बर अर्को खातामा पहिले नै दर्ता छ।','This phone number is already registered to another account.'),
+      invalid_phone:tr('फोन नम्बर ठीक १० अङ्कको हुनुपर्छ।','Phone number must be exactly 10 digits.'),
+      duplicate_license:tr('यो लाइसेन्स नम्बर अर्को प्राविधिकको नाममा दर्ता छ।','This license number is already registered to another technician.'),
+      invalid_license:tr('मान्य लाइसेन्स नम्बर लेख्नुहोस्।','Enter a valid license number.'),
+      duplicate_email:tr('यो इमेल ठेगाना पहिले नै अर्को खातामा दर्ता छ।','This email address is already registered to another account.'),
+      weak_password:tr('नयाँ पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','New password must be at least 8 characters with letters and numbers.'),
+      denied:tr('प्रशासक सत्र प्रमाणित भएन। कृपया पुनः लगइन गर्नुहोस्।','Admin session could not be verified. Please sign in again.'),
+      expired:tr('प्राविधिक सम्पादन र पासवर्ड परिवर्तनका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable technician editing and password updates.'),
+      credentials:tr('प्राविधिक सम्पादन र पासवर्ड परिवर्तनका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable technician editing and password updates.')
+     }
+     const msg=errMap[result.error]||tr('विवरण अद्यावधिक हुन सकेन। विवरण र सर्भर सेटअप जाँच्नुहोस्।','Could not update technician details. Check inputs and backend setup.')
+     if(result.error==='duplicate_phone'||result.error==='invalid_phone')setPhoneError(msg)
+     setError(msg)
+     return
+    }
+    await shared.refresh()
+    notify(result.passwordChanged
+     ?tr('प्राविधिकको विवरण र पासवर्ड सफलतापूर्वक अद्यावधिक भयो।','Technician details and password updated successfully.')
+     :tr('प्राविधिकको विवरण सफलतापूर्वक अद्यावधिक भयो।','Technician details updated successfully.'))
+    onClose()
+    return
+   }catch{
+    setError(tr('सर्भरसँग जोडिन सकिएन।','Could not reach the server to save changes.'))
+    return
+   }finally{
+    setBusy(false)
+   }
+  }
+
+  const u:User={
+   id:user?.id||id(),
+   name:cleanName,
+   nameNe:nameNe.trim()||cleanName,
+   phone:cleanPhone,
+   email:cleanEmail||user?.email||'',
+   role:'technician',
+   licenseNumber:cleanLicense,
+   wards,
+   active
+  }
   setState(s=>({...s,users:user?s.users.map(x=>x.id===user.id?u:x):[...s.users,u]}))
   broadcastWorkspaceUpdate('state')
-  notify(t('saved'));onClose()
+  notify(password
+   ?tr('प्राविधिकको विवरण र पासवर्ड सुरक्षित भयो।','Technician details and password saved.')
+   :t('saved'))
+  onClose()
  }
- return <Modal title={t(user?'edit':'addUser')} onClose={onClose}><form className="form-grid" onSubmit={save}>{(['name','nameNe','phone','email'] as const).map(k=><label key={k}>{t(k)}<input name={k} type={k==='email'?'email':'text'} required={k==='name'||(k==='email'&&role!=='farmer')} defaultValue={user?.[k]||''}/></label>)}<label>{t('role')}<select name="role" value={role} onChange={e=>setRole(e.target.value as User['role'])}><option value="technician">{t('technician')}</option><option value="admin">{t('administrator')}</option><option value="farmer">{t('farmer')}</option></select></label>{role==='farmer'&&<label>{t('farmer')}<select name="farmerId" required defaultValue={user?.farmerId||''}><option value="">{t('select')}</option>{state.farmers.map(f=><option key={f.id} value={f.id}>{displayName(f,lang)}</option>)}</select></label>}{role==='technician'&&<label>{t('license')}<input name="licenseNumber" required defaultValue={user?.licenseNumber||''}/></label>}{role==='technician'&&<div className="full"><WardSelector lang={lang} wards={wards} onChange={setWards} legend={t('wards')}/></div>}<button className="primary">{t('save')}</button></form></Modal>
+
+ return <Modal title={tr('प्राविधिक विवरण र पासवर्ड सम्पादन','Edit technician & password')} onClose={onClose}>
+  <form className="form-grid" noValidate onSubmit={e=>void save(e)}>
+   <label>
+    {t('name')}
+    <input required maxLength={100} value={name} onChange={e=>setName(e.target.value)} placeholder={tr('जस्तै: Ram Gurung','e.g. Ram Gurung')}/>
+   </label>
+   <label>
+    {t('nameNe')}
+    <input maxLength={100} value={nameNe} onChange={e=>setNameNe(e.target.value)} placeholder={tr('जस्तै: राम गुरुङ','e.g. राम गुरुङ')}/>
+   </label>
+   <label>
+    {tr('मोबाइल नम्बर (ठीक १० अङ्क)','Phone number (exact 10 digits)')}
+    <input
+     type="tel"
+     inputMode="numeric"
+     maxLength={25}
+     required
+     value={phone}
+     onChange={e=>{setPhone(e.target.value);setPhoneError(getPhoneError(e.target.value,lang,true))}}
+     onBlur={()=>setPhoneError(getPhoneError(phone,lang,false))}
+     placeholder={tr('१० अङ्क (जस्तै ९८XXXXXXXX)','10 digits (e.g. 98XXXXXXXX)')}
+    />
+    {phoneError&&<small className="field-error" role="alert">{phoneError}</small>}
+   </label>
+   <label>
+    {shared?tr('इमेल (परिवर्तन नगर्ने भए खाली छोड्नुहोस्)','Email (leave blank to keep current)'):t('email')}
+    <input type="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} placeholder={shared?tr('पुरानै इमेल कायम रहन्छ','Keep current email'):'tech@example.com'}/>
+   </label>
+   <label>
+    {t('license')}
+    <input required maxLength={80} value={license} onChange={e=>setLicense(e.target.value)} placeholder={tr('जस्तै: LIC-RUPA-05','e.g. LIC-RUPA-05')}/>
+   </label>
+   <label>
+    {t('status')}
+    <select value={active?'active':'inactive'} onChange={e=>setActive(e.target.value==='active')}>
+     <option value="active">{t('active')}</option>
+     <option value="inactive">{t('inactive')}</option>
+    </select>
+   </label>
+   <div className="full">
+    <WardSelector lang={lang} wards={wards} onChange={setWards} legend={t('wards')}/>
+   </div>
+   <fieldset className="full">
+    <legend>{tr('पासवर्ड परिवर्तन गर्नुहोस् (ऐच्छिक)','Change password (optional)')}</legend>
+    <p className="chart-caption" style={{margin:'0 0 .65rem'}}>
+     {tr('पासवर्ड नबदल्ने भए खाली छोड्नुहोस्। नयाँ पासवर्ड राखेमा तुरुन्त लागू हुनेछ।','Leave blank to keep the existing password. Entering a new password updates it immediately.')}
+    </p>
+    <div className="form-grid">
+     <PasswordField
+      id="edit-tech-password"
+      name="newPassword"
+      label={tr('नयाँ पासवर्ड','New password')}
+      value={password}
+      placeholder={tr('अक्षर र अङ्कसहित कम्तीमा ८ अक्षर','At least 8 characters with letters & numbers')}
+      autoComplete="new-password"
+      showLabel={tr('पासवर्ड देखाउनुहोस्','Show password')}
+      hideLabel={tr('पासवर्ड लुकाउनुहोस्','Hide password')}
+      hint={password?<span className="password-rules">
+       <em className={strength.minLength?'met':''}>{tr('८+ अक्षर','8+ chars')}</em>
+       <em className={strength.hasLetter&&strength.hasNumber?'met':''}>{tr('अक्षर र अङ्क','Letters & numbers')}</em>
+      </span>:undefined}
+      onChange={setPassword}
+     />
+     <PasswordField
+      id="edit-tech-confirm"
+      name="confirmNewPassword"
+      label={tr('नयाँ पासवर्ड पुष्टि','Confirm new password')}
+      value={confirmPassword}
+      placeholder={tr('नयाँ पासवर्ड पुनः लेख्नुहोस्','Re-enter new password')}
+      autoComplete="new-password"
+      showLabel={tr('पुष्टि पासवर्ड देखाउनुहोस्','Show confirm password')}
+      hideLabel={tr('पुष्टि पासवर्ड लुकाउनुहोस्','Hide confirm password')}
+      onChange={setConfirmPassword}
+     />
+    </div>
+   </fieldset>
+   {error&&<p className="reason full" role="alert">{error}</p>}
+   <button className="primary full" type="submit" disabled={busy}>
+    {busy?tr('सुरक्षित हुँदैछ…','Saving…'):t('save')}
+   </button>
+  </form>
+ </Modal>
 }

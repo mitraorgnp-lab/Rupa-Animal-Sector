@@ -1,17 +1,17 @@
-import {adminRegister,classifyServerError,extractLegacyPhone10,login} from './login-core.mjs'
-export {adminRegister,login}
+import {adminRegister,adminUpdateTechnician,classifyServerError,extractLegacyPhone10,login} from './login-core.mjs'
+export {adminRegister,adminUpdateTechnician,login}
 const clientOptions={auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}}
 const fail=error=>({error})
 
-async function fallbackPhoneCheck(db,targetPhone){
- const {data:profiles,error:profileError}=await db.from('profiles').select('phone').not('phone','is',null)
+async function fallbackPhoneCheck(db,targetPhone,excludeUserId=''){
+ const {data:profiles,error:profileError}=await db.from('profiles').select('id,phone').not('phone','is',null)
  if(profileError)throw profileError
- if(Array.isArray(profiles)&&profiles.some(row=>extractLegacyPhone10(row.phone)===targetPhone))return true
+ if(Array.isArray(profiles)&&profiles.some(row=>row.id!==excludeUserId&&extractLegacyPhone10(row.phone)===targetPhone))return true
  for(let page=1;page<=50;page++){
   const {data,error}=await db.auth.admin.listUsers({page,perPage:1000})
   if(error)throw error
   const users=data?.users||[]
-  if(users.some(u=>extractLegacyPhone10(u.user_metadata?.phone)===targetPhone||extractLegacyPhone10(u.phone)===targetPhone)){
+  if(users.some(u=>u.id!==excludeUserId&&(extractLegacyPhone10(u.user_metadata?.phone)===targetPhone||extractLegacyPhone10(u.phone)===targetPhone))){
    return true
   }
   if(users.length<1000)break
@@ -80,7 +80,7 @@ export async function handle(request,createClient,env){
    if(error)throw error
    return data
   }
-  if(body.action==='admin_register'){
+  if(body.action==='admin_register'||body.action==='admin_update_technician'){
    if(typeof callerAuth!=='string'||!callerAuth.startsWith('Bearer '))return reply(fail('denied'),403)
    const callerClient=createClient(url,key,{...clientOptions,global:{headers:{Authorization:callerAuth}}})
    const {data:userData,error:userErr}=await callerClient.auth.getUser()
@@ -89,6 +89,28 @@ export async function handle(request,createClient,env){
     return reply(fail('denied'),403)
    }
    if(portal==='admin'&&callerRole!=='admin')return reply(fail('denied'),403)
+   if(body.action==='admin_update_technician'){
+    if(callerRole!=='admin')return reply(fail('denied'),403)
+    const result=await adminUpdateTechnician(body,{id:userData.user.id,role:callerRole},{
+     accounts:db.auth?.admin,
+     getTargetProfile:async targetId=>{
+      const {data:row,error:profErr}=await db.from('profiles').select('id,role,is_active').eq('id',targetId).maybeSingle()
+      if(profErr)throw profErr
+      return row
+     },
+     isPhoneTakenByOther:(phone,excludeId)=>fallbackPhoneCheck(db,phone,excludeId),
+     isLicenseTakenByOther:async(lic,excludeId)=>{
+      const {data:rows,error:licErr}=await db.from('profiles').select('id').ilike('license_number',lic).neq('id',excludeId).limit(1)
+      if(licErr)throw licErr
+      return Boolean(rows&&rows.length>0)
+     },
+     updateProfile:async(targetId,patch)=>{
+      const {error:updErr}=await db.from('profiles').update(patch).eq('id',targetId).eq('role','technician')
+      if(updErr)throw updErr
+     }
+    })
+    return reply(result,result.error?(result.error==='denied'?403:result.error==='cooldown'?429:400):200)
+   }
    const result=await adminRegister(body,{id:userData.user.id,role:callerRole},rpc,{
     fallbackPhoneCheck:phone=>fallbackPhoneCheck(db,phone),
     isLicenseTaken:async lic=>{

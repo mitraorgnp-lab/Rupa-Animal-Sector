@@ -324,3 +324,81 @@ export async function adminRegister(body,caller,rpc,options={}){
   throw err
  }
 }
+
+// Authenticated Admin-only technician editor: updates profile info, wards, license, active status,
+// optional email, and optional password immediately in Supabase Auth + public.profiles.
+export async function adminUpdateTechnician(body,caller,options={}){
+ if(!caller||caller.role!=='admin')return fail('denied')
+ const {userId,name,nameNe,phone,email,licenseNumber,wards,active,password,confirmPassword}=body
+ if(typeof userId!=='string'||!uuid.test(userId))return fail('registration')
+ const target=typeof options.getTargetProfile==='function'?await options.getTargetProfile(userId):null
+ if(!target||target.role!=='technician')return fail('denied')
+
+ if(typeof name!=='string'||name.trim().length<2||name.trim().length>100)return fail('registration')
+ const cleanName=name.trim()
+ const cleanNameNe=typeof nameNe==='string'?nameNe.trim().slice(0,100):''
+ const cleanPhone=normalizePhone10(phone)
+ if(!cleanPhone)return fail('invalid_phone')
+
+ let cleanEmail=''
+ if(email!==undefined&&email!==null&&String(email).trim()!==''){
+  const candidate=String(email).trim().toLowerCase()
+  if(candidate.length>254||!emailPattern.test(candidate))return fail('registration')
+  cleanEmail=candidate
+ }
+
+ if(typeof licenseNumber!=='string')return fail('invalid_license')
+ const cleanLicense=licenseNumber.trim()
+ if(!licensePattern.test(cleanLicense))return fail('invalid_license')
+
+ if(!Array.isArray(wards))return fail('registration')
+ const cleanWards=Array.from(new Set(wards.filter(w=>Number.isInteger(w)&&w>=1&&w<=7))).sort((a,b)=>a-b)
+ if(!cleanWards.length)return fail('registration')
+
+ const cleanActive=typeof active==='boolean'?active:Boolean(target.is_active??true)
+
+ let newPassword=''
+ if(password!==undefined&&password!==null&&String(password).length>0){
+  if(!isValidRegistrationPassword(password))return fail('weak_password')
+  if(confirmPassword!==undefined&&(typeof confirmPassword!=='string'||confirmPassword!==password))return fail('registration')
+  newPassword=password
+ }
+
+ if(typeof options.isPhoneTakenByOther==='function'&&await options.isPhoneTakenByOther(cleanPhone,userId)){
+  return fail('duplicate_phone')
+ }
+ if(typeof options.isLicenseTakenByOther==='function'&&await options.isLicenseTakenByOther(cleanLicense,userId)){
+  return fail('duplicate_license')
+ }
+
+ if(newPassword||cleanEmail){
+  const authPatch={}
+  if(newPassword)authPatch.password=newPassword
+  if(cleanEmail){
+   authPatch.email=cleanEmail
+   authPatch.email_confirm=true
+  }
+  const {error:authError}=await options.accounts.updateUserById(userId,authPatch)
+  if(authError)return fail(classifySignUpError(authError))
+ }
+
+ try{
+  if(typeof options.updateProfile==='function'){
+   await options.updateProfile(userId,{
+    full_name:cleanName,
+    full_name_ne:cleanNameNe||null,
+    phone:cleanPhone,
+    license_number:cleanLicense,
+    assigned_wards:cleanWards,
+    is_active:cleanActive
+   })
+  }
+ }catch(err){
+  const msg=String(err?.message||'')
+  if(/license/i.test(msg)&&/unique|duplicate/i.test(msg))return fail('duplicate_license')
+  if(/phone/i.test(msg)&&/unique|duplicate/i.test(msg))return fail('duplicate_phone')
+  throw err
+ }
+
+ return {updated:true,userId,passwordChanged:Boolean(newPassword)}
+}
