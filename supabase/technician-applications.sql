@@ -188,8 +188,15 @@ begin
   end if;
   update public.profiles set role='technician',license_number=app.license,assigned_wards=wards,farmer_id=null
    where id=app.applicant;
+  update auth.users set email_confirmed_at=coalesce(email_confirmed_at,now())
+   where id=app.applicant and email_confirmed_at is null;
  end if;
 end $$;
+
+-- Confirm any technicians already approved by an administrator so they can log in immediately.
+update auth.users u set email_confirmed_at=coalesce(u.email_confirmed_at,now())
+ from public.profiles p
+ where p.id=u.id and p.role='technician' and p.is_active and u.email_confirmed_at is null;
 
 -- Keep the manual administrator authorization form and queue consistent.
 create or replace function rupa_private.close_technician_application() returns trigger

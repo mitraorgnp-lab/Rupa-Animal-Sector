@@ -264,11 +264,9 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   assert.ok(minaApp,'Expected re-submitted technician registration to be visible to Admin')
   assert.equal(minaApp.license,'LIC-777')
 
-  // Admin can approve immediately; unconfirmed user still cannot log in until email is confirmed
+  // Admin approval automatically confirms the technician account so they can log in immediately
   await query("select review_technician_application($1,true,'{2,4}')",[kiranApp.id])
   await reset()
-  assert.equal((await start(unconfirmedEmail)).error,'credentials')
-  await query('update auth.users set email_confirmed_at=now() where id=$1',[unconfirmedId])
   const {session,nonce}=await start('VET-901')
   assert.equal(nonce,undefined)
   assert.ok(session)
