@@ -1,14 +1,12 @@
 import {useState} from 'react'
 import {serviceTypes} from '../data/records'
 import {WardSelector} from './WardSelector'
-import {useApp,displayName} from './store'
-import {TechnicianApplications} from './TechnicianApplications'
+import {useApp} from './store'
 
-export function SharedUsers(){
- const {state,t,lang,client,shared}=useApp()
+export function SharedAuthorizeTechnicianForm(){
+ const {t,lang,client,shared}=useApp()
  const [license,setLicense]=useState('')
  const [wards,setWards]=useState<number[]>([])
- const [email,setEmail]=useState('')
  const [busy,setBusy]=useState(false)
  const [feedback,setFeedback]=useState('')
  async function authorize(event:React.FormEvent<HTMLFormElement>){
@@ -18,41 +16,47 @@ export function SharedUsers(){
   const address=new FormData(event.currentTarget).get('address')
   const {error}=await client.rpc('authorize_technician',{target_email:address,license,wards})
   setBusy(false)
-  if(error)setFeedback(lang==='ne'?'पुष्टि भएको किसान खाता र लाइसेन्स जाँच्नुहोस्।':'Check the confirmed farmer account and unique license.')
+  if(error)setFeedback(lang==='ne'?'पुष्टि भएको खाता र अद्वितीय लाइसेन्स जाँच्नुहोस्।':'Check the confirmed account email and unique license.')
   else{
    setLicense('');setWards([])
-   setFeedback(lang==='ne'?'प्राविधिक कायम भयो। फेरि लगइन गर्नुहोस्।':'Technician authorized. They must sign in again.')
+   setFeedback(lang==='ne'?'प्राविधिक स्वीकृत भयो। प्राविधिकले फेरि लगइन गर्नुपर्छ।':'Technician authorized. They must sign in again.')
    void shared?.refresh()
   }
  }
+ return <form className="workspace-form" onSubmit={authorize}>
+  <p className="chart-caption">{lang==='ne'?'पहिले नै इमेल दर्ता गरिसकेको प्रयोगकर्ताको लाइसेन्स र वडा तोकी प्राविधिक अनुमति दिनुहोस्।':'Promote an already-registered confirmed email to Technician by assigning their license and wards.'}</p>
+  <label>{lang==='ne'?'दर्ता भएको इमेल':'Registered email'}<input type="email" name="address" required maxLength={254}/></label>
+  <label>{lang==='ne'?'लाइसेन्स नं.':'License number'}<input required maxLength={80} value={license} onChange={e=>setLicense(e.target.value)}/></label>
+  <WardSelector lang={lang} wards={wards} onChange={setWards} legend={t('wards')}/>
+  <button className="primary" disabled={busy||!client||!wards.length}>{lang==='ne'?'प्राविधिक अनुमति दिनुहोस्':'Authorize technician'}</button>
+  {feedback&&<p role="status">{feedback}</p>}
+ </form>
+}
+
+export function SharedSuperAdminPromote(){
+ const {lang,client}=useApp()
+ const [email,setEmail]=useState('')
+ const [busy,setBusy]=useState(false)
+ const [feedback,setFeedback]=useState('')
  async function createAdmin(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();if(!client)return
   setBusy(true);setFeedback('')
   const {error}=await client.rpc('grant_admin_by_email',{target_email:email.trim()})
   setBusy(false)
-  if(error)setFeedback(error.message.includes('not registered')?(lang==='ne'?'यो इमेल दर्ता भएको छैन। पहिले Supabase Auth बाट निमन्त्रणा पठाउनुहोस्।':'This email is not registered. Invite the user in Supabase Auth first.'):(lang==='ne'?'प्रशासक बनाउन अनुमति छैन वा अनुरोध असफल भयो।':'Could not create Admin. Only the Super Admin can perform this action.'))
+  if(error)setFeedback(error.message.includes('not registered')?(lang==='ne'?'यो इमेल दर्ता भएको छैन। पहिले खाता दर्ता र पुष्टि गर्नुहोस्।':'This email is not registered. Have the user register and confirm email first.'):(lang==='ne'?'प्रशासक बनाउन अनुमति छैन वा अनुरोध असफल भयो।':'Could not create Admin. Only the Super Admin can perform this action.'))
   else{setFeedback(lang==='ne'?'दर्ता भएको प्रयोगकर्तालाई Admin बनाइयो।':'Registered user promoted to Admin.');setEmail('')}
  }
- return <><TechnicianApplications admin/><section className="panel">
-  <h2>{lang==='ne'?'प्राविधिक अनुमति':'Authorize a technician'}</h2>
-  <p>{lang==='ne'?'पहिचान र लाइसेन्स जाँचेर मात्र अनुमति दिनुहोस्।':'Verify the applicant’s identity and license before changing their farmer account to a technician account.'}</p>
-  <form className="workspace-form" onSubmit={authorize}>
-   <label>{lang==='ne'?'दर्ता भएको इमेल':'Registered email'}<input type="email" name="address" required maxLength={254}/></label>
-   <label>{lang==='ne'?'लाइसेन्स नं.':'License number'}<input required maxLength={80} value={license} onChange={e=>setLicense(e.target.value)}/></label>
-   <WardSelector lang={lang} wards={wards} onChange={setWards} legend={t('wards')}/>
-   <button className="primary" disabled={busy||!client||!wards.length}>{lang==='ne'?'अनुमति दिनुहोस्':'Authorize technician'}</button>
-  </form>
-  {feedback&&<p role="status">{feedback}</p>}
-  <h2>{lang==='ne'?'नयाँ Admin बनाउनुहोस्':'Create an Admin'}</h2>
-  <p>{lang==='ne'?'सुपर एडमिनले मात्र पुष्टि भएको खाता परिवर्तन गर्न सक्नुहुन्छ।':'Only the Super Admin can promote a confirmed account.'}</p>
-  <form className="workspace-form" onSubmit={createAdmin}>
-   <label>{lang==='ne'?'दर्ता भएको इमेल':'Registered email'}<input type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
-   <button className="primary" disabled={busy||!client}>{busy?(lang==='ne'?'कृपया पर्खनुहोस्…':'Please wait…'):(lang==='ne'?'Admin बनाउनुहोस्':'Make Admin')}</button>
-  </form>
-  <div className="table-scroll"><table><thead><tr><th>{t('name')}</th><th>{t('role')}</th><th>{t('wards')}</th><th>{t('status')}</th></tr></thead>
-   <tbody>{state.users.map(u=><tr key={u.id}><td>{displayName(u,lang)}</td><td>{t(u.role)}</td><td>{u.wards.join(', ')}</td><td>{t(u.active?'active':'inactive')}</td></tr>)}</tbody>
-  </table></div>
- </section></>
+ return <details className="easy-secondary">
+  <summary>{lang==='ne'?'सुपर एडमिन उपकरण · नयाँ Admin बनाउनुहोस्':'Super Admin tool · Promote an Admin'}</summary>
+  <section className="panel">
+   <p>{lang==='ne'?'सुपर एडमिनले मात्र पुष्टि भएको खातालाई प्रशासक बनाउन सक्नुहुन्छ।':'Only the Super Admin can promote a confirmed account to Admin.'}</p>
+   <form className="workspace-form" onSubmit={createAdmin}>
+    <label>{lang==='ne'?'दर्ता भएको इमेल':'Registered email'}<input type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
+    <button className="primary" disabled={busy||!client}>{busy?(lang==='ne'?'कृपया पर्खनुहोस्…':'Please wait…'):(lang==='ne'?'Admin बनाउनुहोस्':'Make Admin')}</button>
+   </form>
+   {feedback&&<p role="status">{feedback}</p>}
+  </section>
+ </details>
 }
 
 export function SharedRates(){

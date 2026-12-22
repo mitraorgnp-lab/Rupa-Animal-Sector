@@ -1,5 +1,5 @@
 import React,{useEffect,useState,lazy,Suspense} from 'react'
-import {ArrowUpRight,Users,ClipboardList,Clock,UserCheck,Wallet,Plus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,CalendarDays,PhoneCall} from 'lucide-react'
+import {ArrowUpRight,Users,ClipboardList,Clock,UserCheck,Wallet,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,CalendarDays,PhoneCall} from 'lucide-react'
 import {useApp,displayName,id} from './store'
 import {Heading,Status,Modal,Empty} from './common'
 import {FarmerModal} from './FarmerModal'
@@ -9,7 +9,8 @@ import {formatBilingualDate} from '../lib/nepaliDates'
 import {calculateTechnicianPayouts,createPaymentBatch,markBatchPaid,monthDateRange} from '../lib/payments'
 import {clampHouseRadius,formatCoordinates,formatDistance,isPendingAdminApproval,MAX_HOUSE_AREA_RADIUS_METERS,MIN_HOUSE_AREA_RADIUS_METERS} from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
-import {SharedUsers,SharedRates} from './SharedAdmin'
+import {SharedAuthorizeTechnicianForm,SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
+import {TechnicianApplications} from './TechnicianApplications'
 import {ServicePhoto} from './ServicePhoto'
 import {LocalCheckouts} from './CheckoutList'
 import {checkoutTime} from '../lib/checkout'
@@ -29,14 +30,15 @@ import {WardSelector} from './WardSelector'
 import {RegisterAccountForm} from './RegisterAccountForm'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 const HistoricalAiSummary=lazy(()=>import('./HistoricalAiSummary').then(m=>({default:m.HistoricalAiSummary})))
-type Page='overview'|'requests'|'approvals'|'queue'|'users'|'directory'|'reports'
+type Page='overview'|'requests'|'technicians'|'queue'|'users'|'reports'
 export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>void}){
  const {state,setState,t,lang,notify,shared,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState('')
- const [userModal,setUserModal]=useState<User|null>(null),[registerRoleModal,setRegisterRoleModal]=useState<User['role']|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<Farmer|'new'|null>(null)
+ const [userModal,setUserModal]=useState<User|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<Farmer|'new'|null>(null)
  const [approvalWards,setApprovalWards]=useState<Record<string,number[]>>({})
- const [userRoleTab,setUserRoleTab]=useState<User['role']>('technician')
+ const [showAddTech,setShowAddTech]=useState(false),[techAddMode,setTechAddMode]=useState<'register'|'authorize'>('register'),[techSearch,setTechSearch]=useState('')
+ const [showAddFarmer,setShowAddFarmer]=useState(false)
  const [search,setSearch]=useState(''),[ward,setWard]=useState('all'),[tole,setTole]=useState(''),[index,setIndex]=useState(0)
  const [tech,setTech]=useState('all'),[type,setType]=useState('all'),[status,setStatus]=useState('all'),[from,setFrom]=useState(''),[to,setTo]=useState('')
  const [queueSearch,setQueueSearch]=useState(''),[proofFilter,setProofFilter]=useState<'all'|'flagged'|'photo'|'historical'>('all')
@@ -66,8 +68,49 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const pendingTechnicians=state.users.filter(u=>u.role==='technician'&&!u.active)
  const approvedTechnicians=state.users.filter(u=>u.role==='technician'&&u.active)
  const techniciansList=state.users.filter(u=>u.role==='technician')
- const farmersUsersList=state.users.filter(u=>u.role==='farmer')
- const adminsList=state.users.filter(u=>u.role==='admin')
+ const filteredTechnicians=techniciansList.filter(u=>[u.name,u.nameNe,u.email,u.phone,u.licenseNumber].join(' ').toLowerCase().includes(techSearch.trim().toLowerCase()))
+ const farmerLinkedUserMap=new Map<string,User>()
+ for(const u of state.users){
+  if(u.role==='farmer'&&u.farmerId)farmerLinkedUserMap.set(u.farmerId,u)
+ }
+ const linkedFarmerIds=new Set(state.farmers.map(f=>f.id))
+ const unlinkedFarmerUsers=state.users.filter(u=>u.role==='farmer'&&(!u.farmerId||!linkedFarmerIds.has(u.farmerId)))
+ const combinedFarmers=[
+  ...state.farmers.map(f=>{
+   const linkedUser=farmerLinkedUserMap.get(f.id)
+   return {
+    key:'farmer-'+f.id,
+    name:f.name,
+    nameNe:f.nameNe||linkedUser?.nameNe||'',
+    email:linkedUser?.email||'',
+    phone:f.phone||linkedUser?.phone||'',
+    ward:f.ward as number|null,
+    tole:f.tole||'',
+    animals:f.animals,
+    active:linkedUser?linkedUser.active:true,
+    farmerRecord:f as Farmer|undefined,
+    userRecord:linkedUser
+   }
+  }),
+  ...unlinkedFarmerUsers.map(u=>({
+   key:'user-'+u.id,
+   name:u.name,
+   nameNe:u.nameNe||'',
+   email:u.email||'',
+   phone:u.phone||'',
+   ward:(u.wards?.[0]??null) as number|null,
+   tole:'',
+   animals:[] as string[],
+   active:u.active,
+   farmerRecord:undefined as Farmer|undefined,
+   userRecord:u as User|undefined
+  }))
+ ]
+ const filteredFarmers=combinedFarmers.filter(f=>
+  [f.name,f.nameNe,f.email,f.phone,f.animals.join(' ')].join(' ').toLowerCase().includes(search.toLowerCase())&&
+  (ward==='all'||f.ward===Number(ward))&&
+  (!tole.trim()||f.tole.toLowerCase().includes(tole.toLowerCase()))
+ )
  const openRequestsCount=(state.technicianRequests||[]).filter(r=>r.status==='pending'||r.status==='accepted'||isPendingAdminApproval(r)).length
  const approveTechnician=(techUser:User)=>{
   const assigned=approvalWards[techUser.id]??techUser.wards
@@ -79,10 +122,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   broadcastWorkspaceUpdate('state')
   setApprovalWards(prev=>{const next={...prev};delete next[techUser.id];return next})
   notify(tr(`${displayName(techUser,lang)} प्राविधिक (वडा ${assigned.length===7?'सबै १–७':assigned.join(', ')}) स्वीकृत भयो।`,`Technician ${displayName(techUser,lang)} approved for ${assigned.length===7?'All wards (1–7)':'Ward '+assigned.join(', ')}.`))
- }
- const openUsersRole=(role:User['role'])=>{
-  setUserRoleTab(role)
-  onNavigate?.('users')
  }
  const openQueueWithStatus=(nextStatus:'all'|'pending')=>{
   setStatus(nextStatus)
@@ -101,7 +140,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    ||(proofFilter==='historical'&&Boolean(l.historical))
   return matchText&&matchProof&&(tech==='all'||l.userId===tech)&&(ward==='all'||wardOf(l)===Number(ward))&&(type==='all'||l.type===type)&&(status==='all'||l.status===status)&&(!from||l.date>=from)&&(!to||l.date<=to)
  })
- const directory=state.farmers.filter(f=>[f.name,f.nameNe,f.phone,f.animals.join(' ')].join(' ').toLowerCase().includes(search.toLowerCase())&&(ward==='all'||f.ward===Number(ward))&&f.tole.toLowerCase().includes(tole.toLowerCase()))
  const period=monthDateRange(month)
  const payoutSummary=calculateTechnicianPayouts(state.users,state.logs,period.startDate,period.endDate)
  const batches=(state.paymentBatches||[]).slice().sort((a,b)=>b.generatedAt.localeCompare(a.generatedAt))
@@ -188,8 +226,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
       {openRequestsCount>0&&<button type="button" className="strap-alert-link" onClick={()=>onNavigate('requests')}>
        <PhoneCall size={13}/> {tr(`${openRequestsCount} प्राविधिक अनुरोध`,`${openRequestsCount} live requests`)} <ArrowUpRight size={13}/>
       </button>}
-      {pendingTechnicians.length>0&&<button type="button" className="strap-alert-link strap-alert-warn" onClick={()=>onNavigate('approvals')}>
-       <UserCheck size={13}/> {tr(`${pendingTechnicians.length} प्राविधिक स्वीकृति बाँकी`,`${pendingTechnicians.length} technician approval`)} <ArrowUpRight size={13}/>
+      {pendingTechnicians.length>0&&<button type="button" className="strap-alert-link strap-alert-warn" onClick={()=>onNavigate('technicians')}>
+       <UserCheck size={13}/> {tr(`${pendingTechnicians.length} प्राविधिक स्वीकृति बाँकी`,`${pendingTechnicians.length} technician review`)} <ArrowUpRight size={13}/>
       </button>}
      </div>}
     </div>
@@ -197,11 +235,11 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   </section>
 
   <div className="kpi-grid admin-kpis">
-   <button type="button" className="kpi kpi-link kpi-meadow" onClick={()=>onNavigate?.('directory')}>
+   <button type="button" className="kpi kpi-link kpi-meadow" onClick={()=>onNavigate?.('users')}>
     <div className="kpi-link-head"><Users size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
     <small>{t('totalFarmers')}</small>
-    <strong><AnimatedNumber value={state.farmers.length}/></strong>
-    <span className="kpi-link-foot">{tr('किसान विवरण हेर्नुहोस्','Open farmers directory')}</span>
+    <strong><AnimatedNumber value={combinedFarmers.length}/></strong>
+    <span className="kpi-link-foot">{tr('प्रयोगकर्ता व्यवस्थापन (किसान)','Open user management')}</span>
    </button>
    <button type="button" className="kpi kpi-link kpi-sky" onClick={()=>openQueueWithStatus('all')}>
     <div className="kpi-link-head"><ClipboardList size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
@@ -215,14 +253,14 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     <strong><AnimatedNumber value={state.logs.filter(l=>l.status==='pending').length}/></strong>
     <span className="kpi-link-foot">{tr('प्रमाणीकरण कक्ष खोल्नुहोस्','Review pending queue')}</span>
    </button>
-   <button type="button" className="kpi kpi-link kpi-clay" onClick={()=>openUsersRole('technician')}>
+   <button type="button" className="kpi kpi-link kpi-clay" onClick={()=>onNavigate?.('technicians')}>
     <div className="kpi-link-head"><UserCheck size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
     <small>{t('activeTech')}</small>
     <strong>{approvedTechnicians.length} / {techniciansList.length}</strong>
     <span className="kpi-link-foot">
      {pendingTechnicians.length>0
-      ?tr(`${pendingTechnicians.length} स्वीकृति बाँकी`,`${pendingTechnicians.length} pending · Manage`)
-      :tr('प्राविधिक व्यवस्थापन','Manage technicians')}
+      ?tr(`${pendingTechnicians.length} समीक्षा बाँकी · प्राविधिक`,`${pendingTechnicians.length} pending · Open technician`)
+      :tr('प्राविधिक प्यानल खोल्नुहोस्','Open technician panel')}
     </span>
    </button>
    <button type="button" className="kpi kpi-link kpi-gold" onClick={()=>onNavigate?.('reports')}>
@@ -242,10 +280,74 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   <LocationSecurityAlertsPanel/>
   <TechnicianCallsQueue mode="admin"/>
  </>}
- {page==='approvals'&&(shared?<SharedUsers/>:<>
+ {page==='technicians'&&<>
   <section className="panel">
    <div className="row-between">
-    <h2><UserCheck size={20}/> {tr('स्वीकृतिको प्रतीक्षामा रहेका प्राविधिक','Pending technician approvals')} {pendingTechnicians.length>0&&<span className="flagged-pill">{pendingTechnicians.length}</span>}</h2>
+    <div>
+     <h2><UserPlus size={20}/> {tr('प्राविधिक थप्नुहोस्','Add technician')}</h2>
+     <p className="chart-caption">{tr('नयाँ प्राविधिकको विवरण, लाइसेन्स, वडा (सबै वा १–७) र पासवर्डसहित दर्ता गर्नुहोस्।','Register a new technician with full details, license number, assigned wards (All or 1–7), and password.')}</p>
+    </div>
+    <div className="inline-actions">
+     <button type="button" className="primary compact" onClick={()=>{setTechAddMode('register');setShowAddTech(v=>techAddMode==='register'?!v:true)}}>
+      <Plus size={17}/> {showAddTech&&techAddMode==='register'?tr('फारम बन्द गर्नुहोस्','Close form'):tr('प्राविधिक थप्नुहोस्','Add technician')}
+     </button>
+     {shared&&<button type="button" className="secondary compact" onClick={()=>{setTechAddMode('authorize');setShowAddTech(v=>techAddMode==='authorize'?!v:true)}}>
+      <UserCheck size={17}/> {showAddTech&&techAddMode==='authorize'?tr('बन्द गर्नुहोस्','Close'):tr('दर्ता इमेल अनुमति','Authorize existing email')}
+     </button>}
+    </div>
+   </div>
+   {showAddTech&&(techAddMode==='register'
+    ?<RegisterAccountForm role="technician" onCreated={()=>setShowAddTech(false)}/>
+    :<SharedAuthorizeTechnicianForm/>)}
+  </section>
+
+  <section className="panel">
+   <div className="row-between">
+    <h2><UserCheck size={20}/> {tr('सबै दर्ता भएका प्राविधिकहरू','All registered technicians')} ({filteredTechnicians.length})</h2>
+    <input
+     type="search"
+     style={{maxWidth:'280px'}}
+     placeholder={tr('नाम, फोन वा लाइसेन्स खोज्नुहोस्','Search name, phone or license')}
+     value={techSearch}
+     onChange={e=>setTechSearch(e.target.value)}
+    />
+   </div>
+   <div className="table-scroll">
+    <table>
+     <thead>
+      <tr>
+       <th>{t('name')}</th>
+       <th>{t('phone')}</th>
+       <th>{t('license')}</th>
+       <th>{t('wards')}</th>
+       <th>{t('status')}</th>
+       {!shared&&<th/>}
+      </tr>
+     </thead>
+     <tbody>
+      {filteredTechnicians.map(u=><tr key={u.id}>
+       <td><div className="identity-cell"><ProfileAvatar role="technician" size={38}/><div>{displayName(u,lang)}{u.email&&<small className="block">{u.email}</small>}</div></div></td>
+       <td>{u.phone||'—'}</td>
+       <td>{u.licenseNumber||t('licenseMissing')}</td>
+       <td>{u.wards.length===7?tr('सबै (१–७)','All (1–7)'):u.wards.join(', ')||'—'}</td>
+       <td>{!u.active?<span className="status pending">{tr('स्वीकृति बाँकी','Pending approval')}</span>:<span className="status approved">{t('active')}</span>}</td>
+       {!shared&&<td>
+        <div className="inline-actions">
+         <button className="secondary compact" onClick={()=>setUserModal(u)}>{t('edit')}</button>
+         <button className={!u.active?'primary compact':'secondary compact'} onClick={()=>setState(s=>({...s,users:s.users.map(x=>x.id===u.id?{...x,active:!x.active}:x)}))}>{!u.active?tr('स्वीकृत गर्नुहोस्','Accept'):t('deactivate')}</button>
+         <button className="danger compact" onClick={()=>setRemove(u)}>{t('remove')}</button>
+        </div>
+       </td>}
+      </tr>)}
+     </tbody>
+    </table>
+    {!filteredTechnicians.length&&<Empty/>}
+   </div>
+  </section>
+
+  {shared?<TechnicianApplications admin/>:<section className="panel">
+   <div className="row-between">
+    <h2><UserCheck size={20}/> {tr('दर्ता अनुरोध समीक्षा','Review requests')} {pendingTechnicians.length>0&&<span className="flagged-pill">{pendingTechnicians.length}</span>}</h2>
    </div>
    {pendingTechnicians.length?<div className="follow-up-list">{pendingTechnicians.map(u=>{
     const selectedWards=approvalWards[u.id]??u.wards
@@ -260,8 +362,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        </div>
       </div>
       <div className="inline-actions">
-       <button type="button" className="primary compact" disabled={!selectedWards.length} onClick={()=>approveTechnician(u)}>{tr('वडा तोकी स्वीकृत गर्नुहोस्','Assign wards & approve')}</button>
-       <button type="button" className="danger compact" onClick={()=>setRemove(u)}>{t('remove')}</button>
+       <button type="button" className="primary compact" disabled={!selectedWards.length} onClick={()=>approveTechnician(u)}>{tr('स्वीकृत गर्नुहोस्','Accept')}</button>
+       <button type="button" className="danger compact" onClick={()=>setRemove(u)}>{tr('अस्वीकृत गर्नुहोस्','Reject')}</button>
       </div>
      </div>
      <WardSelector
@@ -272,85 +374,85 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
       onChange={next=>setApprovalWards(prev=>({...prev,[u.id]:next}))}
      />
     </article>
-   })}</div>:<p>{tr('अहिले कुनै प्राविधिक खाता स्वीकृतिको प्रतीक्षामा छैन।','No technician accounts are waiting for approval right now.')}</p>}
-  </section>
-  <section className="panel">
-   <h2>{tr('स्वीकृत प्राविधिकहरू','Approved technicians')} ({approvedTechnicians.length})</h2>
-   <div className="table-scroll">
-    <table>
-     <thead><tr><th>{t('name')}</th><th>{t('phone')}</th><th>{t('wards')}</th><th>{t('license')}</th><th/></tr></thead>
-     <tbody>{approvedTechnicians.map(u=><tr key={u.id}><td><div className="identity-cell"><ProfileAvatar role="technician" size={38}/><div>{displayName(u,lang)}<small className="block">{u.email}</small></div></div></td><td>{u.phone||'—'}</td><td>{u.wards.join(', ')||'—'}</td><td>{u.licenseNumber||'—'}</td><td><div className="inline-actions"><button className="secondary compact" onClick={()=>setUserModal(u)}>{t('edit')}</button><button className="secondary compact" onClick={()=>setState(s=>({...s,users:s.users.map(x=>x.id===u.id?{...x,active:false}:x)}))}>{t('deactivate')}</button></div></td></tr>)}</tbody>
-    </table>
-    {!approvedTechnicians.length&&<Empty/>}
-   </div>
-  </section>
- </>)}
+   })}</div>:<p>{tr('अहिले कुनै प्राविधिक दर्ता अनुरोध समीक्षाको प्रतीक्षामा छैन।','No pending technician registration requests awaiting review.')}</p>}
+  </section>}
+  {shared&&<SharedSuperAdminPromote/>}
+ </>}
  {page==='queue'&&<section className="panel"><div className="filter-grid"><label>{t('search')}<input type="search" placeholder={tr('किसान, फोन वा ट्याग','Farmer, phone or tag')} value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/></label><label>{t('technician')}<select value={tech} onChange={e=>setTech(e.target.value)}><option value="all">{t('all')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select></label><label>{t('ward')}{wards}</label><label>{t('service')}<select value={type} onChange={e=>setType(e.target.value)}><option value="all">{t('all')}</option>{serviceTypes.map(k=><option key={k} value={k}>{t(k)}</option>)}</select></label><label>{t('status')}<select value={status} onChange={e=>setStatus(e.target.value)}>{['all','pending','approved','rejected'].map(k=><option key={k} value={k}>{t(k as 'all')}</option>)}</select></label><label>{tr('प्रमाण फिल्टर','Proof filter')}<select value={proofFilter} onChange={e=>setProofFilter(e.target.value as 'all'|'flagged'|'photo'|'historical')}><option value="all">{t('all')}</option><option value="flagged">{tr('स्थान फरक / शंकास्पद','Flagged / mismatch')}</option><option value="photo">{tr('तस्बिरसहित','With photo')}</option><option value="historical">{tr('ऐतिहासिक AI','Historical AI')}</option></select></label><label>{t('from')}<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{t('to')}<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>{table(rows)}</section>}
- {page==='users'&&shared&&<SharedUsers/>}
- {page==='users'&&!shared&&<section className="panel">
-  <div className="row-between">
-   <div className="chips" role="tablist" aria-label={tr('भूमिकाअनुसार प्रयोगकर्ता','Users by role')}>
-    <button type="button" role="tab" aria-selected={userRoleTab==='technician'} className={userRoleTab==='technician'?'chip chosen':'chip'} onClick={()=>setUserRoleTab('technician')}>
-     {tr('प्राविधिकहरू','Technicians')} ({techniciansList.length})
-    </button>
-    <button type="button" role="tab" aria-selected={userRoleTab==='farmer'} className={userRoleTab==='farmer'?'chip chosen':'chip'} onClick={()=>setUserRoleTab('farmer')}>
-     {tr('किसानहरू','Farmers')} ({farmersUsersList.length})
-    </button>
-    <button type="button" role="tab" aria-selected={userRoleTab==='admin'} className={userRoleTab==='admin'?'chip chosen':'chip'} onClick={()=>setUserRoleTab('admin')}>
-     {tr('प्रशासकहरू','Admins')} ({adminsList.length})
-    </button>
+ {page==='users'&&<>
+  <section className="panel">
+   <div className="row-between">
+    <div>
+     <h2><UserPlus size={20}/> {tr('किसान थप्नुहोस्','Add farmer')}</h2>
+     <p className="chart-caption">{tr('नयाँ किसानको खाता, वडा (१–७), टोल, फोन र पासवर्डसहित दर्ता गर्नुहोस् वा फार्म अभिलेख थप्नुहोस्।','Register a new farmer account with ward (1–7), address, phone, animals, and password, or add a farm record.')}</p>
+    </div>
+    <div className="inline-actions">
+     <button type="button" className="primary compact" onClick={()=>setShowAddFarmer(v=>!v)}>
+      <Plus size={17}/> {showAddFarmer?tr('फारम बन्द गर्नुहोस्','Close form'):t('addFarmer')}
+     </button>
+     <button type="button" className="secondary compact" onClick={()=>setFarmerModal('new')}>
+      <Plus size={16}/> {tr('पशु/फार्म मात्र','Farm record only')}
+     </button>
+     <label className="secondary compact file-button">
+      <FileSpreadsheet size={16}/> {t('import')}
+      <input type="file" accept=".xlsx,.xls,.csv" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value=''}}/>
+     </label>
+    </div>
    </div>
-   <button className="primary compact" onClick={()=>setRegisterRoleModal(userRoleTab)}>
-    <Plus size={17}/>{' '}
-    {userRoleTab==='technician'
-     ?tr('प्राविधिक दर्ता गर्नुहोस्','Register technician')
-     :userRoleTab==='farmer'
-     ?tr('किसान दर्ता गर्नुहोस्','Register farmer')
-     :tr('प्रशासक दर्ता गर्नुहोस्','Register admin')}
-   </button>
-  </div>
-  {(()=>{
-   const list=userRoleTab==='technician'?techniciansList:userRoleTab==='farmer'?farmersUsersList:adminsList
-   return <div className="table-scroll">
+   {showAddFarmer&&<RegisterAccountForm role="farmer" onCreated={()=>setShowAddFarmer(false)}/>}
+  </section>
+
+  <section className="panel">
+   <div className="row-between">
+    <h2><Users size={20}/> {tr('सबै दर्ता भएका किसानहरू','All registered farmers')} ({filteredFarmers.length})</h2>
+   </div>
+   <div className="filter-grid">
+    <input placeholder={t('search')} value={search} onChange={e=>{setSearch(e.target.value);setIndex(0)}}/>
+    {wards}
+    <input placeholder={t('tole')} value={tole} onChange={e=>{setTole(e.target.value);setIndex(0)}}/>
+   </div>
+   <div className="table-scroll">
     <table>
      <thead>
       <tr>
-       <th>{t('name')}</th>
+       <th>{t('farmer')}</th>
+       <th>{t('ward')}</th>
+       <th>{t('tole')}</th>
        <th>{t('phone')}</th>
-       {userRoleTab==='technician'&&<th>{t('license')}</th>}
-       <th>{userRoleTab==='farmer'?t('ward'):t('wards')}</th>
+       <th>{t('animals')}</th>
        <th>{t('status')}</th>
        <th/>
       </tr>
      </thead>
      <tbody>
-      {list.map(u=><tr key={u.id}>
-       <td><div className="identity-cell"><ProfileAvatar role={u.role} size={40}/><div>{displayName(u,lang)}<small className="block">{u.email}</small></div></div></td>
-       <td>{u.phone||'—'}</td>
-       {userRoleTab==='technician'&&<td>{u.licenseNumber||t('licenseMissing')}</td>}
-       <td>{u.wards.length===7?tr('सबै (१–७)','All (1–7)'):u.wards.join(', ')||'—'}</td>
-       <td>{u.role==='technician'&&!u.active?<span className="status pending">{tr('स्वीकृति बाँकी','Pending approval')}</span>:<span className={'status '+(u.active?'approved':'rejected')}>{t(u.active?'active':'inactive')}</span>}</td>
+      {filteredFarmers.slice(index*20,index*20+20).map(f=><tr key={f.key}>
+       <td><div className="identity-cell"><ProfileAvatar role="farmer" size={38}/><div>{lang==='ne'?(f.nameNe||f.name):f.name}{f.email&&<small className="block">{f.email}</small>}</div></div></td>
+       <td>{f.ward??'—'}</td>
+       <td>{f.tole||'—'}</td>
+       <td>{f.phone||'—'}</td>
+       <td>{f.animals.join(', ')||'—'}</td>
+       <td><span className={'status '+(f.active?'approved':'rejected')}>{t(f.active?'active':'inactive')}</span></td>
        <td>
         <div className="inline-actions">
-         <button className="secondary compact" onClick={()=>setUserModal(u)}>{t('edit')}</button>
-         <button className={u.role==='technician'&&!u.active?'primary compact':'secondary compact'} onClick={()=>setState(s=>({...s,users:s.users.map(x=>x.id===u.id?{...x,active:!x.active}:x)}))}>{u.role==='technician'&&!u.active?tr('स्वीकृत गर्नुहोस्','Approve'):t(u.active?'deactivate':'activate')}</button>
-         <button className="danger compact" onClick={()=>setRemove(u)}>{t('remove')}</button>
+         {f.farmerRecord&&<button className="secondary compact" onClick={()=>setFarmerModal(f.farmerRecord!)}><Pencil size={15}/> {t('edit')}</button>}
+         {!shared&&f.userRecord&&<button className="danger compact" onClick={()=>setRemove(f.userRecord!)}>{t('remove')}</button>}
         </div>
        </td>
       </tr>)}
      </tbody>
     </table>
-    {!list.length&&<Empty/>}
+    {!filteredFarmers.length&&<Empty/>}
    </div>
-  })()}
- </section>}
- {page==='directory'&&<section className="panel"><div className="inline-actions"><button className="primary" onClick={()=>setFarmerModal('new')}><Plus size={18}/>{t('addFarmer')}</button><label className="secondary file-button"><FileSpreadsheet size={18}/>{t('import')}<input type="file" accept=".xlsx,.xls,.csv" onChange={e=>{const f=e.target.files?.[0];if(f)void importFile(f);e.target.value=''}}/></label></div><div className="filter-grid"><input placeholder={t('search')} value={search} onChange={e=>{setSearch(e.target.value);setIndex(0)}}/>{wards}<input placeholder={t('tole')} value={tole} onChange={e=>{setTole(e.target.value);setIndex(0)}}/></div><div className="table-scroll"><table><thead><tr><th>{t('farmer')}</th><th>{t('ward')}</th><th>{t('tole')}</th><th>{t('phone')}</th><th>{t('animals')}</th><th/></tr></thead><tbody>{directory.slice(index*20,index*20+20).map(f=><tr key={f.id}><td>{displayName(f,lang)}</td><td>{f.ward}</td><td>{f.tole}</td><td>{f.phone}</td><td>{f.animals.join(', ')||'—'}</td><td><button className="secondary compact" onClick={()=>setFarmerModal(f)}><Pencil size={15}/> {t('edit')}</button></td></tr>)}</tbody></table>{!directory.length&&<Empty/>}</div><div className="inline-actions"><button className="secondary" disabled={!index} onClick={()=>setIndex(index-1)}>{t('previous')}</button>{index+1}<button className="secondary" disabled={(index+1)*20>=directory.length} onClick={()=>setIndex(index+1)}>{t('next')}</button></div></section>}
+   {filteredFarmers.length>20&&<div className="inline-actions">
+    <button className="secondary compact" disabled={!index} onClick={()=>setIndex(index-1)}>{t('previous')}</button>
+    <span>{index+1} / {Math.ceil(filteredFarmers.length/20)}</span>
+    <button className="secondary compact" disabled={(index+1)*20>=filteredFarmers.length} onClick={()=>setIndex(index+1)}>{t('next')}</button>
+   </div>}
+  </section>
+ </>}
  {page==='reports'&&<><BsMonthlyExportPanel/><Suspense fallback={<p>…</p>}><HistoricalAiSummary/></Suspense><ServiceAnalytics/><HouseRadiusPanel/><section className="panel"><h2>{t('rates')}</h2>{shared?<SharedRates/>:<><LoadRates/><div className="rate-grid">{serviceTypes.map(k=><label key={k}>{t(k)}<input type="number" min="0" step=".01" value={state.rates[k]??''} onChange={e=>{const n=e.target.value===''?null:Number(e.target.value);if(n===null||n>=0)setState(s=>({...s,rates:{...s.rates,[k]:n}}))}}/></label>)}</div></>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><h3>{tr('भुक्तानी ब्याच अभिलेख','Payment batches')}</h3>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि','Period')}</th><th>{t('technician')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th>{t('status')}</th><th/></tr></thead><tbody>{batches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>{b.totalApprovedCount}</td><td>{Number(b.totalAmountNpr).toFixed(2)}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('मस्यौदा','Draft')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>markPaid(b)}><CheckCircle size={15}/> {tr('भुक्तानी चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody></table></div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी ब्याच तयार भएको छैन।','No payment batches generated yet.')}</p>}<div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section></>}
  {review&&<Modal drawer title={t('details')} onClose={()=>setReview(null)}><div className="detail-list"><Status status={review.status}/><p>{t('farmer')} · {farmer(review.farmerId)}</p><p>{t('technician')} · {user(review.userId)}</p><p>{t('ward')} · {wardOf(review)}</p><p>{t('service')} · {t(review.type)}</p><p>{t('date')} · {review.date}</p>{review.historical&&<><p>{lang==='ne'?'ऐतिहासिक सन्दर्भ':'Historical reference'} · {review.historical.reference}</p><p>{lang==='ne'?'नतिजा':'Outcome'} · {review.historical.outcome} · {review.historical.outcomeDate||'—'}</p></>}<AiDateSummary log={review} lang={lang}/>{review.feedback&&<p>{feedbackLabel(review.feedback,lang)}</p>}{(['species','breed','bull','symptoms','medicine','vaccine','dose','notes'] as const).map(k=>review[k]?<p key={k}>{t(k)} · {review[k]}</p>:null)}{review.checkedOutAt&&<p>{lang==='ne'?'चेकआउट':'Checkout'} · {checkoutTime(review.checkedOutAt,lang)}</p>}{review.photo&&<ServicePhoto value={review.photo}/>}{review.locationVerification?<>{review.locationVerification.verified?<p className="verified-note"><ShieldCheck size={17}/> {review.locationVerification.distanceMeters!=null?(lang==='ne'?`निवेदकको स्थानसँग मिलान प्रमाणित · ${formatDistance(review.locationVerification.distanceMeters,'ne')} / ${review.locationVerification.permittedRadiusMeters} मि.`:`Location verified against applicant · ${formatDistance(review.locationVerification.distanceMeters,'en')} / ${review.locationVerification.permittedRadiusMeters} m`):(lang==='ne'?'स्थान प्रमाणित':'Location verified')}{review.locationVerification.integrity?` · ${locationSourceLabel(review.locationVerification.integrity.source,lang)}`:''}</p>:<div className="flagged-complete-box"><p className="flagged-note"><TriangleAlert size={17}/> {review.locationVerification.status==='gps_unavailable_override'?(lang==='ne'?'GPS बिना समस्यासहित सम्पन्न':'Completed with GPS problem'):review.locationVerification.status==='out_of_range_override'?(lang==='ne'?`घर क्षेत्र बाहिरबाट सम्पन्न · ${review.locationVerification.distanceMeters!=null?formatDistance(review.locationVerification.distanceMeters,'ne'):'—'} / ${review.locationVerification.permittedRadiusMeters} मि.`:`Completed outside house area · ${review.locationVerification.distanceMeters!=null?formatDistance(review.locationVerification.distanceMeters,'en'):'—'} / ${review.locationVerification.permittedRadiusMeters} m`):(lang==='ne'?'शंकास्पद स्थान गतिविधि':'Suspicious location activity')}</p>{review.lat!==null&&review.lng!==null&&<p className="answered-location"><MapPin size={15}/> <b>{lang==='ne'?'सम्पन्न गरिएको स्थान':'Location marked completed'}:</b> {formatCoordinates({lat:review.lat,lng:review.lng})}{review.accuracy!==null&&` (±${Math.round(review.accuracy)} m)`}</p>}{review.locationVerification.integrity&&<p className="problem-note-line"><b>{lang==='ne'?'स्रोत':'Source'}:</b> {locationSourceLabel(review.locationVerification.integrity.source,lang)}{review.locationVerification.integrity.flags.filter(f=>f!=='web_fallback_unverified_os').length>0?` · ${review.locationVerification.integrity.flags.filter(f=>f!=='web_fallback_unverified_os').map(f=>integrityFlagLabel(f,lang)).join(' · ')}`:''}</p>}{review.locationVerification.problemNote&&<p className="problem-note-line"><b>{lang==='ne'?'समस्याको कारण':'Problem note'}:</b> {review.locationVerification.problemNote}</p>}</div>}<MapPreview lat={review.locationVerification.applicantLat} lng={review.locationVerification.applicantLng} radiusMeters={review.locationVerification.permittedRadiusMeters} primaryLabel={lang==='ne'?'निवेदकको स्थान':'Applicant location'} secondary={review.lat!==null&&review.lng!==null?{lat:review.lat,lng:review.lng,label:review.locationVerification.verified?(lang==='ne'?'प्राविधिक प्रमाणित स्थान':'Technician verified location'):(lang==='ne'?'सम्पन्न गरिएको स्थान (प्रशासन जाँच)':'Marked completed here (admin review)'),matched:review.locationVerification.verified}:null}/></>:review.lat!==null&&review.lng!==null&&<><p><MapPin size={16}/> {review.lat}, {review.lng}{review.accuracy!=null&&' · ±'+Math.ceil(review.accuracy)+' m'}</p><MapPreview lat={review.lat} lng={review.lng}/></>}{review.status==='pending'?<><ReasonChoices value={reason} onChange={setReason}/><label>{t('reason')}<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="inline-actions"><button className="primary" onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" disabled={!reason.trim()} onClick={()=>decide('rejected')}>{t('reject')}</button></div></>:<p>{review.reason}</p>}</div></Modal>}
  {userModal&&<UserModal user={userModal} onClose={()=>setUserModal(null)}/>}
- {registerRoleModal&&<Modal title={registerRoleModal==='technician'?tr('नयाँ प्राविधिक दर्ता (वडा र पासवर्डसहित)','Register technician (with wards & password)'):registerRoleModal==='farmer'?tr('नयाँ किसान दर्ता (विवरण र पासवर्डसहित)','Register farmer (with details & password)'):tr('नयाँ प्रशासक दर्ता','Register administrator')} onClose={()=>setRegisterRoleModal(null)}>
-  <RegisterAccountForm role={registerRoleModal} onCreated={()=>setRegisterRoleModal(null)}/>
- </Modal>}
  {remove&&<Modal title={t('deleteConfirm')} onClose={()=>setRemove(null)}><p>{displayName(remove,lang)}</p><div className="inline-actions"><button className="danger" onClick={()=>{setState(s=>({...s,users:s.users.filter(u=>u.id!==remove.id)}));broadcastWorkspaceUpdate('state');setRemove(null)}}>{t('confirm')}</button><button className="secondary" onClick={()=>setRemove(null)}>{t('cancel')}</button></div></Modal>}
  {farmerModal&&<FarmerModal existing={farmerModal==='new'?undefined:farmerModal} onClose={()=>setFarmerModal(null)}/>}
  </>

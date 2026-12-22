@@ -1,5 +1,5 @@
 import React,{lazy,Suspense,useEffect,useState} from 'react'
-import {Home,FileText,UserPlus,UserRound,LayoutDashboard,ClipboardCheck,Users,Contact,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck} from 'lucide-react'
+import {Home,FileText,UserPlus,UserRound,LayoutDashboard,ClipboardCheck,Users,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck} from 'lucide-react'
 import {StoreProvider,useApp,displayName} from './ui/store'
 import {LanguageSwitch,SyncBar} from './ui/common'
 import {FieldScreen} from './ui/FieldScreen'
@@ -11,10 +11,10 @@ import {isPendingAdminApproval} from './lib/technicianRequests'
 import type {WorkspaceRole} from './lib/workspaceProfiles'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'logs'|'register'|'profile'
-type AdminPage='overview'|'requests'|'approvals'|'queue'|'users'|'directory'|'reports'
+type AdminPage='overview'|'requests'|'technicians'|'queue'|'users'|'reports'
 const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=>({default:module.SupabaseAccessGate})))
 const fieldNav=[['home',Home],['logs',FileText],['register',UserPlus],['profile',UserRound]] as const
-const adminNav=[['overview',LayoutDashboard],['requests',PhoneCall],['approvals',UserCheck],['queue',ClipboardCheck],['users',Users],['directory',Contact],['reports',ChartNoAxesCombined]] as const
+const adminNav=[['overview',LayoutDashboard],['requests',PhoneCall],['technicians',UserCheck],['queue',ClipboardCheck],['users',Users],['reports',ChartNoAxesCombined]] as const
 function Shell(){
  const {state,t,lang,install,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
  const pendingApprovals=state.logs.filter(l=>l.status==='pending').length
@@ -33,8 +33,9 @@ function Shell(){
   }
  },[shared,profile,path,root])
  const segment=path.startsWith(root+'/')?path.split('/')[2]||'':''
+ const resolvedAdminSegment=segment==='approvals'?'technicians':segment==='directory'?'users':segment
  const fieldPage:FieldPage=fieldNav.some(([k])=>k===segment)?segment as FieldPage:'home'
- const adminPage:AdminPage=adminNav.some(([k])=>k===segment)?segment as AdminPage:'overview'
+ const adminPage:AdminPage=adminNav.some(([k])=>k===resolvedAdminSegment)?resolvedAdminSegment as AdminPage:'overview'
  const navigate=(p:string)=>{history.pushState({},'',p);setPath(p);setDrawer(false);window.scrollTo(0,0)}
  const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');sessionStorage.removeItem('rupa-request-id');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
  useEffect(()=>{const pop=()=>setPath(location.pathname);window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[])
@@ -65,7 +66,7 @@ function Shell(){
   </div>
  </header>
  <SyncBar/>
- {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='approvals'&&pendingTechAccounts>0&&<em className="nav-badge">{pendingTechAccounts}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}</aside></>}
+ {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='technicians'&&pendingTechAccounts>0&&<em className="nav-badge">{pendingTechAccounts}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}</aside></>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
  {farmer?<FarmerScreen/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} onLogout={shared?shared.signOut:()=>navigate('/start')} install={install}/>}
  </motion.main></AnimatePresence>

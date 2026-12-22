@@ -170,9 +170,10 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
     }
     const okMsg=role==='farmer'
      ?tr(`किसान खाता दर्ता भयो (${cleanUser})। इमेल पुष्टिपछि सिधै लगइन गर्न मिल्छ।`,`Farmer account registered (${cleanUser}). They can log in once email is confirmed.`)
-     :tr(`प्राविधिक दर्ता भयो (${cleanUser})। इमेल पुष्टिपछि Users बाट वडा (${assignedWards.length===7?'सबै १–७':assignedWards.join(', ')}) र लाइसेन्स स्वीकृत गर्नुहोस्।`,`Technician registered (${cleanUser}). Once email is confirmed, authorize their wards (${assignedWards.length===7?'All 1–7':assignedWards.join(', ')}) and license.`)
+     :tr(`प्राविधिक दर्ता भयो (${cleanUser})। इमेल पुष्टिपछि तलको दर्ता अनुरोध समीक्षा वा इमेल अनुमतिबाट वडा (${assignedWards.length===7?'सबै १–७':assignedWards.join(', ')}) स्वीकृत गर्नुहोस्।`,`Technician registered (${cleanUser}). Once email is confirmed, accept them in Review requests (or authorize email) for wards (${assignedWards.length===7?'All 1–7':assignedWards.join(', ')}).`)
     setSuccess(okMsg)
     notify(okMsg)
+    void shared?.refresh()
     setFullName('');setFullNameNe('');setUsername('');setPhone('');setPhoneError(undefined)
     setTole('');setTags('');setLicenseNumber('');setPassword('');setConfirmPassword('')
     if(role==='technician')setWards([])
