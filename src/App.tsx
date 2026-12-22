@@ -1,13 +1,14 @@
 import React,{lazy,Suspense,useEffect,useState} from 'react'
 import {Home,ClipboardPlus,FileText,UserRound,LayoutDashboard,ClipboardCheck,Users,Contact,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin} from 'lucide-react'
-import {StoreProvider,useApp,displayName} from './ui/store'
+import {StoreProvider,useApp,displayName,id as newId} from './ui/store'
 import {LanguageSwitch,SyncBar} from './ui/common'
 import {FieldScreen} from './ui/FieldScreen'
 import {AdminScreen} from './ui/AdminScreen'
 import {FarmerScreen} from './ui/FarmerScreen'
 import {WorkspaceStart} from './ui/WorkspaceStart'
+import {usePendingTechApplicationsCount} from './ui/TechnicianApplications'
 import {localDemo} from './lib/supabaseConfig'
-import type {WorkspaceRole} from './lib/workspaceProfiles'
+import {createWorkspaceProfile,type WorkspaceRole} from './lib/workspaceProfiles'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'log'|'logs'|'profile'|'history'
 type AdminPage='overview'|'queue'|'users'|'directory'|'reports'
@@ -15,7 +16,7 @@ const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=
 const fieldNav=[['home',Home],['log',ClipboardPlus],['logs',FileText],['profile',UserRound]] as const
 const adminNav=[['overview',LayoutDashboard],['queue',ClipboardCheck],['users',Users],['directory',Contact],['reports',ChartNoAxesCombined]] as const
 function Shell(){
- const {state,t,lang,install,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
+ const {state,setState,t,lang,install,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
  const pendingApprovals=state.logs.filter(l=>l.status==='pending').length
  const ownAttention=state.logs.filter(l=>l.userId===activeUserId&&l.status==='rejected').length
  const [path,setPath]=useState(location.pathname)
@@ -23,6 +24,7 @@ function Shell(){
  const profile=workspaceUsers.find(u=>u.id===activeUserId&&u.active)
  const admin=shared?profile?.role==='admin':path.startsWith('/admin')
  const farmer=shared?profile?.role==='farmer':path.startsWith('/farmer')
+ const pendingTechApps=usePendingTechApplicationsCount(Boolean(shared&&admin))
  const root=admin?'/admin':farmer?'/farmer':'/field'
  useEffect(()=>{
   if(shared&&profile&&path!==root&&!path.startsWith(root+'/')){
@@ -35,8 +37,30 @@ function Shell(){
  const navigate=(p:string)=>{history.pushState({},'',p);setPath(p);setDrawer(false);window.scrollTo(0,0)}
  const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');sessionStorage.removeItem('rupa-request-id');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
  useEffect(()=>{const pop=()=>setPath(location.pathname);window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[])
- const expectedRole=admin?'admin':farmer?'farmer':'technician'
- if(!shared&&(path==='/start'||profile?.role!==expectedRole||(path==='/'&&!sessionStorage.getItem('rupa-workspace-opened'))))return <WorkspaceStart onOpen={openWorkspace}/>
+ const expectedRole:WorkspaceRole=admin?'admin':farmer?'farmer':'technician'
+ const directDemoRoute=localDemo&&!shared&&(path.startsWith('/farmer')||path.startsWith('/field')||path.startsWith('/admin'))
+ useEffect(()=>{
+  if(!directDemoRoute||profile?.role===expectedRole)return
+  const match=state.users.find(u=>u.role===expectedRole&&u.active)
+  if(match){
+   sessionStorage.setItem('rupa-workspace-opened','yes')
+   setActiveUserId(match.id)
+   return
+  }
+  const preset=expectedRole==='farmer'
+   ?{role:'farmer' as const,name:'Sita Adhikari',phone:'9846012345',ward:2,tole:'Thumki Deurali',license:'',wards:[2],tags:'C-204, B-109'}
+   :expectedRole==='technician'
+   ?{role:'technician' as const,name:'Bikash Gurung',phone:'9856022334',ward:2,tole:'',license:'DEMO-VET-01',wards:[2,3],tags:''}
+   :{role:'admin' as const,name:'Rupa Admin',phone:'9846000001',ward:1,tole:'',license:'',wards:[1,2,3,4,5,6,7],tags:''}
+  const created=createWorkspaceProfile(preset,state.users,state.farmers,newId)
+  if(created.ok){
+   setState(s=>({...s,users:[...s.users,created.user],farmers:created.farmer?[created.farmer,...s.farmers]:s.farmers}))
+   sessionStorage.setItem('rupa-workspace-opened','yes')
+   setActiveUserId(created.user.id)
+  }
+ },[directDemoRoute,expectedRole,profile?.role,setActiveUserId,setState,state.farmers,state.users])
+ if(!shared&&(path==='/start'||(profile?.role!==expectedRole&&!directDemoRoute)||(path==='/'&&!sessionStorage.getItem('rupa-workspace-opened'))))return <WorkspaceStart onOpen={openWorkspace}/>
+ if(directDemoRoute&&profile?.role!==expectedRole)return <main className="workspace-start" role="status">Opening {expectedRole} workspace…</main>
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const roleLabel=admin?tr('प्रशासन','Admin'):farmer?tr('किसान','Farmer'):tr('प्राविधिक','Technician')
  const wardScope=admin?tr('वडा १–७','Wards 1–7'):profile?.wards?.length?`${tr('वडा','Ward')} ${profile.wards.join(', ')}`:''
@@ -62,7 +86,7 @@ function Shell(){
   </div>
  </header>
  <SyncBar/>
- {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}</aside></>}
+ {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}{key==='users'&&pendingTechApps>0&&<em className="nav-badge">{pendingTechApps}</em>}</button>)}</aside></>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
  {farmer?<FarmerScreen/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} navigate={p=>navigate('/field/'+p)} onLogout={shared?shared.signOut:()=>navigate('/start')} install={install}/>}
  </motion.main></AnimatePresence>

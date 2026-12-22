@@ -10,6 +10,7 @@ import {calculateTechnicianPayouts,createPaymentBatch,markBatchPaid,monthDateRan
 import {clampHouseRadius,formatCoordinates,formatDistance,MAX_HOUSE_AREA_RADIUS_METERS,MIN_HOUSE_AREA_RADIUS_METERS} from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
 import {SharedUsers,SharedRates} from './SharedAdmin'
+import {TechnicianApplications} from './TechnicianApplications'
 import {ServicePhoto} from './ServicePhoto'
 import {LocalCheckouts} from './CheckoutList'
 import {checkoutTime} from '../lib/checkout'
@@ -154,6 +155,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    </div>}
   </section>
   <div className="kpi-grid admin-kpis">{([{key:'totalFarmers',value:state.farmers.length,Icon:Users},{key:'monthServices',value:current.length,Icon:ClipboardList},{key:'pending',value:state.logs.filter(l=>l.status==='pending').length,Icon:Clock},{key:'activeTech',value:state.users.filter(u=>u.role==='technician'&&u.active).length+' / '+state.users.filter(u=>u.role==='technician').length,Icon:UserCheck},{key:'payout',value:'रु. '+approved.filter(l=>!l.historical).reduce((n,l)=>n+l.rate,0),Icon:Wallet}] as const).map(({key,value,Icon})=><article className="kpi" key={key}><Icon size={22}/><small>{t(key)}</small><strong>{typeof value==='number'?<AnimatedNumber value={value}/>:value}</strong></article>)}</div>
+  {shared&&<TechnicianApplications admin hideWhenEmpty/>}
   <LocalCheckouts/><section className="panel"><h2>{t('queue')}</h2>{table(state.logs.filter(l=>l.status==='pending'))}</section>
  <div className="chart-grid"><WardChart counts={[1,2,3,4,5,6,7].map(w=>current.filter(l=>wardOf(l)===w).length)}/><section className="panel"><h2>{t('breakdown')}</h2>{serviceTypes.map(k=><div className="summary-row" key={k}><span>{t(k)}</span><b>{current.filter(l=>l.type===k).length}</b></div>)}</section></div>
  <LocationSecurityAlertsPanel/>

@@ -4,6 +4,7 @@ import {wardLabel} from '../data/records'
 import {
  checkPasswordStrength,
  getPhoneError,
+ normalizeLicense,
  normalizePhone,
  validateRegistrationValues,
  type RegistrationFieldErrors,
@@ -88,7 +89,7 @@ export function RegisterForm({
    email:values.email.trim(),
    phone:normalizePhone(values.phone),
    tole:values.tole.trim(),
-   licenseNumber:values.role==='technician'?values.licenseNumber.trim():''
+   licenseNumber:values.role==='technician'?normalizeLicense(values.licenseNumber):''
   })
  }
 

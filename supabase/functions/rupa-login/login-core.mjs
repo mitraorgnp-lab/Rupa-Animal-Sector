@@ -17,6 +17,11 @@ export function normalizePhone10(raw){
  return phonePattern.test(cleaned)?cleaned:''
 }
 
+export function normalizeLicense(raw){
+ if(typeof raw!=='string')return ''
+ return toAsciiDigits(raw).trim().replace(/\s+/g,'-')
+}
+
 // Used only to compare existing legacy database values during duplicate phone detection.
 export function extractLegacyPhone10(raw){
  if(typeof raw!=='string')return ''
@@ -101,7 +106,7 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
    let cleanLicense=''
    if(requestedRole==='technician'){
     if(typeof licenseNumber!=='string')return fail('registration')
-    cleanLicense=licenseNumber.trim()
+    cleanLicense=normalizeLicense(licenseNumber)
     if(!licensePattern.test(cleanLicense))return fail('registration')
    }
    // Fail closed if the verified-login DB migration isn't installed.
@@ -126,6 +131,17 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
      }catch{/* Keep original classified error */}
     }
     return fail(errCode)
+   }
+   if(requestedRole==='technician'&&data?.user?.id){
+    try{
+     await rpc('record_signup_technician_application',{
+      applicant_id:data.user.id,
+      license_number:cleanLicense,
+      requested_ward:ward
+     })
+    }catch(err){
+     if(!isMissingFunctionError(err))throw err
+    }
    }
    return {registered:true}
   }

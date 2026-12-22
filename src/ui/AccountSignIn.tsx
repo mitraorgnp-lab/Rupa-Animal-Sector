@@ -90,7 +90,7 @@ export function AccountSignIn({
     setIdentifier(String(payload.identifier||''))
     setMode('login')
     setMessage(techSubmitted
-     ?tr('Confirm your email to submit a new application for review. If you already have an account, sign in and open Technician access on your farmer dashboard.','नयाँ आवेदनका लागि इमेल पुष्टि गर्नुहोस्। खाता छ भने लगइन गरी किसान पृष्ठमा प्राविधिक अनुमति खोल्नुहोस्।')
+     ?tr('Technician application sent to Administration for review! Please confirm your email via the link sent to your inbox, then log in.','तपाईंको प्राविधिक आवेदन प्रशासनमा समीक्षाका लागि पठाइयो! इमेलमा आएको लिङ्कबाट पुष्टि गरी लगइन गर्नुहोस्।')
      :tr('Account created! Check your email for a confirmation link, then log in with your password.','खाता दर्ता भयो! इमेलमा आएको लिङ्कबाट पुष्टि गरी पासवर्डले लगइन गर्नुहोस्।'))
    }else if(result.sent){
     setMode('verify')

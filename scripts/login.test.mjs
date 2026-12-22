@@ -212,4 +212,50 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   await db.exec("update profiles set is_active=false where role='technician'")
   assert.equal((await verify(next.nonce)).error,'expired')
  })
+ await t.test('unconfirmed and re-submitted technician registrations immediately reach Admin queue',async()=>{
+  const unconfirmedId=id(),unconfirmedEmail='newtech@example.org'
+  users[unconfirmedEmail]={id:unconfirmedId,email:unconfirmedEmail}
+  // Simulate real Supabase signUp before email link click (email_confirmed_at is NULL)
+  await query(
+   'insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,null,$3)',
+   [unconfirmedId,unconfirmedEmail,JSON.stringify({full_name:'Kiran Gurung',ward:4,phone:'9800000044',tole:'Deurali',requested_role:'technician',requested_license:'VET 901'})]
+  )
+  // Also simulate an unconfirmed farmer re-submitting metadata as technician (UPDATE on auth.users)
+  const updatedId=id(),updatedEmail='resubmit@example.org'
+  users[updatedEmail]={id:updatedId,email:updatedEmail}
+  await query(
+   'insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,null,$3)',
+   [updatedId,updatedEmail,JSON.stringify({full_name:'Mina Thapa',ward:5,phone:'9800000055',tole:'Ramkot'})]
+  )
+  await query(
+   'update auth.users set raw_user_meta_data=$2 where id=$1',
+   [updatedId,JSON.stringify({full_name:'Mina Thapa',ward:5,phone:'9800000055',tole:'Ramkot',requested_role:'technician',requested_license:'LIC-777'})]
+  )
+
+  const adminSid=id()
+  await query('insert into auth.sessions(id,user_id) values($1,$2)',[adminSid,admin.id])
+  await query("insert into rupa_private.verified_sessions(session_id,actor,account_role) values($1,$2,'admin')",[adminSid,admin.id])
+  await actor(admin.id,adminSid)
+
+  const pendingApps=await query('select * from technician_applications()')
+  const kiranApp=pendingApps.find(a=>a.email===unconfirmedEmail)
+  const minaApp=pendingApps.find(a=>a.email===updatedEmail)
+  assert.ok(kiranApp,'Expected unconfirmed technician registration to be visible to Admin')
+  assert.equal(kiranApp.license,'VET-901')
+  assert.equal(kiranApp.phone,'9800000044')
+  assert.equal(kiranApp.tole,'Deurali')
+  assert.equal(kiranApp.email_confirmed,false)
+  assert.ok(minaApp,'Expected re-submitted technician registration to be visible to Admin')
+  assert.equal(minaApp.license,'LIC-777')
+
+  // Admin can approve immediately; unconfirmed user still cannot log in until email is confirmed
+  await query("select review_technician_application($1,true,'{2,4}')",[kiranApp.id])
+  await reset()
+  assert.equal((await start(unconfirmedEmail)).error,'credentials')
+  await query('update auth.users set email_confirmed_at=now() where id=$1',[unconfirmedId])
+  const {nonce}=await start('VET-901')
+  assert.ok(nonce)
+  const {session}=await verify(nonce)
+  assert.ok(session)
+ })
 })
