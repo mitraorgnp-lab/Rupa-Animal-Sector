@@ -23,7 +23,7 @@ const publicKeysOnly:Plugin={
 const localLogin:Plugin={
  name:'rupa-login',
  configureServer(server){
-  const env=loadEnv(server.config.mode,server.config.root,['SUPABASE_','VITE_SUPABASE_'])
+  const env=loadEnv(server.config.mode,server.config.root,['SUPABASE_','VITE_SUPABASE_','NEXT_PUBLIC_SUPABASE_'])
   for(const path of ['/api/auth','/api/admin'])server.middlewares.use(path,async(req,res)=>{
    const {endpoint}=await server.ssrLoadModule('/server/login.mjs')
    await endpoint(path==='/api/admin',env)(req,res)
@@ -34,7 +34,7 @@ export default defineConfig({
   plugins: [publicKeysOnly,localLogin,react(), tailwindcss(), VitePWA({
     registerType: 'autoUpdate',
     manifestFilename: 'manifest.json',
-    manifest: { name: 'Rupa Livestock Services', short_name: 'Rupa', theme_color: '#059669', background_color: '#f5f7f2', display: 'standalone', start_url:'/field', icons: [{src:'/icon.svg',sizes:'any',type:'image/svg+xml',purpose:'any'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'}] },
+    manifest: { name: 'Rupa Livestock Services', short_name: 'Rupa', theme_color: '#164432', background_color: '#f4f1e8', display: 'standalone', start_url:'/field', icons: [{src:'/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'}] },
     workbox: {
       navigateFallbackDenylist:[/^\/api\//],
       globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],

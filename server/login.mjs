@@ -50,8 +50,8 @@ export function endpoint(admin,env=process.env){
   if(req.method!=='POST'||contentType!=='application/json'||
     req.headers['x-rupa-login']!=='1'||(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'))
    return send(403,fail('denied'))
-  const url=(env.VITE_SUPABASE_URL||env.SUPABASE_URL||'').trim()
-  const key=(env.VITE_SUPABASE_PUBLISHABLE_KEY||env.VITE_SUPABASE_ANON_KEY||env.SUPABASE_PUBLISHABLE_KEY||env.SUPABASE_ANON_KEY||'').trim()
+  const url=(env.VITE_SUPABASE_URL||env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL||'').trim()
+  const key=(env.VITE_SUPABASE_PUBLISHABLE_KEY||env.VITE_SUPABASE_ANON_KEY||env.SUPABASE_PUBLISHABLE_KEY||env.SUPABASE_ANON_KEY||env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||env.NEXT_PUBLIC_SUPABASE_ANON_KEY||'').trim()
   const secret=(env.SUPABASE_SERVICE_ROLE_KEY||env.SUPABASE_SECRET_KEY||'').trim()
   if(!url||!key||!secret){
    const missing=[
@@ -60,7 +60,7 @@ export function endpoint(admin,env=process.env){
     !secret&&'SUPABASE_SERVICE_ROLE_KEY'
    ].filter(Boolean)
    console.error('[rupa-auth] missing server env vars:',missing.join(', '))
-   return send(503,{error:'unavailable',reason:'missing_env'})
+   return send(503,{error:'unavailable',reason:'missing_env',missing})
   }
   const cookie=admin?'rupa_admin_challenge':'rupa_challenge'
   const nonce=req.headers.cookie?.split(/;\s*/).find(v=>v.startsWith(cookie+'='))?.split('=')[1]

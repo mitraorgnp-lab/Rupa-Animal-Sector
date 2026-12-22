@@ -86,7 +86,15 @@ export function AccountSignIn({
    if(result.error){
     if(['expired','limit'].includes(result.error))setMode('login')
     if(result.error==='cooldown')setSeconds(60)
-    const msg=result.error==='unavailable'&&typeof result.reason==='string'
+    const missingList=result.error==='unavailable'&&result.reason==='missing_env'&&Array.isArray(result.missing)
+     ?result.missing.filter((v:unknown)=>typeof v==='string').join(', ')
+     :''
+    const msg=missingList
+     ?tr(
+      `Missing Vercel server environment variable(s): ${missingList}. Add them in Vercel Project Settings → Environment Variables and redeploy.`,
+      `Vercel सर्भरमा आवश्यक Environment Variable(s) छैनन्: ${missingList}। Vercel Settings → Environment Variables मा थपेर पुन: डिप्लोइ गर्नुहोस्।`
+     )
+     :result.error==='unavailable'&&typeof result.reason==='string'
      ?(unavailableReasons[result.reason]||errors.unavailable)
      :(errors[result.error]||errors.unavailable)
     setError(msg)

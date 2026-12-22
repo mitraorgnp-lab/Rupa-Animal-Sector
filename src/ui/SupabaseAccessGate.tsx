@@ -114,7 +114,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    {/* Left Section: Large rectangular panel with rounded corners for branding, illustration & welcome message */}
    <section className="portal-left-panel" aria-label={text('Project branding and welcome','परियोजना परिचय र स्वागत')}>
     <div className="portal-brand-top">
-     <img className="portal-logo" src="/icon.svg" alt={text('Rupa Livestock Services logo','रूपा पशु सेवा लोगो')}/>
+     <img className="portal-logo" src="/rupa-logo.png" alt={text('Rupa Rural Municipality logo','रूपा गाउँपालिकाको लोगो')}/>
      <div>
       <span className="portal-kicker">{text('Rupa Rural Municipality · Kaski','रूपा गाउँपालिका · कास्की')}</span>
       <strong className="portal-brand-title">{text('Rupa Livestock Services','रूपा पशु सेवा व्यवस्थापन')}</strong>

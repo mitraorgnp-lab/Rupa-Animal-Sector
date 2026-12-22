@@ -13,6 +13,11 @@ test('HTTP login rejects cross-origin attempts and fails closed without a server
  req.headers['sec-fetch-site']='same-origin'
  await endpoint(false,{})(req,res)
  assert.equal(res.statusCode,503)
+ assert.equal(res.json.reason,'missing_env')
+ assert.deepEqual(res.json.missing,['VITE_SUPABASE_URL','VITE_SUPABASE_PUBLISHABLE_KEY','SUPABASE_SERVICE_ROLE_KEY'])
+ await endpoint(false,{NEXT_PUBLIC_SUPABASE_URL:'https://example.supabase.co',NEXT_PUBLIC_SUPABASE_ANON_KEY:'sb_publishable_test'})(req,res)
+ assert.equal(res.statusCode,503)
+ assert.deepEqual(res.json.missing,['SUPABASE_SERVICE_ROLE_KEY'])
 })
 
 test('Login server and PostgreSQL authorization with simulated Supabase Auth delivery',async t=>{

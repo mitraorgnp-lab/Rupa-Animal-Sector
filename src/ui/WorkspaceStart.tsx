@@ -28,7 +28,7 @@ export function WorkspaceStart({onOpen}:{onOpen:(id:string,role:WorkspaceRole)=>
  return <main className="workspace-start">
   <header className="workspace-brand">
    <div className="brand-lockup">
-    <img src="/icon.svg" alt=""/>
+    <img src="/rupa-logo.png" alt={tr('रूपा गाउँपालिकाको लोगो','Rupa Rural Municipality logo')}/>
     <div>
      <span className="civic-kicker">{tr('कास्की जिल्ला · गण्डकी प्रदेश','Kaski District · Gandaki Province')}</span>
      <strong>{tr('रूपा गाउँपालिका','Rupa Rural Municipality')}</strong>
