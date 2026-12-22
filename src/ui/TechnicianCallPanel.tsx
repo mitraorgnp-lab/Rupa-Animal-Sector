@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {Bell,BellRing,Check,CircleCheck,CircleX,Lock,MapPin,PhoneCall,ShieldAlert,ShieldBan,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
+import {BellRing,Check,CircleCheck,CircleX,Lock,MapPin,PhoneCall,ShieldAlert,ShieldBan,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
 import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
@@ -26,6 +26,7 @@ import {
 import {MapPreview} from '../components/MapPreview'
 import {isActiveTodayWardRequest,isWithinTechnicianLogRetention,requestCompletionDate} from '../lib/technicianRetention'
 import {useApp,displayName,id} from './store'
+import {TechnicianAlertControls} from './TechnicianWardAlerts'
 import {useLocalToday} from './useLocalToday'
 
 export const LOCATION_PROBLEM_REASONS:[string,string][]=[
@@ -322,37 +323,6 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
  const [completionNotes,setCompletionNotes]=useState<Record<string,string>>({})
  const [adminNotes,setAdminNotes]=useState<Record<string,string>>({})
  const [mapOverrides,setMapOverrides]=useState<Record<string,boolean>>({})
- const [notifPermission,setNotifPermission]=useState<string>(()=>typeof Notification!=='undefined'?Notification.permission:'unsupported')
- const seenPendingIds=useRef<Set<string>>(new Set(pendingInMyWardsFifo.map(r=>r.id)))
-
- // Alert dedicated ward technicians whenever a new request arrives in their assigned ward(s).
- useEffect(()=>{
-  if(mode!=='technician')return
-  const newlyArrived=pendingInMyWardsFifo.filter(r=>!seenPendingIds.current.has(r.id))
-  for(const req of pendingInMyWardsFifo)seenPendingIds.current.add(req.id)
-  if(!newlyArrived.length)return
-  const latest=newlyArrived[0]
-  const f=farmerMap.get(latest.farmerId)
-  const alertBody=tr(
-   `नयाँ अनुरोध (${f?wardLabel(f.ward,'ne'):''}) · ${displayName(f,'ne')} — ${t(latest.serviceType)}`,
-   `New request (${f?wardLabel(f.ward,'en'):''}) · ${displayName(f,'en')} — ${t(latest.serviceType)}`
-  )
-  notify(alertBody)
-  if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
-   try{
-    new Notification(tr('नयाँ प्राविधिक अनुरोध','New Ward Service Request'),{body:alertBody,tag:'rupa-req-'+latest.id})
-   }catch{/* ignore browser notification restriction */}
-  }
- },[mode,pendingInMyWardsFifo.map(r=>r.id).join(',')])
-
- async function enableBrowserAlerts(){
-  if(typeof Notification==='undefined')return
-  try{
-   const result=await Notification.requestPermission()
-   setNotifPermission(result)
-   if(result==='granted')notify(tr('नयाँ वडा अनुरोधको अलर्ट सक्रिय भयो।','Ward request notifications enabled.'))
-  }catch{/* ignore */}
- }
 
  useEffect(()=>{
   if(mode==='technician'&&myAccepted.length===0&&techTab==='completed_tab'){
@@ -643,9 +613,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
     {mode==='admin'&&pendingApprovalCount>0&&<span className="flagged-pill">{pendingApprovalCount} {tr('स्वीकृति बाँकी','pending')}</span>}
     {mode==='technician'&&myAccepted.length>0&&<span className="follow-up-count">{myAccepted.length}</span>}
    </h2>
-   {mode==='technician'&&notifPermission==='default'&&<button type="button" className="secondary compact" onClick={()=>void enableBrowserAlerts()}>
-    <Bell size={15}/> {tr('अलर्ट खोल्नुहोस्','Enable alerts')}
-   </button>}
+   {mode==='technician'&&<TechnicianAlertControls/>}
   </div>
 
   {/* Dedicated ward alert banner for assigned technicians (FIFO next up) */}

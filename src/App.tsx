@@ -11,6 +11,7 @@ import {localDemo} from './lib/supabaseConfig'
 import {isPendingAdminApproval} from './lib/technicianRequests'
 import {collectTechnicianLogs,isWithinTechnicianLogRetention} from './lib/technicianRetention'
 import {createWorkspaceProfile,type WorkspaceRole} from './lib/workspaceProfiles'
+import {TechnicianWardAlerts} from './ui/TechnicianWardAlerts'
 import {useLocalToday} from './ui/useLocalToday'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'logs'|'register'|'profile'
@@ -98,6 +99,7 @@ function Shell(){
  </header>
  <SyncBar/>
  {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}</aside></>}
+ {!admin&&!farmer&&<TechnicianWardAlerts onOpenRequests={()=>navigate('/field')} showOpenButton={fieldPage!=='home'}/>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
  {farmer?<FarmerScreen/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} onLogout={shared?shared.signOut:()=>navigate('/start')} install={install}/>}
  </motion.main></AnimatePresence>

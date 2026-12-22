@@ -117,7 +117,8 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
   const update=()=>{setOnline(navigator.onLine);void refresh()}
   const onVisible=()=>{if(!document.hidden&&navigator.onLine)void refresh()}
   const install=(e:Event)=>{e.preventDefault();setInstall(e as Event&{prompt:()=>Promise<void>})}
-  const timer=window.setInterval(()=>{if(!document.hidden&&navigator.onLine)void refresh()},10000)
+  const timer=window.setInterval(()=>{if(!document.hidden&&navigator.onLine)void refresh()},6000)
+  const bgTimer=window.setInterval(()=>{if(document.hidden&&navigator.onLine)void refresh()},25000)
   const channel=client
    .channel('rupa-workspace-sync',{config:{broadcast:{self:false}}})
    .on('broadcast',{event:'changed'},()=>{
@@ -130,7 +131,7 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
   window.addEventListener('beforeinstallprompt',install)
   void refresh()
   return ()=>{
-   mounted.current=false;window.clearInterval(timer);clearTimeout(toast.current)
+   mounted.current=false;window.clearInterval(timer);window.clearInterval(bgTimer);clearTimeout(toast.current)
    liveChannel.current=null
    void client.removeChannel(channel)
    window.removeEventListener('online',update);window.removeEventListener('offline',update)

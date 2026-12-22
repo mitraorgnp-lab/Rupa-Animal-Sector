@@ -36,6 +36,7 @@ export default defineConfig({
     manifestFilename: 'manifest.json',
     manifest: { name: 'Rupa Livestock Services', short_name: 'Rupa', theme_color: '#164432', background_color: '#f4f1e8', display: 'standalone', start_url:'/field', icons: [{src:'/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'}] },
     workbox: {
+      importScripts: ['/sw-notifications.js'],
       navigateFallbackDenylist:[/^\/api\//],
       globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
       globIgnores: ['**/LandscapeScene-*.js'],
