@@ -1,6 +1,7 @@
 import {serviceTypes,type Farmer,type Log,type ServiceType,type User} from '../data/records.ts'
 import {isNativeAndroidSource,type LocationSecurityAlert} from './locationIntegrity.ts'
 import {isFlaggedCompletion,type TechnicianRequest} from './technicianRequests.ts'
+import {neutralizeSpreadsheetFormula} from './spreadsheetSafe.ts'
 
 export interface WardReportRow {
  ward:number
@@ -143,7 +144,7 @@ export function buildMunicipalReport(
 }
 
 function escapeCsv(value:string|number):string{
- const s=String(value)
+ const s=typeof value==='string'?neutralizeSpreadsheetFormula(value):String(value)
  return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s
 }
 

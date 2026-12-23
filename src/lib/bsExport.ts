@@ -4,6 +4,7 @@ import {adToBs,bsMonthRange,toNepaliDigits,type BsMonthRange} from './nepaliDate
 import {calculateTechnicianPayouts} from './payments.ts'
 import {buildMunicipalReport} from './reports.ts'
 import {isApprovedRequest,isPendingAdminApproval,type TechnicianRequest} from './technicianRequests.ts'
+import {neutralizeSpreadsheetFormula} from './spreadsheetSafe.ts'
 
 export interface ProjectExportSource {
  farmers:Farmer[]
@@ -269,7 +270,7 @@ export function buildBsMonthlyExport(
 }
 
 const escapeCsv=(value:string|number)=>{
- const s=String(value)
+ const s=typeof value==='string'?neutralizeSpreadsheetFormula(value):String(value)
  return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s
 }
 

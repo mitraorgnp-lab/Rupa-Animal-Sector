@@ -8,9 +8,9 @@ export function createRecovery(project:string,key:string){
  }}).auth
  let email=''
  let verifiedId=''
- async function close(){
+ async function close(scope:'local'|'global'='local'){
   verifiedId=''
-  await auth.signOut({scope:'local'}).catch(()=>{})
+  await auth.signOut({scope}).catch(()=>{})
  }
  return {
   async send(address:string){
@@ -47,7 +47,7 @@ export function createRecovery(project:string,key:string){
    const update=await auth.updateUser({password})
    if(update.error)return update.error.code==='same_password'?'same':'failed'
    email=''
-   await close()
+   await close('global')
    return 'changed'
   }
  }

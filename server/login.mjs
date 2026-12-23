@@ -1,4 +1,5 @@
 // Only the same-origin challenge cookie lives here. Supabase checks credentials and roles.
+const uuidPattern=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const fail=error=>({error})
 
 async function parseRequestBody(req){
@@ -24,11 +25,19 @@ export function endpoint(admin,env=process.env,sendRequest=fetch){
  return async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store')
   res.setHeader('Content-Type','application/json')
+  res.setHeader('X-Content-Type-Options','nosniff')
   function send(status,result){res.statusCode=status;res.end(JSON.stringify(result))}
   const contentType=req.headers['content-type']?.split(';')[0]?.trim().toLowerCase()
   if(req.method!=='POST'||contentType!=='application/json'||
     req.headers['x-rupa-login']!=='1'||(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'))
    return send(403,fail('denied'))
+  const origin=req.headers.origin
+  const host=req.headers['x-forwarded-host']||req.headers.host
+  if(origin&&host){
+   try{
+    if(new URL(origin).host!==String(host).split(',')[0].trim())return send(403,fail('denied'))
+   }catch{return send(403,fail('denied'))}
+  }
   const url=(env.VITE_SUPABASE_URL||env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL||'').trim()
   const key=(env.VITE_SUPABASE_PUBLISHABLE_KEY||env.VITE_SUPABASE_ANON_KEY||env.SUPABASE_PUBLISHABLE_KEY||env.SUPABASE_ANON_KEY||env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||env.NEXT_PUBLIC_SUPABASE_ANON_KEY||'').trim()
   if(!url||!key){
@@ -57,7 +66,10 @@ export function endpoint(admin,env=process.env,sendRequest=fetch){
    if(response.status===404)return send(503,{error:'unavailable',reason:'missing_function'})
    const result=await response.json()
    if(!response.ok&&!result.error)return send(503,fail('unavailable'))
-   if(result.nonce){setCookie(result.nonce);return send(200,{sent:true})}
+   if(result.nonce){
+    if(typeof result.nonce!=='string'||!uuidPattern.test(result.nonce))return send(503,fail('unavailable'))
+    setCookie(result.nonce);return send(200,{sent:true})
+   }
    if(result.session||['expired','limit'].includes(result.error))setCookie('')
    if(result.error)return send(response.status,{error:result.error,reason:result.reason})
    if(result.registered||result.updated||result.session)return send(200,result)

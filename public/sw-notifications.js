@@ -1,6 +1,7 @@
 self.addEventListener('notificationclick',(event)=>{
  event.notification.close()
- const targetUrl=(event.notification&&event.notification.data&&event.notification.data.url)||'/field'
+ const rawUrl=event.notification&&event.notification.data&&event.notification.data.url
+ const targetUrl=typeof rawUrl==='string'&&rawUrl.startsWith('/')&&!rawUrl.startsWith('//')&&!rawUrl.includes('\\')?rawUrl:'/field'
  event.waitUntil((async()=>{
   const clientsList=await self.clients.matchAll({type:'window',includeUncontrolled:true})
   for(const client of clientsList){
