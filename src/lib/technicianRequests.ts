@@ -51,6 +51,9 @@ export interface TechnicianRequest {
  adminReviewedByUserId?:string
  adminReviewedAt?:string
  adminReviewNote?:string
+ previousRejectionReason?:string
+ previousCompletionNote?:string
+ resubmittedAt?:string
  earnedAmountNpr?:number|null
  linkedLogId?:string
 }
@@ -106,7 +109,7 @@ export type CompleteRequestResult=
 
 export type ReviewRequestResult=
  |{ok:true;request:TechnicianRequest}
- |{ok:false;reason:'not_completed'}
+ |{ok:false;reason:'not_completed'|'missing_reason'}
 
 export type UpdateEarningResult=
  |{ok:true;request:TechnicianRequest}
@@ -388,6 +391,7 @@ export function reviewCompletedRequest(
 ):ReviewRequestResult{
  if(request.status!=='completed')return {ok:false,reason:'not_completed'}
  const trimmed=note.trim()
+ if(decision==='rejected'&&!trimmed)return {ok:false,reason:'missing_reason'}
  const hasAmount=typeof earnedAmountNpr==='number'&&Number.isFinite(earnedAmountNpr)&&earnedAmountNpr>=0
  return {
   ok:true,
@@ -475,6 +479,8 @@ export function resubmitRejectedRequest(
   ?(check.allowed?'verified':'out_of_range_override')
   :(request.completionLocationStatus||(nextPoint?'out_of_range_override':'gps_unavailable_override'))
  const {adminReviewedByUserId:_by,adminReviewedAt:_at,...rest}=request
+ const previousRejectionReason=(request.adminReviewNote||'').trim()||request.previousRejectionReason
+ const previousCompletionNote=(request.completionProblemNote||'').trim()||request.previousCompletionNote
  return {
   ok:true,
   check,
@@ -491,6 +497,9 @@ export function resubmitRejectedRequest(
    approvalStatus:'pending',
    autoApproved:false,
    adminReviewNote:'',
+   ...(previousRejectionReason?{previousRejectionReason}:{}),
+   ...(previousCompletionNote?{previousCompletionNote}:{}),
+   resubmittedAt:submittedAt,
    ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{})
   }
  }

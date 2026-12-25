@@ -39,6 +39,9 @@ alter table public.technician_requests
  add column if not exists admin_reviewed_by uuid references public.profiles(id),
  add column if not exists admin_reviewed_at timestamptz,
  add column if not exists admin_review_note text,
+ add column if not exists previous_rejection_reason text,
+ add column if not exists previous_completion_note text,
+ add column if not exists resubmitted_at timestamptz,
  add column if not exists earned_amount_npr numeric(12,2);
 
 create index if not exists technician_requests_accepted_by_idx
@@ -335,6 +338,9 @@ begin
     'approvalStatus',c.approval_status,'autoApproved',c.auto_approved,
     'adminReviewedByUserId',c.admin_reviewed_by,'adminReviewedAt',c.admin_reviewed_at,
     'adminReviewNote',c.admin_review_note,
+    'previousRejectionReason',case when me.role<>'farmer' then c.previous_rejection_reason end,
+    'previousCompletionNote',case when me.role<>'farmer' then c.previous_completion_note end,
+    'resubmittedAt',case when me.role<>'farmer' then c.resubmitted_at end,
     'earnedAmountNpr',case when me.role<>'farmer' then c.earned_amount_npr end,
     'linkedLogId',c.linked_service_log_id) order by c.created_at desc),'[]') from calls c),
   'followUpResponses',(select coalesce(jsonb_agg(jsonb_build_object(
@@ -481,6 +487,8 @@ begin
   when 'decision' then
    if me.role<>'admin' or x->>'status' not in ('approved','rejected')
    then raise exception 'Invalid review'; end if;
+   if x->>'status'='rejected' and nullif(trim(coalesce(x->>'reason','')),'') is null
+   then raise exception 'Rejection reason required'; end if;
    update public.service_logs set
     status=(x->>'status')::public.log_status,
     admin_remarks=case when status='approved' and x->>'status'='approved' and not (x ? 'reason') then admin_remarks else nullif(trim(x->>'reason'),'') end,
@@ -551,6 +559,9 @@ begin
          completion_location_source=coalesce(info->>'source',c.completion_location_source),
          completion_integrity=case when info='{}'::jsonb then c.completion_integrity else info end,
          completion_problem_note=nullif(trim(coalesce(x->>'completionProblemNote','')),''),
+         previous_rejection_reason=coalesce(nullif(trim(coalesce(c.admin_review_note,'')),''),c.previous_rejection_reason),
+         previous_completion_note=coalesce(nullif(trim(coalesce(c.completion_problem_note,'')),''),c.previous_completion_note),
+         resubmitted_at=now(),
          approval_status='pending',
          auto_approved=false,
          admin_reviewed_by=null,
@@ -578,6 +589,9 @@ begin
      where id=key_id;
     end if;
    elsif me.role='admin' and c.id is not null and c.status='completed' and x->>'approvalStatus' in ('approved','rejected') then
+    if x->>'approvalStatus'='rejected' and nullif(trim(coalesce(x->>'adminReviewNote','')),'') is null then
+     raise exception 'Rejection reason required';
+    end if;
     update public.technician_requests
     set approval_status=x->>'approvalStatus',
         auto_approved=false,

@@ -81,7 +81,8 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
  assert.equal((await snapshot()).logs.length,0)
  assert.equal((await db.query('select * from storage.objects')).rows.length,0)
  await login(admin)
- const reject=cmd('decision',{...saved,status:'rejected',reason:''})
+ await assert.rejects(send(admin,[cmd('decision',{...saved,status:'rejected',reason:''})]),/Rejection reason required/)
+ const reject=cmd('decision',{...saved,status:'rejected',reason:'Incomplete details'})
  await send(admin,[reject])
  await assert.rejects(send(admin,[reject]),/changed/)
  await login(tech)
@@ -89,6 +90,8 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
  await send(tech,[cmd('service',{...rejected,notes:'Fixed'})])
  await login(admin)
  const [updated]=(await snapshot()).logs
+ assert.equal(updated.previousRejectionReason,'Incomplete details')
+ assert.ok(updated.resubmittedAt)
  await send(admin,[cmd('decision',{...updated,status:'approved'})])
  await login(farmer)
  const [visible]=(await snapshot()).logs
@@ -281,16 +284,17 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  assert.equal(doneReq2.autoApproved,false)
  assert.equal(doneReq2.completionProblemNote,'Completed after returning home')
 
- // Admin sees pending req2, rejects it with NO reason, technician resubmits it, and Admin approves it
+ // Admin sees pending req2; rejecting without a reason is blocked, rejecting with a reason succeeds
  await login(admin)
  const adminReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
  assert.equal(adminReq2.approvalStatus,'pending')
- await send(admin,[cmd('call',{...adminReq2,approvalStatus:'rejected',adminReviewNote:''})])
+ await assert.rejects(send(admin,[cmd('call',{...adminReq2,approvalStatus:'rejected',adminReviewNote:''})]),/Rejection reason required/)
+ await send(admin,[cmd('call',{...adminReq2,approvalStatus:'rejected',adminReviewNote:'Check location'})])
  const rejectedReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
  assert.equal(rejectedReq2.approvalStatus,'rejected')
- assert.equal(rejectedReq2.adminReviewNote,null)
+ assert.equal(rejectedReq2.adminReviewNote,'Check location')
 
- // Owning technician (tech2) resubmits rejected req2 with updated note -> back to pending manual review
+ // Owning technician (tech2) resubmits rejected req2 with updated note -> preserves past reason & note
  await login(tech2)
  const tech2RejView=(await snapshot()).technicianRequests.find(r=>r.id===req2)
  await send(tech2,[cmd('call',{...tech2RejView,status:'completed',completionProblemNote:'Re-checked with farmer and added details',completionLocation:null,completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
@@ -298,6 +302,9 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  assert.equal(resubmittedReq2.approvalStatus,'pending')
  assert.equal(resubmittedReq2.autoApproved,false)
  assert.equal(resubmittedReq2.adminReviewNote,null)
+ assert.equal(resubmittedReq2.previousRejectionReason,'Check location')
+ assert.equal(resubmittedReq2.previousCompletionNote,'Completed after returning home')
+ assert.ok(resubmittedReq2.resubmittedAt)
  assert.equal(resubmittedReq2.completionProblemNote,'Re-checked with farmer and added details')
 
  // Admin reviews resubmitted req2 again, approves it with custom earnedAmountNpr

@@ -415,7 +415,17 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    ...s,
    technicianRequests:(s.technicianRequests||[]).map(item=>item.id===req.id?result.request:item),
    logs:s.logs.map(l=>l.id===req.linkedLogId||l.requestId===req.id
-    ?{...l,status:'pending' as const,reason:'',notes:trimmed,...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})}
+    ?{
+      ...l,
+      status:'pending' as const,
+      previousRejectionReason:(l.reason||req.adminReviewNote||'').trim()||l.previousRejectionReason,
+      previousNote:(l.locationVerification?.problemNote||req.completionProblemNote||l.notes||'').trim()||l.previousNote,
+      resubmittedAt:nowIso,
+      reason:'',
+      notes:trimmed,
+      ...(l.locationVerification?{locationVerification:{...l.locationVerification,problemNote:trimmed}}:{}),
+      ...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})
+     }
     :l)
   }))
   broadcastWorkspaceUpdate('state')

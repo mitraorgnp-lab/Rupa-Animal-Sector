@@ -88,7 +88,12 @@ begin
   values(lid,fid,animal,me.id,kind,service_day,payload,hist is not null,trim(hist->>'reference'),hist->>'sourceDateBs',
    hist->>'outcome',(hist->>'outcomeDate')::date,lat,lng,accuracy,photo,checked_at,cid,op,offline);
  else
-  update public.service_logs set animal_id=animal,service_type=kind,service_date=service_day,details=payload,
+  update public.service_logs set animal_id=animal,service_type=kind,service_date=service_day,
+   details=case when old_log.status='rejected' then payload||jsonb_build_object(
+    'previousRejectionReason',coalesce(nullif(trim(coalesce(old_log.admin_remarks,'')),''),old_log.details->>'previousRejectionReason'),
+    'previousNote',coalesce(nullif(trim(coalesce(old_log.details->'locationVerification'->>'problemNote',old_log.details->>'notes','')),''),old_log.details->>'previousNote'),
+    'resubmittedAt',now()
+   ) else payload end,
    historical_reference=trim(hist->>'reference'),historical_source_date_bs=hist->>'sourceDateBs',recorded_outcome=hist->>'outcome',
    outcome_date=(hist->>'outcomeDate')::date,gps_lat=lat,gps_lng=lng,gps_accuracy_m=accuracy,photo_url=photo,
    checkout_at=checked_at,revision=op,status='pending',admin_remarks=null,verified_by=null,verified_at=null,

@@ -158,35 +158,38 @@ test('completing outside +-100 m or without GPS requires a compulsory note befor
  assert.deepEqual(homeComplete.request.completionLocation,returningHome)
  assert.ok((homeComplete.request.completionDistanceMeters??0)>300)
 
- // Admin can reject with NO reason (reason is now optional)
- const noReasonReject=reviewCompletedRequest(homeComplete.request,'admin-1','rejected','   ','2026-12-20T10:00:00Z')
- assert.equal(noReasonReject.ok,true)
- if(!noReasonReject.ok)return
- assert.equal(noReasonReject.request.approvalStatus,'rejected')
- assert.equal(noReasonReject.request.adminReviewNote,'')
+ // Rejecting requires a non-empty reason
+ const blankReject=reviewCompletedRequest(homeComplete.request,'admin-1','rejected','   ','2026-12-20T10:00:00Z')
+ assert.deepEqual(blankReject,{ok:false,reason:'missing_reason'})
+
+ const rejected=reviewCompletedRequest(homeComplete.request,'admin-1','rejected','Incomplete details','2026-12-20T10:00:00Z')
+ assert.equal(rejected.ok,true)
+ if(!rejected.ok)return
+ assert.equal(rejected.request.approvalStatus,'rejected')
+ assert.equal(rejected.request.adminReviewNote,'Incomplete details')
 
  // Only the owning technician can resubmit a rejected request, with a required note
  const badNotRejected=resubmitRejectedRequest(homeComplete.request,'tech-1',within100m,'2026-12-20T10:02:00Z',{problemNote:'Trying on pending'})
  assert.equal(badNotRejected.ok,false)
  if(!badNotRejected.ok)assert.equal(badNotRejected.reason,'not_rejected')
 
- const badOwner=resubmitRejectedRequest(noReasonReject.request,'tech-2',within100m,'2026-12-20T10:02:00Z',{problemNote:'Wrong tech'})
+ const badOwner=resubmitRejectedRequest(rejected.request,'tech-2',within100m,'2026-12-20T10:02:00Z',{problemNote:'Wrong tech'})
  assert.equal(badOwner.ok,false)
  if(!badOwner.ok)assert.equal(badOwner.reason,'assigned_to_other')
 
- const badEmptyNote=resubmitRejectedRequest(noReasonReject.request,'tech-1',within100m,'2026-12-20T10:02:00Z',{problemNote:'   '})
+ const badEmptyNote=resubmitRejectedRequest(rejected.request,'tech-1',within100m,'2026-12-20T10:02:00Z',{problemNote:'   '})
  assert.equal(badEmptyNote.ok,false)
  if(!badEmptyNote.ok)assert.equal(badEmptyNote.reason,'missing_problem_note')
 
- const badSpoof=resubmitRejectedRequest(noReasonReject.request,'tech-1',within100m,'2026-12-20T10:02:00Z',{
+ const badSpoof=resubmitRejectedRequest(rejected.request,'tech-1',within100m,'2026-12-20T10:02:00Z',{
   problemNote:'Spoofed retry',
   integrity:{source:'android_capacitor',riskLevel:'spoofed',flags:['mock_location_os'],isMockOs:true}
  })
  assert.equal(badSpoof.ok,false)
  if(!badSpoof.ok)assert.equal(badSpoof.reason,'mock_location_detected')
 
- // Owning technician resubmits with updated note -> returns to pending manual Admin review
- const resubmitted=resubmitRejectedRequest(noReasonReject.request,'tech-1',null,'2026-12-20T10:05:00Z',{
+ // Owning technician resubmits with updated note -> preserves past rejection reason & previous note
+ const resubmitted=resubmitRejectedRequest(rejected.request,'tech-1',null,'2026-12-20T10:05:00Z',{
   problemNote:'Verified farmer phone and medicine batch #42'
  })
  assert.equal(resubmitted.ok,true)
@@ -195,6 +198,9 @@ test('completing outside +-100 m or without GPS requires a compulsory note befor
  assert.equal(resubmitted.request.approvalStatus,'pending')
  assert.equal(resubmitted.request.autoApproved,false)
  assert.equal(resubmitted.request.adminReviewNote,'')
+ assert.equal(resubmitted.request.previousRejectionReason,'Incomplete details')
+ assert.equal(resubmitted.request.previousCompletionNote,'Marked completed after returning from farm')
+ assert.equal(resubmitted.request.resubmittedAt,'2026-12-20T10:05:00Z')
  assert.equal(resubmitted.request.adminReviewedByUserId,undefined)
  assert.equal(resubmitted.request.adminReviewedAt,undefined)
  assert.equal(resubmitted.request.completionProblemNote,'Verified farmer phone and medicine batch #42')
@@ -202,7 +208,7 @@ test('completing outside +-100 m or without GPS requires a compulsory note befor
  assert.equal(isPendingAdminApproval(resubmitted.request),true)
 
  // Resubmitting with a fresh GPS reading updates the completion coordinates & distance
- const resubmittedFresh=resubmitRejectedRequest(noReasonReject.request,'tech-1',within100m,'2026-12-20T10:06:00Z',{
+ const resubmittedFresh=resubmitRejectedRequest(rejected.request,'tech-1',within100m,'2026-12-20T10:06:00Z',{
   problemNote:'Re-visited farm and captured fresh GPS'
  })
  assert.equal(resubmittedFresh.ok,true)

@@ -90,6 +90,8 @@ begin
   when 'decision' then
    if me.role<>'admin' or x->>'status' not in ('approved','rejected')
    then raise exception 'Invalid review'; end if;
+   if x->>'status'='rejected' and nullif(trim(coalesce(x->>'reason','')),'') is null
+   then raise exception 'Rejection reason required'; end if;
    update public.service_logs set
     status=(x->>'status')::public.log_status,
     admin_remarks=case when status='approved' and x->>'status'='approved' and not (x ? 'reason') then admin_remarks else nullif(trim(x->>'reason'),'') end,

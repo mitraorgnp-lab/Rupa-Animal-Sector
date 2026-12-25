@@ -47,7 +47,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const {state,setState,t,lang,notify,shared,client,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const today=useLocalToday()
- const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState(''),[earnedAmount,setEarnedAmount]=useState('')
+ const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState(''),[rejectReasonChoice,setRejectReasonChoice]=useState(''),[earnedAmount,setEarnedAmount]=useState('')
  const [reviewPendingReq,setReviewPendingReq]=useState<TechnicianRequest|null>(null)
  const [queueSection,setQueueSection]=useState<'records'|'live'>('records')
  const [liveFilter,setLiveFilter]=useState<'all'|'waiting'|'assigned'>('all')
@@ -82,7 +82,13 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  }
  const decide=(next:'approved'|'rejected')=>{
   if(!review)return
-  const trimmedReason=reason.trim()
+  const trimmedRemarks=reason.trim()
+  const chosenReject=rejectReasonChoice.trim()
+  if(next==='rejected'&&!chosenReject){
+   notify(tr('अस्वीकृत गर्नुअघि सूचीबाट एउटा कारण छान्नुहोस्।','Select a rejection reason from the dropdown before rejecting.'))
+   return
+  }
+  const finalRejectReason=next==='rejected'?(trimmedRemarks?`${chosenReject} — ${trimmedRemarks}`:chosenReject):''
   const parsedAmount=next==='approved'&&!review.historical?parseEarnedAmount():null
   if(next==='approved'&&!review.historical&&(parsedAmount===null||Number.isNaN(parsedAmount))){
    notify(tr('स्वीकृत गर्नुअघि प्राविधिकले पाउने रकम (रु.) लेख्नुहोस्।','Enter the earning amount (NPR) before approving.'))
@@ -91,23 +97,23 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   const current=state.logs.find(l=>l.id===review.id)
   if(current){
    if(shared&&current.revision!==review.revision){
-    setReview(null);setReason('');setEarnedAmount('')
+    setReview(null);setReason('');setRejectReasonChoice('');setEarnedAmount('')
     notify(tr('अभिलेख फेरिएको छ। फेरि समीक्षा गर्नुहोस्।','This service changed. Open it again before reviewing.'))
     return
    }
    setState(s=>({
     ...s,
-    logs:s.logs.map(l=>l.id===review.id?{...l,status:next,reason:next==='rejected'?trimmedReason:'',...(next==='approved'&&!review.historical&&parsedAmount!==null?{rate:parsedAmount}:{})}:l),
+    logs:s.logs.map(l=>l.id===review.id?{...l,status:next,reason:next==='rejected'?finalRejectReason:'',...(next==='approved'&&!review.historical&&parsedAmount!==null?{rate:parsedAmount}:{})}:l),
     technicianRequests:(s.technicianRequests||[]).map(r=>
      r.id===review.requestId||r.linkedLogId===review.id
-      ?{...r,approvalStatus:next,autoApproved:false,adminReviewedByUserId:activeUserId,adminReviewedAt:new Date().toISOString(),adminReviewNote:next==='rejected'?trimmedReason:'',...(next==='approved'&&!review.historical&&parsedAmount!==null?{earnedAmountNpr:parsedAmount}:{})}
+      ?{...r,approvalStatus:next,autoApproved:false,adminReviewedByUserId:activeUserId,adminReviewedAt:new Date().toISOString(),adminReviewNote:next==='rejected'?finalRejectReason:'',...(next==='approved'&&!review.historical&&parsedAmount!==null?{earnedAmountNpr:parsedAmount}:{})}
       :r
     )
    }))
   }else if(review.requestId){
    const targetReq=(state.technicianRequests||[]).find(r=>r.id===review.requestId)
-   if(!targetReq){setReview(null);setReason('');setEarnedAmount('');return}
-   const reviewed=reviewCompletedRequest(targetReq,activeUserId,next,trimmedReason,new Date().toISOString(),next==='approved'&&parsedAmount!==null?parsedAmount:undefined)
+   if(!targetReq){setReview(null);setReason('');setRejectReasonChoice('');setEarnedAmount('');return}
+   const reviewed=reviewCompletedRequest(targetReq,activeUserId,next,finalRejectReason,new Date().toISOString(),next==='approved'&&parsedAmount!==null?parsedAmount:undefined)
    if(!reviewed.ok)return
    setState(s=>({
     ...s,
@@ -115,7 +121,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    }))
   }
   broadcastWorkspaceUpdate('state')
-  setReview(null);setReason('');setEarnedAmount('')
+  setReview(null);setReason('');setRejectReasonChoice('');setEarnedAmount('')
   notify(next==='approved'
    ?(parsedAmount!==null
      ?tr(`सेवा स्वीकृत भयो — प्राविधिक कमाई रु. ${parsedAmount.toFixed(2)} दर तथा प्रतिवेदनमा अद्यावधिक भयो।`,`Service approved — earning NPR ${parsedAmount.toFixed(2)} reflected in Rates & reports.`)
@@ -300,7 +306,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  }
  const show=(l:Log)=>{
   setReview(l)
-  setReason(l.reason)
+  setReason(l.status==='pending'?'':l.reason)
+  setRejectReasonChoice('')
   if(l.historical)setEarnedAmount('0')
   else if(l.status==='approved')setEarnedAmount(String(Number.isFinite(l.rate)?l.rate:0))
   else setEarnedAmount('')
@@ -338,6 +345,9 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     photo:null,
     status:reqStatus,
     reason:r.adminReviewNote||'',
+    ...(r.previousRejectionReason?{previousRejectionReason:r.previousRejectionReason}:{}),
+    ...(r.previousCompletionNote?{previousNote:r.previousCompletionNote}:{}),
+    ...(r.resubmittedAt?{resubmittedAt:r.resubmittedAt}:{}),
     rate:typeof r.earnedAmountNpr==='number'&&Number.isFinite(r.earnedAmountNpr)&&r.earnedAmountNpr>=0?r.earnedAmountNpr:(state.rates[r.serviceType]??0),
     requestId:r.id,
     locationVerification:{
@@ -384,7 +394,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    :<small>—</small>}
   {l.photo&&<Camera size={14} aria-label={t('photo')}/>}
  </span>
- const table=(logs:Log[]) => <div className="table-scroll"><table><thead><tr><th>{t('farmer')}</th><th>{t('technician')}</th><th>{t('ward')}</th><th>{t('service')}</th><th>{t('date')}</th><th>{tr('प्रमाण','Proof')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{logs.map(l=><tr key={l.id}><td>{farmer(l.farmerId)}{l.animalTag?<small className="block">{l.animalTag}</small>:null}</td><td>{user(l.userId)}</td><td>{wardOf(l)}</td><td>{t(l.type)}{!l.historical&&l.status==='approved'&&<small className="block">{tr('कमाई','Earning')}: रु. {(Number.isFinite(l.rate)?l.rate:0).toFixed(2)}</small>}{!l.historical&&l.status==='pending'&&<small className="block">{tr('कमाई: स्वीकृति बाँकी','Earning: pending')}</small>}</td><td>{l.date}</td><td>{proofBadge(l)}</td><td><Status status={l.status}/></td><td><button className="secondary compact" onClick={()=>show(l)}>{t('review')}</button></td></tr>)}</tbody></table>{!logs.length&&<Empty/>}</div>
+ const table=(logs:Log[]) => <div className="table-scroll"><table><thead><tr><th>{t('farmer')}</th><th>{t('technician')}</th><th>{t('ward')}</th><th>{t('service')}</th><th>{t('date')}</th><th>{tr('प्रमाण','Proof')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{logs.map(l=><tr key={l.id}><td>{farmer(l.farmerId)}{l.animalTag?<small className="block">{l.animalTag}</small>:null}</td><td>{user(l.userId)}</td><td>{wardOf(l)}</td><td>{t(l.type)}{!l.historical&&l.status==='approved'&&<small className="block">{tr('कमाई','Earning')}: रु. {(Number.isFinite(l.rate)?l.rate:0).toFixed(2)}</small>}{!l.historical&&l.status==='pending'&&<small className="block">{tr('कमाई: स्वीकृति बाँकी','Earning: pending')}</small>}</td><td>{l.date}</td><td>{proofBadge(l)}</td><td><Status status={l.status}/>{l.status==='pending'&&(l.resubmittedAt||l.previousRejectionReason)&&<small className="resubmitted-pill block">{tr('पुनः अनुरोध','Re-requested')}</small>}</td><td><button className="secondary compact" onClick={()=>show(l)}>{t('review')}</button></td></tr>)}</tbody></table>{!logs.length&&<Empty/>}</div>
  async function importFile(file:File){
   try{const XLSX=await import('xlsx');const book=XLSX.read(await file.arrayBuffer());const data=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[book.SheetNames[0]])
   const imported:Farmer[]=data.map(r=>({id:id(),name:String(r.name||r.full_name||''),nameNe:String(r.name_ne||''),phone:String(r.phone||''),ward:Number(r.ward||r.ward_no),tole:String(r.tole||''),animals:Array.from(new Set(String(r.animals||r.animal_tags||'').split(',').map(s=>s.trim()).filter(Boolean)))}))
@@ -891,8 +901,30 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   const techTel=buildTelHref(techPhone)
   const cleanFarmerNote=cleanRequestDisplayNote(review.notes,[t(review.type)])
   const integrityFlags=(review.locationVerification?.integrity?.flags||[]).filter(f=>f!=='web_fallback_unverified_os')
+  const pastRejectionReason=(review.previousRejectionReason||linkedReq?.previousRejectionReason||'').trim()
+  const pastNote=(review.previousNote||linkedReq?.previousCompletionNote||'').trim()
+  const resubmittedAt=review.resubmittedAt||linkedReq?.resubmittedAt
+  const latestTechNote=(review.locationVerification?.problemNote||linkedReq?.completionProblemNote||review.notes||'').trim()
   return <Modal drawer expandable title={t('details')} onClose={()=>setReview(null)}><div className="detail-list">
    <Status status={review.status}/>
+   {(pastRejectionReason||resubmittedAt)&&<section className="resubmission-history-box" aria-label={tr('पुनः अनुरोध विवरण','Resubmission history')}>
+    <div className="row-between">
+     <strong>{tr('अस्वीकृतिपछि पुनः पठाइएको','Re-requested after rejection')}</strong>
+     {resubmittedAt&&<small>{checkoutTime(resubmittedAt,lang)}</small>}
+    </div>
+    {pastRejectionReason&&<p className="resubmission-row resubmission-reason">
+     <span>{tr('अघिल्लो अस्वीकृतिको कारण','Previous rejection reason')}:</span>
+     <strong>{pastRejectionReason}</strong>
+    </p>}
+    {pastNote&&pastNote!==latestTechNote&&<p className="resubmission-row resubmission-old-note">
+     <span>{tr('अघिल्लो प्राविधिक टिपोट','Previous technician note')}:</span>
+     <span>{pastNote}</span>
+    </p>}
+    {latestTechNote&&<p className="resubmission-row resubmission-new-note">
+     <span>{tr('नयाँ अद्यावधिक विवरण / टिपोट','New updated note / details')}:</span>
+     <strong>{latestTechNote}</strong>
+    </p>}
+   </section>}
    <div className="admin-req-split">
     <div className="req-party-card party-farmer">
      <span className="party-kicker">{tr('किसान','Farmer')}</span>
@@ -933,7 +965,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     ?(()=>{
       const trimmedAmount=earnedAmount.trim()
       const canApprove=Boolean(review.historical)||(trimmedAmount!==''&&Number.isFinite(Number(trimmedAmount))&&Number(trimmedAmount)>=0)
-      return <><ReasonChoices value={reason} onChange={setReason}/><label>{tr('कारण / कैफियत (ऐच्छिक)','Reason / remarks (optional)')}<textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder={tr('ऐच्छिक: कारण लेख्नुहोस् वा खाली छोड्नुहोस्','Optional: enter a reason or leave blank')}/></label>{!review.historical&&<div className="earning-amount-box"><label>{tr('प्राविधिकले पाउने रकम (रु.)','Amount technician should earn (NPR)')}<input type="number" min="0" step="0.01" inputMode="decimal" value={earnedAmount} onChange={e=>setEarnedAmount(e.target.value)} placeholder={tr('रकम लेख्नुहोस् (जस्तै १५०)','Enter amount (e.g. 150)')}/></label><small className="chart-caption">{tr('स्वीकृत बटन सक्रिय गर्न कमाई रकम लेख्नुहोस्। अस्वीकृत गर्न रकम आवश्यक छैन।','Enter the earning amount to enable Approve. Not required to Reject.')}</small></div>}<div className="inline-actions"><button className="primary" disabled={!canApprove} onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" onClick={()=>decide('rejected')}>{t('reject')}</button></div></>
+      const canReject=Boolean(rejectReasonChoice.trim())
+      return <><ReasonChoices value={rejectReasonChoice} onChange={setRejectReasonChoice}/><label>{tr('थप कैफियत (ऐच्छिक)','Additional remarks (optional)')}<textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder={tr('ऐच्छिक: थप विवरण वा कैफियत लेख्नुहोस्','Optional: add extra remarks')}/></label>{!review.historical&&<div className="earning-amount-box"><label>{tr('प्राविधिकले पाउने रकम (रु.)','Amount technician should earn (NPR)')}<input type="number" min="0" step="0.01" inputMode="decimal" value={earnedAmount} onChange={e=>setEarnedAmount(e.target.value)} placeholder={tr('रकम लेख्नुहोस् (जस्तै १५०)','Enter amount (e.g. 150)')}/></label><small className="chart-caption">{tr('स्वीकृत गर्न कमाई रकम लेख्नुहोस्। अस्वीकृत गर्न माथिको सूचीबाट कारण छान्नुहोस्।','Enter the earning amount to enable Approve. Select a reason from the dropdown to enable Reject.')}</small></div>}<div className="inline-actions"><button className="primary" disabled={!canApprove} onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" disabled={!canReject} onClick={()=>decide('rejected')}>{t('reject')}</button></div></>
      })()
     :review.status==='rejected'
     ?<><p className="reason">{review.reason||tr('कारण बिना अस्वीकृत','Rejected without reason')}</p><small className="chart-caption">{tr('प्राविधिकले आवश्यक विवरण सुधार गरी पुनः समीक्षाको लागि पठाउन सक्छन्।','The technician can update the required details and re-request review.')}</small></>

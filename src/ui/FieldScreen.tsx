@@ -100,14 +100,34 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
     ...s,
     technicianRequests:(s.technicianRequests||[]).map(r=>r.id===matchedReq.id?result.request:r),
     logs:s.logs.map(item=>item.id===log.id||item.requestId===matchedReq.id
-     ?{...item,status:'pending' as const,reason:'',notes:trimmed,...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})}
+     ?{
+       ...item,
+       status:'pending' as const,
+       previousRejectionReason:(item.reason||matchedReq.adminReviewNote||'').trim()||item.previousRejectionReason,
+       previousNote:(item.locationVerification?.problemNote||matchedReq.completionProblemNote||item.notes||'').trim()||item.previousNote,
+       resubmittedAt:nowIso,
+       reason:'',
+       notes:trimmed,
+       ...(item.locationVerification?{locationVerification:{...item.locationVerification,problemNote:trimmed}}:{}),
+       ...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})
+      }
      :item)
    }))
   }else{
    setState(s=>({
     ...s,
     logs:s.logs.map(item=>item.id===log.id
-     ?{...item,status:'pending' as const,reason:'',notes:trimmed,...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})}
+     ?{
+       ...item,
+       status:'pending' as const,
+       previousRejectionReason:(item.reason||'').trim()||item.previousRejectionReason,
+       previousNote:(item.locationVerification?.problemNote||item.notes||'').trim()||item.previousNote,
+       resubmittedAt:nowIso,
+       reason:'',
+       notes:trimmed,
+       ...(item.locationVerification?{locationVerification:{...item.locationVerification,problemNote:trimmed}}:{}),
+       ...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})
+      }
      :item)
    }))
   }
