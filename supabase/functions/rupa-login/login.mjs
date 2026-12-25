@@ -2,6 +2,7 @@ import {adminRegister,adminSetUserActive,adminUpdateFarmer,adminUpdateTechnician
 export {adminRegister,adminSetUserActive,adminUpdateFarmer,adminUpdateTechnician,login}
 const clientOptions={auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}}
 const fail=error=>({error})
+const escapeLikePattern=value=>String(value??'').replace(/[\\%_]/g,'\\$&')
 
 async function fallbackPhoneCheck(db,targetPhone,excludeUserId=''){
  const {data:profiles,error:profileError}=await db.from('profiles').select('id,phone').not('phone','is',null)
@@ -84,7 +85,7 @@ async function updateFarmerRecords(db,input){
   fid=farm.id
  }
  for(const animal of input.animalDetails||[]){
-  const {data:existing}=await db.from('animals').select('id').eq('farmer_id',fid).ilike('tag_no',animal.tag).maybeSingle()
+  const {data:existing}=await db.from('animals').select('id').eq('farmer_id',fid).ilike('tag_no',escapeLikePattern(animal.tag)).maybeSingle()
   if(existing?.id){
    const {error:updErr}=await db.from('animals').update({
     species:animal.species,
@@ -120,7 +121,7 @@ async function updateFarmerRecords(db,input){
 
 // Public pre-login entry point + verified staff provisioning. Never pass caller headers to the service client.
 export async function handle(request,createClient,env){
- const reply=(result,status)=>Response.json(result,{status,headers:{'Cache-Control':'private, no-store'}})
+ const reply=(result,status)=>Response.json(result,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
  if(request.method!=='POST'||request.headers.get('content-type')?.split(';')[0]!=='application/json')
   return reply(fail('denied'),403)
  try{
@@ -193,7 +194,7 @@ export async function handle(request,createClient,env){
      },
      isPhoneTakenByOther:(phone,excludeId)=>fallbackPhoneCheck(db,phone,excludeId),
      isLicenseTakenByOther:async(lic,excludeId)=>{
-      const {data:rows,error:licErr}=await db.from('profiles').select('id').ilike('license_number',lic).neq('id',excludeId).limit(1)
+      const {data:rows,error:licErr}=await db.from('profiles').select('id').ilike('license_number',escapeLikePattern(lic)).neq('id',excludeId).limit(1)
       if(licErr)throw licErr
       return Boolean(rows&&rows.length>0)
      },
@@ -207,7 +208,7 @@ export async function handle(request,createClient,env){
    const result=await adminRegister(body,{id:userData.user.id,role:callerRole},rpc,{
     fallbackPhoneCheck:phone=>fallbackPhoneCheck(db,phone),
     isLicenseTaken:async lic=>{
-     const {data:rows,error:licErr}=await db.from('profiles').select('id').ilike('license_number',lic).limit(1)
+     const {data:rows,error:licErr}=await db.from('profiles').select('id').ilike('license_number',escapeLikePattern(lic)).limit(1)
      if(licErr)throw licErr
      return Boolean(rows&&rows.length>0)
     },

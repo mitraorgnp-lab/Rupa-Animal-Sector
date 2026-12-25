@@ -3,6 +3,7 @@ import {CalendarDays,Download,FileSpreadsheet} from 'lucide-react'
 import {localDate,wardLabel} from '../data/records'
 import {buildBsMonthlyExport,rowsToCsvLines} from '../lib/bsExport'
 import {BS_MONTHS,currentBsYearMonth,recentBsMonths,toNepaliDigits} from '../lib/nepaliDates'
+import {sanitizeSheetRows} from '../lib/spreadsheetSafe'
 import {useApp} from './store'
 
 function downloadCsv(filename:string,lines:string[]){
@@ -51,7 +52,7 @@ export function BsMonthlyExportPanel(){
    const ne=lang==='ne'
    const emptyRow=(msgNe:string,msgEn:string)=>[{[ne?'जानकारी':'Info']:ne?msgNe:msgEn}]
    const append=(name:string,rows:Record<string,string|number>[],msgNe:string,msgEn:string)=>{
-    const sheet=XLSX.utils.json_to_sheet(rows.length?rows:emptyRow(msgNe,msgEn))
+    const sheet=XLSX.utils.json_to_sheet(sanitizeSheetRows(rows.length?rows:emptyRow(msgNe,msgEn)))
     XLSX.utils.book_append_sheet(book,sheet,name.slice(0,31))
    }
    append(ne?'सारांश':'Summary',dataset.summaryRows,'विवरण छैन','No summary data')

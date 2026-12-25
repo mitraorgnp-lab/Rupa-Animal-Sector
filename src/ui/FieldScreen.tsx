@@ -5,6 +5,7 @@ import {Heading,Status,Empty} from './common'
 import {wardLabel} from '../data/records'
 import {rowsToCsvLines} from '../lib/bsExport'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
+import {sanitizeSheetRows} from '../lib/spreadsheetSafe'
 import {
  buildTechnicianApprovedExport,
  collectTechnicianLogs,
@@ -68,11 +69,11 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
    const ne=lang==='ne'
    const emptyRow=(msgNe:string,msgEn:string)=>[{[ne?'जानकारी':'Info']:ne?msgNe:msgEn}]
    const approvedSheet=XLSX.utils.json_to_sheet(
-    approvedExport.approvedRows.length
+    sanitizeSheetRows(approvedExport.approvedRows.length
      ?approvedExport.approvedRows
-     :emptyRow('यस महिनामा स्वीकृत सेवा छैन','No completed approved services in this BS month')
+     :emptyRow('यस महिनामा स्वीकृत सेवा छैन','No completed approved services in this BS month'))
    )
-   const summarySheet=XLSX.utils.json_to_sheet(approvedExport.summaryRows)
+   const summarySheet=XLSX.utils.json_to_sheet(sanitizeSheetRows(approvedExport.summaryRows))
    XLSX.utils.book_append_sheet(book,approvedSheet,ne?'स्वीकृत सेवा सूची':'Approved Services')
    XLSX.utils.book_append_sheet(book,summarySheet,ne?'सारांश':'Summary')
    XLSX.writeFile(book,`rupa-approved-${approvedExport.range.slug}-${lang}.xlsx`)

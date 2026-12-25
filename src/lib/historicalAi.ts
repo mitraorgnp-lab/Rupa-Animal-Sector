@@ -1,6 +1,7 @@
 import type {Farmer,User,Log,HistoricalOutcome} from '../data/records'
 import {estimateAiDates} from './aiDates.ts'
 import {bsToAd,normalizeDigits} from './nepaliDates.ts'
+import {neutralizeSpreadsheetFormula} from './spreadsheetSafe.ts'
 
 export const FY_2083_START='2026-07-17'
 export const historyColumns=['reference','farmer_id','animal_tag','species','service_date','technician_id','breed','bull_reference','source_date_bs','outcome','outcome_date','notes'] as const
@@ -20,7 +21,7 @@ export function parseHistoryCsv(input:string):string[][] {
  row.push(field);if(row.some(v=>v.trim()))rows.push(row)
  return rows
 }
-export function csvLine(values:readonly string[]){return values.map(v=>'"'+v.replace(/"/g,'""')+'"').join(',')}
+export function csvLine(values:readonly string[]){return values.map(v=>'"'+neutralizeSpreadsheetFormula(v).replace(/"/g,'""')+'"').join(',')}
 export function historyExportLines(logs:Log[]){
  return [csvLine([...historyColumns,'status','non_return_check_date','non_return_review_date','expected_calving_date']),...logs.filter(l=>l.historical).map(l=>csvLine([l.historical!.reference,l.farmerId,l.animalTag||'',l.species,l.date,l.userId,l.breed,l.bull,l.historical!.sourceDateBs||'',l.historical!.outcome,l.historical!.outcomeDate||'',l.notes,l.status,l.nonReturnCheckDate||'',l.nonReturnReviewDate||'',l.expectedCalvingDate||'']))]
 }
