@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {Award,CalendarDays,Check,ClipboardList,Download,LogOut,MapPin,Minus,PawPrint,PhoneCall,Plus,Stethoscope,Edit3,Save,X} from 'lucide-react'
 import {Status,Empty,Heading} from './common'
 import {useApp,displayName} from './store'
@@ -61,12 +61,16 @@ export function FarmerScreen({
  )
 
  const savedCounts=useMemo(()=>initialLivestockCountsForFarmer(farmer),[farmer])
+ const savedCountsKey=JSON.stringify(savedCounts)
+ const lastSyncedCountsKeyRef=useRef(savedCountsKey)
  const [counts,setCounts]=useState<LivestockCounts>(savedCounts)
  const [savingCounts,setSavingCounts]=useState(false)
 
  useEffect(()=>{
-  setCounts(savedCounts)
- },[savedCounts])
+  if(lastSyncedCountsKeyRef.current===savedCountsKey)return
+  lastSyncedCountsKeyRef.current=savedCountsKey
+  setCounts(JSON.parse(savedCountsKey) as LivestockCounts)
+ },[savedCountsKey])
 
  const headcount=totalLivestockHeadcount(farmer)
  const draftTotal=sumLivestockCounts(counts)
