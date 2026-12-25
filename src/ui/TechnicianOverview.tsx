@@ -1,0 +1,349 @@
+import React,{useEffect,useMemo,useState} from 'react'
+import {
+ AlertTriangle,
+ ArrowUpRight,
+ Award,
+ BellRing,
+ CalendarClock,
+ CalendarDays,
+ CheckCircle,
+ ClipboardList,
+ Clock,
+ Download,
+ MapPin,
+ PhoneCall,
+ RefreshCw,
+ UserPlus,
+ UserRound,
+ Wallet
+} from 'lucide-react'
+import {wardLabel,type Log,type ServiceType,type User} from '../data/records'
+import {buildDemoSeedState} from '../lib/demoSeed'
+import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
+import {buildTechnicianDashboardStats,type TechDashboardPeriod} from '../lib/technicianDashboard'
+import {ActivityTrendChart,ServiceDonutChart} from './AdminCharts'
+import {AnimatedNumber} from './AnimatedNumber'
+import {ProbableHistoryPanel} from './ProbableHistoryPanel'
+import {displayName,useApp} from './store'
+import {TechnicianCallsQueue} from './TechnicianCallPanel'
+import {useLocalToday} from './useLocalToday'
+
+type FieldPage='home'|'logs'|'register'|'profile'
+
+interface TechnicianOverviewProps {
+ user:User|undefined
+ ownLogs:Log[]
+ onOpenLogs:(status?:'all'|'pending'|'approved'|'rejected',dateFilter?:string,typeFilter?:'all'|ServiceType)=>void
+ onNavigate?:(page:FieldPage)=>void
+}
+
+export function TechnicianOverview({
+ user,
+ ownLogs,
+ onOpenLogs,
+ onNavigate
+}:TechnicianOverviewProps){
+ const {state,setState,setActiveUserId,t,lang,shared,notify}=useApp()
+ const tr=(ne:string,en:string)=>lang==='ne'?ne:en
+ const today=useLocalToday()
+ const [period,setPeriod]=useState<TechDashboardPeriod>('bs_this_month')
+ const [selectedWard,setSelectedWard]=useState<number>(()=>user?.wards?.[0]||1)
+ const [demoVariant,setDemoVariant]=useState(1)
+
+ useEffect(()=>{
+  if(user?.wards?.length&&!user.wards.includes(selectedWard)){
+   setSelectedWard(user.wards[0])
+  }
+ },[user?.wards,selectedWard])
+
+ const stats=useMemo(()=>buildTechnicianDashboardStats({
+  user,
+  farmers:state.farmers,
+  logs:state.logs,
+  technicianRequests:state.technicianRequests||[],
+  rates:state.rates,
+  todayAd:today,
+  period,
+  aiProbableRange:state.aiProbableRange
+ }),[
+  user,
+  state.farmers,
+  state.logs,
+  state.technicianRequests,
+  state.rates,
+  today,
+  period,
+  state.aiProbableRange
+ ])
+
+ const rejectedTotal=ownLogs.filter(l=>l.status==='rejected').length
+ const periodLabel=lang==='ne'
+  ?`${stats.periodInfo.labelNe} · ${stats.periodInfo.rangeNe}`
+  :`${stats.periodInfo.labelEn} · ${stats.periodInfo.rangeEn}`
+
+ const formatNpr=(value:number)=>
+  value.toLocaleString(lang==='ne'?'ne-NP':'en-US',{maximumFractionDigits:value%1===0?0:2})
+
+ const scrollTo=(id:string)=>{
+  document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'})
+ }
+
+ const loadSampleData=()=>{
+  const next=buildDemoSeedState(today,demoVariant)
+  setState(next)
+  setActiveUserId('demo-tech-1')
+  setDemoVariant(v=>v+1)
+  notify(tr('नमुना परीक्षण डाटा अपडेट गरियो (स्थानीय डेमो)।','Loaded fresh sample test data (local demo).'))
+ }
+
+ const attentionItems=[
+  stats.calls.waitingInMyWardsToday>0&&{
+   key:'waiting',
+   tone:'info',
+   icon:<PhoneCall size={14}/>,
+   text:tr(`${stats.calls.waitingInMyWardsToday} आजका अनुरोध स्वीकार बाँकी`,`${stats.calls.waitingInMyWardsToday} waiting call${stats.calls.waitingInMyWardsToday>1?'s':''} today`),
+   onClick:()=>scrollTo('tech-ward-calls')
+  },
+  stats.calls.assignedToMeToday>0&&{
+   key:'assigned',
+   tone:'warn',
+   icon:<Clock size={14}/>,
+   text:tr(`${stats.calls.assignedToMeToday} तपाईंले लिएका काम बाँकी`,`${stats.calls.assignedToMeToday} assigned call${stats.calls.assignedToMeToday>1?'s':''} to complete`),
+   onClick:()=>scrollTo('tech-ward-calls')
+  },
+  stats.probable.inWindowCount>0&&{
+   key:'probable',
+   tone:'warn',
+   icon:<BellRing size={14}/>,
+   text:tr(`${stats.probable.inWindowCount} सम्भावित AI जाँच`,`${stats.probable.inWindowCount} probable AI check${stats.probable.inWindowCount>1?'s':''}`),
+   onClick:()=>scrollTo('probable-history')
+  },
+  rejectedTotal>0&&{
+   key:'rejected',
+   tone:'danger',
+   icon:<AlertTriangle size={14}/>,
+   text:tr(`${rejectedTotal} अस्वीकृत अभिलेख हेर्नुहोस्`,`${rejectedTotal} rejected record${rejectedTotal>1?'s':''}`),
+   onClick:()=>onOpenLogs('rejected')
+  },
+  stats.retention.inGraceWindow&&{
+   key:'grace',
+   tone:'info',
+   icon:<Download size={14}/>,
+   text:tr(`गत महिना निर्यात · ${toNepaliDigits(String(stats.retention.graceDaysRemaining))} दिन बाँकी`,`Export last month · ${stats.retention.graceDaysRemaining}d left`),
+   onClick:()=>onOpenLogs('approved')
+  }
+ ].filter(Boolean) as {key:string;tone:string;icon:React.ReactNode;text:string;onClick:()=>void}[]
+
+ const periodChoices:{key:TechDashboardPeriod;ne:string;en:string}[]=[
+  {key:'today',ne:'आज',en:'Today'},
+  {key:'last_7_days',ne:'पछिल्ला ७ दिन',en:'Last 7 days'},
+  {key:'bs_this_month',ne:'यो महिना (वि.सं.)',en:'This BS month'},
+  {key:'retention',ne:'अभिलेख (~३५ दिन)',en:'Retention (~35d)'}
+ ]
+
+ const maxWardServices=Math.max(1,...stats.byAssignedWard.map(w=>w.services))
+ const activeWardRow=stats.byAssignedWard.find(w=>w.ward===selectedWard)||stats.byAssignedWard[0]
+
+ return <div className="tech-dashboard-stack">
+  <section className="role-banner tech-banner admin-strap">
+   <div className="strap-row">
+    <div className="strap-title-group">
+     <h1>{t('welcome')} · {displayName(user,lang)}</h1>
+     <p className="strap-sub">{tr('मैदानी प्राविधिक कार्यक्षेत्र · स्वीकार र सम्पन्न','Field Technician Workspace · Accept & Completed')}</p>
+    </div>
+    <div className="role-meta-pills">
+     <span><CalendarDays size={13}/> {formatBilingualDate(today,lang)}</span>
+     {user?.wards?.length?<span><MapPin size={13}/> {user.wards.map(w=>wardLabel(w,lang)).join(' · ')}</span>:null}
+     {user?.licenseNumber&&<span><Award size={13}/> {user.licenseNumber}</span>}
+    </div>
+   </div>
+   <div className="admin-toolbar">
+    <div className="admin-period-chips" role="group" aria-label={tr('ड्यासबोर्ड अवधि','Dashboard period')}>
+     {periodChoices.map(choice=><button
+      type="button"
+      key={choice.key}
+      className={period===choice.key?'chip chosen':'chip'}
+      aria-pressed={period===choice.key}
+      onClick={()=>setPeriod(choice.key)}
+     >
+      {lang==='ne'?choice.ne:choice.en}
+     </button>)}
+    </div>
+    <div className="admin-quick-actions">
+     <button type="button" className="primary compact" onClick={()=>onOpenLogs('all')}>
+      <ClipboardList size={15}/> {t('logs')}
+     </button>
+     {onNavigate&&<button type="button" className="secondary compact" onClick={()=>onNavigate('register')}>
+      <UserPlus size={15}/> {tr('किसान दर्ता','Register farmer')}
+     </button>}
+     <button type="button" className="secondary compact" onClick={()=>onOpenLogs('approved')}>
+      <Download size={15}/> {tr('स्वीकृत निर्यात','Export sheet')}
+     </button>
+     {onNavigate&&<button type="button" className="secondary compact" onClick={()=>onNavigate('profile')}>
+      <UserRound size={15}/> {tr('प्रोफाइल','Profile')}
+     </button>}
+     {!shared&&<button type="button" className="secondary compact" onClick={loadSampleData}>
+      <RefreshCw size={15}/> {tr('नमुना डाटा फेरबदल','Shuffle sample data')}
+     </button>}
+    </div>
+   </div>
+  </section>
+
+  <section className="attention-strip" aria-label={tr('तत्काल ध्यान दिनुपर्ने कार्यहरू','Items needing attention')}>
+   {attentionItems.length>0?attentionItems.map(item=><button
+    type="button"
+    key={item.key}
+    className={`attention-pill attention-${item.tone}`}
+    onClick={item.onClick}
+   >
+    {item.icon}<span>{item.text}</span><ArrowUpRight size={13}/>
+   </button>):<div className="attention-pill attention-ok" role="status">
+    <CheckCircle size={15}/><span>{tr('सबै ठीक छ — तत्काल काम बाँकी छैन।','All clear — no urgent items waiting.')}</span>
+   </div>}
+  </section>
+
+  <div className="kpi-grid tech-kpis">
+   <button type="button" className="kpi kpi-link kpi-teal" onClick={()=>scrollTo('tech-ward-calls')}>
+    <div className="kpi-link-head"><PhoneCall size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
+    <small>{tr('आजका वडा अनुरोध','Today’s ward calls')}</small>
+    <strong><AnimatedNumber value={stats.calls.waitingInMyWardsToday+stats.calls.assignedToMeToday}/></strong>
+    <span className="kpi-link-foot">
+     {tr(`${stats.calls.waitingInMyWardsToday} प्रतीक्षा · ${stats.calls.assignedToMeToday} जिम्मा लिएका`,`${stats.calls.waitingInMyWardsToday} waiting · ${stats.calls.assignedToMeToday} assigned`)}
+    </span>
+   </button>
+
+   <button type="button" className="kpi kpi-link kpi-sky" onClick={()=>onOpenLogs('all')}>
+    <div className="kpi-link-head"><ClipboardList size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
+    <small>{tr('सेवा अभिलेख','Services logged')}</small>
+    <strong><AnimatedNumber value={stats.totals.servicesTotal}/></strong>
+    <span className="kpi-link-foot">
+     {tr(`आज ${stats.totals.todayServicesCount} · ${stats.calls.completedByMeInPeriod} अनुरोध सम्पन्न`,`${stats.totals.todayServicesCount} today · ${stats.calls.completedByMeInPeriod} calls done`)}
+    </span>
+   </button>
+
+   <button type="button" className="kpi kpi-link kpi-meadow" onClick={()=>onOpenLogs('approved')}>
+    <div className="kpi-link-head"><CheckCircle size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
+    <small>{t('approved')}</small>
+    <strong><AnimatedNumber value={stats.totals.servicesApproved}/></strong>
+    <span className="kpi-link-foot">
+     {tr(`${stats.totals.approvalRatePercent}% स्वीकृति दर`,`${stats.totals.approvalRatePercent}% approval rate`)}
+    </span>
+   </button>
+
+   <button type="button" className="kpi kpi-link kpi-amber" onClick={()=>onOpenLogs('pending')}>
+    <div className="kpi-link-head"><Clock size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
+    <small>{t('pending')}</small>
+    <strong><AnimatedNumber value={stats.totals.servicesPending}/></strong>
+    <span className="kpi-link-foot">
+     {rejectedTotal>0
+      ?tr(`${rejectedTotal} अस्वीकृत · मेरा रेकर्ड`,`${rejectedTotal} rejected · View logs`)
+      :tr('मेरा रेकर्ड हेर्नुहोस्','Open my logs')}
+    </span>
+   </button>
+
+   <button type="button" className="kpi kpi-link kpi-gold" onClick={()=>onOpenLogs('approved')}>
+    <div className="kpi-link-head"><Wallet size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
+    <small>{t('allowance')}</small>
+    <strong>{tr('रु.','NPR')} {formatNpr(stats.totals.approvedPayoutNpr)}</strong>
+    <span className="kpi-link-foot">
+     {tr(`${stats.totals.approvedBillableCount} स्वीकृत सेवा · निर्यात`,`${stats.totals.approvedBillableCount} billable · Export`)}
+    </span>
+   </button>
+
+   <button type="button" className="kpi kpi-link kpi-clay" onClick={()=>scrollTo('probable-history')}>
+    <div className="kpi-link-head"><CalendarClock size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
+    <small>{tr('सम्भावित AI जाँच','Probable AI checks')}</small>
+    <strong><AnimatedNumber value={stats.probable.inWindowCount}/></strong>
+    <span className="kpi-link-foot">
+     {tr(`${stats.probable.upcomingCount} आउँदै गरेका`,`${stats.probable.upcomingCount} upcoming`)}
+    </span>
+   </button>
+  </div>
+
+  <div id="tech-ward-calls">
+   <TechnicianCallsQueue mode="technician"/>
+  </div>
+
+  <ActivityTrendChart
+   points={stats.dailyTrend}
+   periodLabel={periodLabel}
+   onViewDate={date=>onOpenLogs('all',date)}
+  />
+
+  <div className="chart-grid tech-analytics-grid">
+   <ServiceDonutChart
+    rows={stats.byService}
+    totalServices={stats.totals.servicesTotal}
+    approvalRate={stats.totals.approvalRatePercent}
+    gpsRate={stats.totals.gpsRatePercent}
+    autoApprovedCount={stats.calls.autoApprovedByMeInPeriod}
+    servicesApproved={stats.totals.servicesApproved}
+    servicesPending={stats.totals.servicesPending}
+    servicesRejected={stats.totals.servicesRejected}
+    historicalCount={stats.totals.servicesHistorical}
+    periodLabel={periodLabel}
+    onFilterService={type=>onOpenLogs('all',undefined,type)}
+    onFilterStatus={status=>onOpenLogs(status)}
+   />
+
+   <section className="panel">
+    <div className="panel-head">
+     <div>
+      <h2><MapPin size={19}/> {tr('मेरा तोकिएका वडाहरू','My assigned wards')}</h2>
+      <small className="panel-sub">{periodLabel} · {tr(`${stats.totals.assignedFarmersCount} किसान`,`${stats.totals.assignedFarmersCount} farmers`)}</small>
+     </div>
+    </div>
+    {stats.byAssignedWard.length?<>
+     <div className="chart-legend-row chart-legend-tight" aria-hidden="true">
+      <span><i style={{background:'#17804c'}}/>{tr('स्वीकृत','Approved')}</span>
+      <span><i style={{background:'#d97706'}}/>{tr('बाँकी','Pending')}</span>
+      <span><i style={{background:'#c8332b'}}/>{tr('अस्वीकृत','Rejected')}</span>
+     </div>
+     <div className="ward-chart">
+      {stats.byAssignedWard.map(row=>{
+       const widthPct=row.services>0?Math.max(8,(row.services/maxWardServices)*100):0
+       const isSel=activeWardRow?.ward===row.ward
+       return <button
+        type="button"
+        key={row.ward}
+        className={'ward-chart-row '+(isSel?'selected':'')}
+        aria-pressed={isSel}
+        onClick={()=>setSelectedWard(row.ward)}
+       >
+        <span>{t('ward')} {row.ward}</span>
+        <span className="bar-track ward-stacked-track">
+         {row.services>0&&<span className="ward-stack-fill" style={{width:widthPct+'%'}}>
+          {row.approved>0&&<i className="ward-seg-approved" style={{width:(row.approved/row.services*100)+'%'}}/>}
+          {row.pending>0&&<i className="ward-seg-pending" style={{width:(row.pending/row.services*100)+'%'}}/>}
+          {row.rejected>0&&<i className="ward-seg-rejected" style={{width:(row.rejected/row.services*100)+'%'}}/>}
+         </span>}
+        </span>
+        <b className="ward-bar-value">{row.services}{stats.totals.servicesTotal>0?<small> ({row.sharePercent}%)</small>:null}</b>
+       </button>
+      })}
+     </div>
+     {activeWardRow&&<div className="ward-inspector-grid" aria-live="polite">
+      <div className="ward-inspector-cell">
+       <small>{tr('स्वीकृत / बाँकी / अस्वीकृत','Approved / Pending / Rejected')}</small>
+       <strong>{activeWardRow.approved} / {activeWardRow.pending} / {activeWardRow.rejected}</strong>
+      </div>
+      <div className="ward-inspector-cell">
+       <small>{tr('वडाका किसान','Farmers in ward')}</small>
+       <strong>{activeWardRow.farmers}</strong>
+      </div>
+      <div className="ward-inspector-cell">
+       <small>{tr('आजका खुला अनुरोध','Open calls today')}</small>
+       <strong>{activeWardRow.openCallsToday}</strong>
+      </div>
+      <div className="ward-inspector-cell">
+       <small>{tr('स्वीकृत भत्ता','Allowance')}</small>
+       <strong>{tr('रु.','NPR')} {formatNpr(activeWardRow.payoutNpr)}</strong>
+      </div>
+     </div>}
+    </>:<p className="chart-caption">{tr('अहिले कुनै वडा तोकिएको छैन।','No wards assigned yet.')}</p>}
+   </section>
+  </div>
+
+  <ProbableHistoryPanel mode="technician"/>
+ </div>
+}

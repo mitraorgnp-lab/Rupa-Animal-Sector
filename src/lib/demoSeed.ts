@@ -159,6 +159,10 @@ export function buildDemoSeedState(todayAd:string,variant=0):State{
  logs.push(makeLog(21,farmers[0],'demo-tech-1','ai',shiftDays(todayAd,-3),'approved',{historical:true}))
  logs.push(makeLog(22,farmers[2],'demo-tech-2','ai',shiftDays(todayAd,-6),'pending',{historical:true}))
 
+ // 2 AI entries in the 18–25 day Probable History window for Ward 1/2 (demo-tech-1)
+ logs.push(makeLog(27,farmers[0],'demo-tech-1','ai',shiftDays(todayAd,-20),'approved'))
+ logs.push(makeLog(28,farmers[2],'demo-tech-1','ai',shiftDays(todayAd,-22),'approved'))
+
  // 4 logs from last BS month so "Last BS month" and "All time" filters shine
  logs.push(makeLog(23,farmers[0],'demo-tech-1','ai',shiftDays(lastMonthStart,2),'approved'))
  logs.push(makeLog(24,farmers[4],'demo-tech-2','vaccination',shiftDays(lastMonthStart,5),'approved'))
@@ -203,6 +207,7 @@ export function buildDemoSeedState(todayAd:string,variant=0):State{
     completedByUserId:tId,completedAt:isoAt(day,9,45),
     completionLocation:{lat:(f.gpsLat??28.148)+0.00025,lng:(f.gpsLng??84.112)+0.00018,accuracy:5},
     completionDistanceMeters:28+idx*16,completionLocationStatus:'verified' as const,
+    completionProblemNote:'Completed on-site visit.',
     approvalStatus:'approved' as const,autoApproved:true
    }
   }),
