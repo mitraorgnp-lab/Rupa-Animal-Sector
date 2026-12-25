@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {PawPrint,Plus,X} from 'lucide-react'
 import {serviceTypes,type AnimalSpecies,type ServiceType} from '../data/records'
 import {
@@ -20,6 +20,23 @@ const CORE_MATCHERS:Record<Exclude<AnimalSpecies,'other'>,string[]>={
  buffalo:['buffalo','buffaloes','भैंसी','भैसी'],
  goat:['goat','goats','बाख्रा']
 }
+function scrollElementIntoView(el:HTMLElement|null){
+ if(!el||typeof window==='undefined')return
+ const top=Math.max(0,el.getBoundingClientRect().top+window.scrollY-72)
+ window.scrollTo({top,behavior:'smooth'})
+}
+
+function afterLayout(fn:()=>void):()=>void{
+ let inner=0
+ const outer=requestAnimationFrame(()=>{
+  inner=requestAnimationFrame(fn)
+ })
+ return ()=>{
+  cancelAnimationFrame(outer)
+  if(inner)cancelAnimationFrame(inner)
+ }
+}
+
 export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
  const {state,setState,t,lang,notify}=useApp()
  const farmer=state.farmers.find(f=>f.id===farmerId)
@@ -28,10 +45,25 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
  const [customAnimal,setCustomAnimal]=useState('')
  const [choosingOther,setChoosingOther]=useState(false)
  const [service,setService]=useState<ServiceType|''>('')
+ const [serviceScrollTick,setServiceScrollTick]=useState(0)
+ const [callScrollTick,setCallScrollTick]=useState(0)
+ const [topScrollTick,setTopScrollTick]=useState(0)
  const topRef=useRef<HTMLDivElement>(null)
  const servicePanelRef=useRef<HTMLElement>(null)
  const callPanelRef=useRef<HTMLDivElement>(null)
- const scrollToService=()=>requestAnimationFrame(()=>servicePanelRef.current?.scrollIntoView({behavior:'smooth',block:'start'}))
+ useEffect(()=>{
+  if(!animal||serviceScrollTick<=0)return
+  return afterLayout(()=>scrollElementIntoView(servicePanelRef.current))
+ },[animal,serviceScrollTick])
+ useEffect(()=>{
+  if(!animal||!service||callScrollTick<=0)return
+  return afterLayout(()=>scrollElementIntoView(callPanelRef.current))
+ },[animal,service,callScrollTick])
+ useEffect(()=>{
+  if(topScrollTick<=0)return
+  return afterLayout(()=>scrollElementIntoView(topRef.current))
+ },[topScrollTick])
+ const scrollToService=()=>setServiceScrollTick(n=>n+1)
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const cleanedCustom=animal==='other'?normalizeCustomAnimalName(customAnimal):''
  const chosenAnimalLabel=animal==='other'
@@ -74,11 +106,8 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   if(choosingOther&&normalizeCustomAnimalName(customAnimal)){
    saveCustomAnimal(customAnimal,false)
   }
-  const wasEmpty=!service
   setService(type)
-  if(wasEmpty){
-   requestAnimationFrame(()=>callPanelRef.current?.scrollIntoView({behavior:'smooth',block:'nearest'}))
-  }
+  setCallScrollTick(n=>n+1)
  }
 
  function handleCallSubmitted(){
@@ -86,7 +115,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   setCustomAnimal('')
   setChoosingOther(false)
   setService('')
-  requestAnimationFrame(()=>topRef.current?.scrollIntoView({behavior:'smooth',block:'start'}))
+  setTopScrollTick(n=>n+1)
  }
 
  return <div className="farmer-explorer-result" ref={topRef}>
