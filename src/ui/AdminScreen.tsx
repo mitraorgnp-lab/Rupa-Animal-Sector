@@ -846,30 +846,22 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     <thead>
      <tr>
       <th>{t('technician')}</th>
-      <th>{t('count')}</th>
-      <th>{tr('जम्मा कमाई','Total earned')}</th>
-      <th>{tr('भुक्तानी भयो','Total paid')}</th>
       <th>{tr('बाँकी भुक्तानी','Payment remaining')}</th>
-      <th>{tr('पछिल्लो भुक्तानी मिति','Last paid date')}</th>
       <th/>
      </tr>
     </thead>
     <tbody>
      {paymentBalances.rows.map(row=><tr key={row.user.id}>
       <td>
-       <b>{displayName(row.user,lang)}</b>
+       <b>{displayName(row.user,lang)||tr('(नाम नलेखिएको)','(Unnamed technician)')}</b>
        {row.user.phone&&<small className="block">{row.user.phone}</small>}
       </td>
-      <td>{row.approvedCount}</td>
-      <td>रु. {row.totalEarnedNpr.toFixed(2)}</td>
-      <td>रु. {row.totalPaidNpr.toFixed(2)}</td>
       <td>
        <span className={'status '+(row.remainingNpr>0?'pending':'approved')}>
         {row.remainingNpr>0?`रु. ${row.remainingNpr.toFixed(2)}`:tr('चुक्ता (रु. ०)','Cleared (NPR 0)')}
        </span>
        {row.pendingPayableNpr>0&&<small className="block">{tr('तोकिएको','To be paid')}: रु. {row.pendingPayableNpr.toFixed(2)}</small>}
       </td>
-      <td>{row.lastPaidDate?formatBilingualDate(row.lastPaidDate,lang):'—'}</td>
       <td>
        <button
         type="button"
