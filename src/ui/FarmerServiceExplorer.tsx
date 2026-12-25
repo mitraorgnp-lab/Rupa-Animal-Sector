@@ -40,7 +40,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   return <section className="farmer-explorer-result">
    <div className="farmer-explorer-breadcrumb">
     <span>{t(service)}</span><span>›</span><span>{species.find(x=>x.key===animal)?.[lang==='ne'?'ne':'en']}</span>
-    <button type="button" className="text-button" onClick={reset}><ArrowLeft size={15}/>{tr('Ө विकल्प छान्नुहोस्','Change choices')}</button>
+    <button type="button" className="text-button" onClick={reset}><ArrowLeft size={15}/>{tr('विकल्प परिवर्तन गर्नुहोस्','Change choices')}</button>
    </div>
    <FarmerCallPanel farmerId={farmerId} initialServiceType={service} initialAnimalSpecies={animal} hideServiceChoices hideSpeciesChoices/>
   </section>
