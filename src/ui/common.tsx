@@ -1,14 +1,17 @@
 import React,{useEffect,useState} from 'react'
-import {X,Wifi,WifiOff,ListChecks,RefreshCw} from 'lucide-react'
+import {X,Wifi,WifiOff,ListChecks,RefreshCw,Maximize2,Minimize2} from 'lucide-react'
 import {useApp} from './store'
 import type {LogStatus} from '../data/records'
 import type {Change} from '../lib/workspaceChanges'
 import type {Word} from './strings'
 import {motion} from 'motion/react'
-export function Modal({title,children,onClose,drawer=false}:{title:string;children:React.ReactNode;onClose:()=>void;drawer?:boolean}){
- const {t}=useApp()
+export function Modal({title,children,onClose,drawer=false,expandable=false}:{title:string;children:React.ReactNode;onClose:()=>void;drawer?:boolean;expandable?:boolean}){
+ const {t,lang}=useApp()
+ const [expanded,setExpanded]=useState(false)
+ const toggleLabel=expanded?(lang==='ne'?'सङ्कुचित गर्नुहोस्':'Collapse'):(lang==='ne'?'विस्तार गर्नुहोस्':'Expand')
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[onClose])
- return <motion.div className={'backdrop '+(drawer?'drawer-backdrop':'')} initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.18}} onMouseDown={onClose}><motion.section className={'modal '+(drawer?'review-drawer':'')} initial={drawer?{x:70,opacity:0}:{y:10,opacity:0}} animate={{x:0,y:0,opacity:1}} transition={{duration:.23,ease:'easeOut'}} role="dialog" aria-modal="true" aria-label={title} onMouseDown={e=>e.stopPropagation()}><div className="modal-head"><h2>{title}</h2><button className="icon-button" aria-label={t('close')} onClick={onClose}><X/></button></div>{children}</motion.section></motion.div>
+ const modalClass='modal '+(drawer?'review-drawer'+(expanded?' review-drawer-expanded':''):(expanded?'modal-expanded':''))
+ return <motion.div className={'backdrop '+(drawer?'drawer-backdrop':'')} initial={{opacity:0}} animate={{opacity:1}} transition={{duration:.18}} onMouseDown={onClose}><motion.section className={modalClass} initial={drawer?{x:70,opacity:0}:{y:10,opacity:0}} animate={{x:0,y:0,opacity:1}} transition={{duration:.23,ease:'easeOut'}} role="dialog" aria-modal="true" aria-label={title} onMouseDown={e=>e.stopPropagation()}><div className="modal-head"><h2>{title}</h2><div className="modal-head-actions">{expandable&&<button type="button" className="icon-button modal-expand-btn" aria-label={toggleLabel} aria-pressed={expanded} title={toggleLabel} onClick={()=>setExpanded(v=>!v)}>{expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>}<button className="icon-button" aria-label={t('close')} onClick={onClose}><X/></button></div></div>{children}</motion.section></motion.div>
 }
 export function Status({status}:{status:LogStatus}){const {t}=useApp();return <span className={'status '+status}>{t(status)}</span>}
 function changeLabel(kind:Change['kind'],lang:'ne'|'en'):string{

@@ -9,14 +9,23 @@ function FitMapView({lat,lng,secondary,hasRadius}:{lat:number;lng:number;seconda
   if(secondary){
    const sameSpot=Math.abs(lat-secondary.lat)<0.00002&&Math.abs(lng-secondary.lng)<0.00002
    if(sameSpot){
-    map.setView([lat,lng],17)
+    map.setView([lat,lng],17,{animate:false})
    }else{
-    map.fitBounds([[lat,lng],[secondary.lat,secondary.lng]],{padding:[48,48],maxZoom:17})
+    map.fitBounds([[lat,lng],[secondary.lat,secondary.lng]],{padding:[48,48],maxZoom:17,animate:false})
    }
   }else{
-   map.setView([lat,lng],hasRadius?17:15)
+   map.setView([lat,lng],hasRadius?17:15,{animate:false})
   }
  },[map,lat,lng,secondary?.lat,secondary?.lng,hasRadius])
+ useEffect(()=>{
+  const container=map.getContainer()
+  if(typeof ResizeObserver==='undefined')return
+  const ro=new ResizeObserver(()=>{
+   map.invalidateSize({animate:false})
+  })
+  ro.observe(container)
+  return()=>ro.disconnect()
+ },[map])
  return null
 }
 

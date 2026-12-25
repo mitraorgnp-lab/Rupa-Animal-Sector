@@ -850,8 +850,14 @@ tbody tr:hover{background:#f8fbf9}
 
 /* Modals, Drawers & Toast */
 .modal{border-radius:16px;padding:1.15rem 1.25rem;box-shadow:0 18px 48px rgba(17,29,24,.18);border:1px solid var(--line)}
+.modal-head-actions{display:inline-flex;align-items:center;gap:.35rem;flex-shrink:0}
+.modal-expand-btn{width:34px;height:34px;min-height:34px;padding:0;border:1px solid var(--line);border-radius:8px;color:#1b4332;background:var(--surface-soft)}
+.modal-expand-btn:hover{background:#e9f4ee;border-color:#aac7b7;color:#123b29}
+.modal.modal-expanded{width:min(960px,100%)}
 .drawer-backdrop{justify-content:flex-end;align-items:stretch;padding:0}
-.review-drawer{width:min(460px,100%);max-height:100dvh;height:100dvh;border-radius:16px 0 0 16px;padding:1.25rem}
+.review-drawer{width:min(460px,100%);max-height:100dvh;height:100dvh;border-radius:16px 0 0 16px;padding:1.25rem;transition:width .2s ease,border-radius .2s ease}
+.review-drawer.review-drawer-expanded{width:min(960px,100%);border-radius:12px 0 0 12px}
+.review-drawer.review-drawer-expanded .leaflet-container{height:340px!important}
 .toast{animation:toast-in .2s ease-out;background:#143828;border-radius:11px;padding:.78rem 1rem;font-size:.86rem;font-weight:600;box-shadow:var(--shadow-md)}
 .toast:before{content:"✓";display:inline-grid;place-items:center;border-radius:50%;width:20px;height:20px;background:#f4b731;color:#143828;margin-right:.5rem;font-weight:800;font-size:.74rem}
 @keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
