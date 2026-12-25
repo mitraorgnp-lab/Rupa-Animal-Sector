@@ -4,27 +4,22 @@ import {
  ArrowUpRight,
  Award,
  BellRing,
- CalendarClock,
  CalendarDays,
  CheckCircle,
- ClipboardList,
  Clock,
  Download,
  MapPin,
  PhoneCall,
  RefreshCw,
  UserCheck,
- Users,
  Wallet
 } from 'lucide-react'
 import {type Log,type ServiceType,type User} from '../data/records'
 import {buildDemoSeedState} from '../lib/demoSeed'
-import {getWardFarmersForTechnician,totalLivestockHeadcount} from '../lib/farmerLivestock'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import type {TechnicianPaymentBalance} from '../lib/payments'
 import {buildTechnicianDashboardStats,type TechDashboardPeriod} from '../lib/technicianDashboard'
 import {ActivityTrendChart,ServiceDonutChart} from './AdminCharts'
-import {AnimatedNumber} from './AnimatedNumber'
 import {usePendingFarmerApplicationsCount} from './FarmerApplications'
 import {ProbableHistoryPanel} from './ProbableHistoryPanel'
 import {displayName,useApp} from './store'
@@ -82,14 +77,6 @@ export function TechnicianOverview({
  ])
 
  const rejectedTotal=ownLogs.filter(l=>l.status==='rejected').length
- const wardFarmers=useMemo(
-  ()=>getWardFarmersForTechnician(user,state.farmers,state.users),
-  [user,state.farmers,state.users]
- )
- const wardLivestockTotal=useMemo(
-  ()=>wardFarmers.reduce((sum,f)=>sum+totalLivestockHeadcount(f),0),
-  [wardFarmers]
- )
  const pendingFarmerApps=usePendingFarmerApplicationsCount(Boolean(user?.role==='technician'),user?.wards)
  const periodLabel=lang==='ne'
   ?`${stats.periodInfo.labelNe} · ${stats.periodInfo.rangeNe}`
@@ -195,6 +182,10 @@ export function TechnicianOverview({
    </div>
   </section>
 
+  <div id="tech-ward-calls">
+   <TechnicianCallsQueue mode="technician"/>
+  </div>
+
   <section className="attention-strip" aria-label={tr('तत्काल ध्यान दिनुपर्ने कार्यहरू','Items needing attention')}>
    {attentionItems.length>0?attentionItems.map(item=><button
     type="button"
@@ -207,90 +198,6 @@ export function TechnicianOverview({
     <CheckCircle size={15}/><span>{tr('सबै ठीक छ — तत्काल काम बाँकी छैन।','All clear — no urgent items waiting.')}</span>
    </div>}
   </section>
-
-  <div className="kpi-grid tech-kpis">
-   <button type="button" className="kpi kpi-link kpi-teal" onClick={()=>scrollTo('tech-ward-calls')}>
-    <div className="kpi-link-head"><PhoneCall size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
-    <small>{tr('आजका वडा अनुरोध','Today’s ward calls')}</small>
-    <strong><AnimatedNumber value={stats.calls.waitingInMyWardsToday+stats.calls.assignedToMeToday}/></strong>
-    <span className="kpi-link-foot">
-     {tr(`${stats.calls.waitingInMyWardsToday} प्रतीक्षा · ${stats.calls.assignedToMeToday} जिम्मा लिएका`,`${stats.calls.waitingInMyWardsToday} waiting · ${stats.calls.assignedToMeToday} assigned`)}
-    </span>
-   </button>
-
-   <button type="button" className="kpi kpi-link kpi-sky" onClick={()=>onOpenLogs('all')}>
-    <div className="kpi-link-head"><ClipboardList size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
-    <small>{tr('सेवा अभिलेख','Services logged')}</small>
-    <strong><AnimatedNumber value={stats.totals.servicesTotal}/></strong>
-    <span className="kpi-link-foot">
-     {tr(`आज ${stats.totals.todayServicesCount} · ${stats.calls.completedByMeInPeriod} अनुरोध सम्पन्न`,`${stats.totals.todayServicesCount} today · ${stats.calls.completedByMeInPeriod} calls done`)}
-    </span>
-   </button>
-
-   <button type="button" className="kpi kpi-link kpi-meadow" onClick={()=>onOpenLogs('approved')}>
-    <div className="kpi-link-head"><CheckCircle size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
-    <small>{t('approved')}</small>
-    <strong><AnimatedNumber value={stats.totals.servicesApproved}/></strong>
-    <span className="kpi-link-foot">
-     {tr(`${stats.totals.approvalRatePercent}% स्वीकृति दर`,`${stats.totals.approvalRatePercent}% approval rate`)}
-    </span>
-   </button>
-
-   <button type="button" className="kpi kpi-link kpi-amber" onClick={()=>onOpenLogs('pending')}>
-    <div className="kpi-link-head"><Clock size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
-    <small>{t('pending')}</small>
-    <strong><AnimatedNumber value={stats.totals.servicesPending}/></strong>
-    <span className="kpi-link-foot">
-     {rejectedTotal>0
-      ?tr(`${rejectedTotal} अस्वीकृत · मेरा रेकर्ड`,`${rejectedTotal} rejected · View logs`)
-      :tr('मेरा रेकर्ड हेर्नुहोस्','Open my logs')}
-    </span>
-   </button>
-
-   <button type="button" className="kpi kpi-link kpi-gold" onClick={()=>onNavigate?onNavigate('profile'):onOpenLogs('approved')}>
-    <div className="kpi-link-head"><Wallet size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
-    <small>{paymentBalance?tr('भुक्तानी बाँकी','Payment remaining'):t('allowance')}</small>
-    <strong>{tr('रु.','NPR')} {formatNpr(paymentBalance?paymentBalance.remainingNpr:stats.totals.approvedPayoutNpr)}</strong>
-    <span className="kpi-link-foot">
-     {paymentBalance
-      ?tr(`प्राप्त रु. ${formatNpr(paymentBalance.totalPaidNpr)} · विवरण`,`Paid NPR ${formatNpr(paymentBalance.totalPaidNpr)} · History`)
-      :tr(`${stats.totals.approvedBillableCount} स्वीकृत सेवा · निर्यात`,`${stats.totals.approvedBillableCount} billable · Export`)}
-    </span>
-   </button>
-
-   <button type="button" className="kpi kpi-link kpi-clay" onClick={()=>scrollTo('probable-history')}>
-    <div className="kpi-link-head"><CalendarClock size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
-    <small>{tr('सम्भावित AI जाँच','Probable AI checks')}</small>
-    <strong><AnimatedNumber value={stats.probable.inWindowCount}/></strong>
-    <span className="kpi-link-foot">
-     {tr(`${stats.probable.upcomingCount} आउँदै गरेका`,`${stats.probable.upcomingCount} upcoming`)}
-    </span>
-   </button>
-
-   <button type="button" className="kpi kpi-link kpi-meadow" onClick={()=>onNavigate?.('register')}>
-    <div className="kpi-link-head"><Users size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
-    <small>{tr('मेरा वडाका किसान','Farmers under me')}</small>
-    <strong><AnimatedNumber value={wardFarmers.length}/></strong>
-    <span className="kpi-link-foot">
-     {tr(`${wardLivestockTotal} पशु · किसान सूची`,`${wardLivestockTotal} livestock · View list`)}
-    </span>
-   </button>
-
-   <button type="button" className="kpi kpi-link kpi-amber" onClick={()=>onNavigate?.('register')}>
-    <div className="kpi-link-head"><UserCheck size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
-    <small>{tr('किसान स्वीकृति','Farmer approvals')}</small>
-    <strong><AnimatedNumber value={pendingFarmerApps}/></strong>
-    <span className="kpi-link-foot">
-     {pendingFarmerApps>0
-      ?tr('वडा दर्ता स्वीकृत गर्नुहोस्','Approve ward signups')
-      :tr('नयाँ किसान दर्ता थप्नुहोस्','Add new farmer')}
-    </span>
-   </button>
-  </div>
-
-  <div id="tech-ward-calls">
-   <TechnicianCallsQueue mode="technician"/>
-  </div>
 
   <ActivityTrendChart
    points={stats.dailyTrend}
