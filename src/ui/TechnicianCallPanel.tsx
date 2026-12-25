@@ -46,12 +46,12 @@ const SPECIES_OPTIONS:[AnimalSpecies,string,string][]=[
  ['other','अन्य','Other']
 ]
 
-export function FarmerCallPanel({farmerId}:{farmerId:string}){
+export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecies,hideServiceChoices=false,hideSpeciesChoices=false}:{farmerId:string;initialServiceType?:ServiceType;initialAnimalSpecies?:AnimalSpecies;hideServiceChoices?:boolean;hideSpeciesChoices?:boolean}){
  const {state,setState,activeUserId,t,lang,notify}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const farmer=state.farmers.find(f=>f.id===farmerId)
- const [serviceType,setServiceType]=useState<ServiceType>('treatment')
- const [animalSpecies,setAnimalSpecies]=useState<AnimalSpecies>('cow')
+ const [serviceType,setServiceType]=useState<ServiceType>(initialServiceType||'treatment')
+ const [animalSpecies,setAnimalSpecies]=useState<AnimalSpecies>(initialAnimalSpecies||'cow')
  const [animalTag,setAnimalTag]=useState('')
  const [notes,setNotes]=useState('')
  const [submitting,setSubmitting]=useState(false)
@@ -176,7 +176,7 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
    <h2><PhoneCall size={19}/> {tr('प्राविधिक बोलाउनुहोस्','Call a technician')}</h2>
   </div>
   <form className="call-form" onSubmit={submitRequest}>
-   <div>
+   {!hideServiceChoices&&<div>
     <label className="field-label">{t('service')}</label>
     <div className="service-picker-grid" role="radiogroup" aria-label={t('service')}>
      {serviceTypes.map(k=>{
@@ -195,8 +195,8 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
       </button>
      })}
     </div>
-   </div>
-   <div>
+   </div>}
+   {!hideSpeciesChoices&&<div>
     <label className="field-label">{tr('पशुको प्रकार','Animal species')}</label>
     <div className="chips species-logo-chips">
      {SPECIES_OPTIONS.map(([code,ne,en])=><button
@@ -210,7 +210,7 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
       <span>{lang==='ne'?ne:en}</span>
      </button>)}
     </div>
-   </div>
+   </div>}
    {serviceType!=='other'&&animalSpecies!=='other'&&farmer?.animals.length?<div>
     <label className="field-label">{tr('दर्ता पशु छान्नुहोस् (ऐच्छिक)','Choose registered animal (optional)')}</label>
     <div className="chips">
