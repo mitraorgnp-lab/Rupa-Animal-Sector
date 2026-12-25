@@ -1,6 +1,5 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 const publicKeysOnly:Plugin={
  name:'rupa-public-credentials',
@@ -31,7 +30,7 @@ const localLogin:Plugin={
  }
 }
 export default defineConfig({
-  plugins: [publicKeysOnly,localLogin,react(), tailwindcss(), VitePWA({
+  plugins: [publicKeysOnly,localLogin,react(), VitePWA({
     registerType: 'autoUpdate',
     manifestFilename: 'manifest.json',
     manifest: {
@@ -39,8 +38,8 @@ export default defineConfig({
       name: 'Rupa Livestock Services',
       short_name: 'Rupa',
       description: 'Rupa Rural Municipality Livestock Service Management Portal (Admin, Technician & Farmer)',
-      theme_color: '#164432',
-      background_color: '#f4f1e8',
+      theme_color: '#143e2c',
+      background_color: '#f4f6f5',
       display: 'standalone',
       display_override: ['window-controls-overlay', 'standalone'],
       start_url: '/',
