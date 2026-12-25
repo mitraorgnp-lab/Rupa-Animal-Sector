@@ -32,6 +32,11 @@ begin
  end loop;
 end $$;
 alter table rupa_private.settings
+ add column if not exists cow_probable_min_days int not null default 18,
+ add column if not exists cow_probable_max_days int not null default 24,
+ add column if not exists buffalo_probable_min_days int not null default 19,
+ add column if not exists buffalo_probable_max_days int not null default 25;
+alter table rupa_private.settings
  add constraint settings_radius_v2_check check(radius between 5 and 100);
 alter table rupa_private.settings alter column radius set default 100;
 update rupa_private.settings set radius=100;
@@ -70,22 +75,27 @@ alter table public.technician_requests
  add constraint technician_requests_approval_check check(approval_status is null or approval_status in ('pending','approved','rejected')),
  add constraint technician_requests_completed_v2_check check(
   status <> 'completed' or (
-   completed_by is not null and completed_at is not null and completion_location_status is not null and (
+   completed_by is not null and completed_at is not null and completion_location_status is not null
+   and length(trim(coalesce(completion_problem_note,''))) > 0 and (
     (completion_location_status = 'verified' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and completion_distance_m <= permitted_radius_m) or
-    (completion_location_status = 'out_of_range_override' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null and length(trim(coalesce(completion_problem_note,''))) > 0) or
-    (completion_location_status = 'gps_unavailable_override' and length(trim(coalesce(completion_problem_note,''))) > 0)
+    (completion_location_status = 'out_of_range_override' and completion_lat is not null and completion_lng is not null and completion_distance_m is not null) or
+    (completion_location_status = 'gps_unavailable_override')
    )
   )
- );
+ ) not valid;
 
--- Server-side GPS verification: <= 100 m auto-approves; > 100 m or missing GPS
--- requires a compulsory technician note and submits as pending for manual Admin approval.
+-- Server-side GPS verification: a technician note is compulsory on EVERY completion
+-- (whether inside or outside +-100 m); <= 100 m auto-approves, > 100 m or missing GPS
+-- submits as pending for manual Admin approval.
 create or replace function public.verify_technician_request_completion() returns trigger language plpgsql as $$
 declare d_lat double precision; d_lng double precision; h double precision; dist_m double precision; suspicious boolean;
 begin
  if new.status = 'completed' then
   if coalesce((new.completion_integrity->>'isMockOs')::boolean, false) or coalesce(new.completion_integrity->>'riskLevel', '') = 'spoofed' then
    raise exception 'Mock or spoofed GPS location detected for request %', new.id;
+  end if;
+  if (tg_op = 'INSERT' or old.status is distinct from 'completed') and length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
+   raise exception 'A technician note is required when completing request %', new.id;
   end if;
   new.completed_at := coalesce(new.completed_at, now());
   new.accepted_by := coalesce(new.accepted_by, new.completed_by);
@@ -94,9 +104,6 @@ begin
   suspicious := coalesce(new.completion_integrity->>'riskLevel', '') = 'suspicious';
 
   if new.completion_lat is null or new.completion_lng is null then
-   if length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
-    raise exception 'A note is required when completing request % without GPS', new.id;
-   end if;
    new.completion_distance_m := null;
    new.completion_location_status := 'gps_unavailable_override';
    if new.approval_status is null then
@@ -124,9 +131,6 @@ begin
     end if;
    end if;
   else
-   if length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
-    raise exception 'A note is required when completing request % outside 100 m', new.id;
-   end if;
    new.completion_location_status := 'out_of_range_override';
    if new.approval_status is null then
     new.approval_status := 'pending';
@@ -203,6 +207,32 @@ end $$;
 
 revoke all on function public.accept_technician_request(uuid) from public, anon;
 grant execute on function public.accept_technician_request(uuid) to authenticated;
+
+-- Admin-only account deactivation / reactivation RPC for technicians and farmers.
+create or replace function public.set_account_active(target_user_id uuid,next_active boolean) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare
+ me public.profiles;
+ target public.profiles;
+begin
+ if auth.uid() is null then raise exception 'Authentication required'; end if;
+ select * into strict me from public.profiles where id=auth.uid() and is_active for share;
+ if public.current_user_role() is distinct from 'admin' then
+  raise exception 'Administrator required';
+ end if;
+ if target_user_id is null or next_active is null then
+  raise exception 'Invalid account status request';
+ end if;
+ select * into target from public.profiles where id=target_user_id for update;
+ if target.id is null or target.role not in ('technician','farmer') then
+  raise exception 'Account not eligible';
+ end if;
+ update public.profiles set is_active=next_active where id=target_user_id;
+ return jsonb_build_object('ok',true,'userId',target_user_id,'role',target.role,'active',next_active);
+end $$;
+
+revoke all on function public.set_account_active(uuid,boolean) from public, anon;
+grant execute on function public.set_account_active(uuid,boolean) to authenticated;
 
 -- Update workspace_snapshot() so all technicians in a farmer's ward see both open (pending)
 -- requests and already-accepted (Assigned) requests with the winner's identity, plus approval status.
@@ -305,7 +335,13 @@ begin
     'totalAmountNpr',coalesce(b.total_amount_npr,0),'status',b.status,'generatedBy',b.generated_by,
     'generatedAt',b.generated_at) order by b.generated_at desc),'[]') from public.payment_batches b
     where me.role='admin' or (me.role='technician' and b.technician_id=me.id)),
-  'houseAreaRadiusMeters',cfg.radius,'requireAndroidAppForCompletion',cfg.android_only
+  'houseAreaRadiusMeters',cfg.radius,'requireAndroidAppForCompletion',cfg.android_only,
+  'aiProbableRange',jsonb_build_object(
+   'cowMinDays',cfg.cow_probable_min_days,
+   'cowMaxDays',cfg.cow_probable_max_days,
+   'buffaloMinDays',cfg.buffalo_probable_min_days,
+   'buffaloMaxDays',cfg.buffalo_probable_max_days
+  )
  ) into result from rupa_private.settings cfg;
  return result;
 end $$;
@@ -398,8 +434,22 @@ begin
    end if;
   when 'settings' then
    if me.role<>'admin' then raise exception 'Administrator required'; end if;
-   update rupa_private.settings set radius=coalesce((x->>'radius')::int,radius),
-    android_only=coalesce((x->>'android')::boolean,android_only);
+   if x->'aiProbableRange' is not null then
+    if coalesce((x->'aiProbableRange'->>'cowMinDays')::int,0) not between 1 and 365
+     or coalesce((x->'aiProbableRange'->>'cowMaxDays')::int,0) not between 1 and 365
+     or (x->'aiProbableRange'->>'cowMinDays')::int > (x->'aiProbableRange'->>'cowMaxDays')::int
+     or coalesce((x->'aiProbableRange'->>'buffaloMinDays')::int,0) not between 1 and 365
+     or coalesce((x->'aiProbableRange'->>'buffaloMaxDays')::int,0) not between 1 and 365
+     or (x->'aiProbableRange'->>'buffaloMinDays')::int > (x->'aiProbableRange'->>'buffaloMaxDays')::int
+    then raise exception 'Invalid probable day range'; end if;
+   end if;
+   update rupa_private.settings set
+    radius=coalesce((x->>'radius')::int,radius),
+    android_only=coalesce((x->>'android')::boolean,android_only),
+    cow_probable_min_days=coalesce((x->'aiProbableRange'->>'cowMinDays')::int,cow_probable_min_days),
+    cow_probable_max_days=coalesce((x->'aiProbableRange'->>'cowMaxDays')::int,cow_probable_max_days),
+    buffalo_probable_min_days=coalesce((x->'aiProbableRange'->>'buffaloMinDays')::int,buffalo_probable_min_days),
+    buffalo_probable_max_days=coalesce((x->'aiProbableRange'->>'buffaloMaxDays')::int,buffalo_probable_max_days);
   when 'service' then perform rupa_private.save_service(me,x,operation,offline);
   when 'decision' then
    if me.role<>'admin' or x->>'status' not in ('approved','rejected') or

@@ -81,7 +81,8 @@ test('trusted native Android completion passes cleanly and is not flagged',()=>{
  assert.equal(trusted.riskLevel,'trusted')
  const res=completeTechnicianRequest(req,'tech-1',atHouse,'2026-12-20T09:25:00Z',{
   integrity:trusted,
-  requireAndroidApp:true
+  requireAndroidApp:true,
+  problemNote:'AI straw #12 completed at shed'
  })
  assert.equal(res.ok,true)
  if(res.ok){
@@ -106,7 +107,8 @@ test('requireAndroidApp policy rejects web browser completions while accepting A
 
  const allowedWhenPolicyOff=completeTechnicianRequest(req,'tech-1',atHouse,'2026-12-20T09:25:00Z',{
   integrity:webIntegrity,
-  requireAndroidApp:false
+  requireAndroidApp:false,
+  problemNote:'Completed via web browser'
  })
  assert.equal(allowedWhenPolicyOff.ok,true)
 })
@@ -127,7 +129,8 @@ test('impossible travel speed between consecutive visits flags completion for ad
  const trusted=evaluateNativeIntegrity({...atHouse,isMock:false},'android_webview')
  const res=completeTechnicianRequest(req,'tech-1',atHouse,'2026-12-20T09:25:00Z',{
   integrity:trusted,
-  priorCompletions:prior
+  priorCompletions:prior,
+  problemNote:'Visit done'
  })
  assert.equal(res.ok,true)
  if(res.ok){
@@ -142,7 +145,7 @@ test('rooted Android device flags completion as suspicious for admin visibility'
  assert.ok(req)
  const rooted=evaluateNativeIntegrity({...atHouse,isMock:false,deviceRooted:true},'android_capacitor')
  assert.equal(rooted.riskLevel,'suspicious')
- const res=completeTechnicianRequest(req,'tech-1',atHouse,'2026-12-20T09:30:00Z',{integrity:rooted})
+ const res=completeTechnicianRequest(req,'tech-1',atHouse,'2026-12-20T09:30:00Z',{integrity:rooted,problemNote:'Completed on rooted test phone'})
  assert.equal(res.ok,true)
  if(res.ok){
   assert.equal(isFlaggedCompletion(res.request),true)

@@ -77,15 +77,21 @@ test('Accept assigns request to first technician and blocks other technicians fr
  assert.deepEqual(secondAccept,{ok:false,reason:'already_assigned'})
 
  // Second technician trying to complete -> assigned_to_other
- const otherComplete=completeTechnicianRequest(accepted.request,'tech-2',within100m,'2026-12-20T09:20:00Z',{allowProblemOverride:true})
+ const otherComplete=completeTechnicianRequest(accepted.request,'tech-2',within100m,'2026-12-20T09:20:00Z',{allowProblemOverride:true,problemNote:'Done'})
  assert.deepEqual(otherComplete,{ok:false,reason:'assigned_to_other'})
 
- // Assigned technician completes within +-100 m -> auto-approved with no note needed!
- const done=completeTechnicianRequest(accepted.request,'tech-1',within100m,'2026-12-20T09:25:00Z',{allowProblemOverride:true,linkedLogId:'log-1'})
+ // Even within +-100 m, a technician note is now compulsory!
+ const missingInRangeNote=completeTechnicianRequest(accepted.request,'tech-1',within100m,'2026-12-20T09:24:00Z',{allowProblemOverride:true,problemNote:'  '})
+ assert.equal(missingInRangeNote.ok,false)
+ if(!missingInRangeNote.ok)assert.equal(missingInRangeNote.reason,'missing_problem_note')
+
+ // Assigned technician completes within +-100 m WITH compulsory note -> auto-approved and note saved!
+ const done=completeTechnicianRequest(accepted.request,'tech-1',within100m,'2026-12-20T09:25:00Z',{allowProblemOverride:true,problemNote:'Deworming bolus given to cow',linkedLogId:'log-1'})
  assert.equal(done.ok,true)
  if(done.ok){
   assert.equal(done.request.status,'completed')
   assert.equal(done.request.completionLocationStatus,'verified')
+  assert.equal(done.request.completionProblemNote,'Deworming bolus given to cow')
   assert.equal(done.request.approvalStatus,'approved')
   assert.equal(done.request.autoApproved,true)
   assert.equal(isApprovedRequest(done.request),true)

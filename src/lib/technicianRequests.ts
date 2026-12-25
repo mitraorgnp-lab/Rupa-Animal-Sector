@@ -257,7 +257,13 @@ export function completeTechnicianRequest(
  const acceptedBy=request.acceptedByUserId??technicianUserId
  const acceptedAt=request.acceptedAt??completedAt
 
- // Within permitted range (default 10 m) -> automatically approved unless integrity is suspicious.
+ // A technician note is compulsory on EVERY completion, whether inside or outside +-100 m.
+ const note=(options?.problemNote||'').trim()
+ if(!note){
+  return {ok:false,reason:'missing_problem_note',check,integrity:enrichedIntegrity}
+ }
+
+ // Within permitted range (+-100 m) -> automatically approved unless integrity is suspicious.
  if(check.allowed&&cleanPoint&&check.distanceMeters!==null){
   const suspicious=isSuspiciousIntegrity(enrichedIntegrity)
   const updated:TechnicianRequest={
@@ -271,6 +277,7 @@ export function completeTechnicianRequest(
    completionLocation:cleanPoint,
    completionDistanceMeters:check.distanceMeters,
    completionLocationStatus:'verified',
+   completionProblemNote:note,
    approvalStatus:suspicious?'pending':'approved',
    autoApproved:!suspicious,
    ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
@@ -279,38 +286,9 @@ export function completeTechnicianRequest(
   return {ok:true,request:updated,check,integrity:enrichedIntegrity}
  }
 
- // Outside 10 m (e.g. technician tapped Completed returning home) or GPS unavailable ->
- // submit immediately as pending for manual Admin verification & approval.
- if(options?.submitPendingWhenOutOfRange){
-  const note=(options.problemNote||'').trim()
-  const locationStatus:CompletionLocationStatus=cleanPoint?'out_of_range_override':'gps_unavailable_override'
-  const updated:TechnicianRequest={
-   ...request,
-   status:'completed',
-   acceptedByUserId:acceptedBy,
-   acceptedAt,
-   permittedRadiusMeters:radius,
-   completedByUserId:technicianUserId,
-   completedAt,
-   ...(cleanPoint?{completionLocation:cleanPoint}:{}),
-   ...(check.distanceMeters!==null?{completionDistanceMeters:check.distanceMeters}:{}),
-   completionLocationStatus:locationStatus,
-   ...(note?{completionProblemNote:note}:{}),
-   approvalStatus:'pending',
-   autoApproved:false,
-   ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
-   ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
-  }
-  return {ok:true,request:updated,check,integrity:enrichedIntegrity}
- }
-
- if(!options?.allowProblemOverride){
+ // Outside +-100 m or GPS unavailable -> submit as pending for manual Admin verification & approval.
+ if(!options?.allowProblemOverride&&!options?.submitPendingWhenOutOfRange){
   return {ok:false,reason:check.reason,check,integrity:enrichedIntegrity}
- }
-
- const note=(options.problemNote||'').trim()
- if(!note){
-  return {ok:false,reason:'missing_problem_note',check,integrity:enrichedIntegrity}
  }
 
  const locationStatus:CompletionLocationStatus=cleanPoint?'out_of_range_override':'gps_unavailable_override'

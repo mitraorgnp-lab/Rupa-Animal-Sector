@@ -4,12 +4,13 @@ import {words,type Word} from './strings'
 import type {FollowUpResponse} from '../lib/followUps'
 import type {RecordReview} from '../lib/recordReviews'
 import type {TechnicianRequest} from '../lib/technicianRequests'
+import type {AiProbableRange} from '../lib/probableHistory'
 import type {LocationSecurityAlert} from '../lib/locationIntegrity'
 import type {Batch} from '../lib/workspaceChanges'
 import {LIVE_CHANNEL_NAME} from '../lib/liveSync'
 import type {SupabaseClient} from '@supabase/supabase-js'
 export type Language='ne'|'en'
-export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean}
+export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean;aiProbableRange?:AiProbableRange}
 const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[],paymentBatches:[]})
 function load():State{try{const raw=localStorage.getItem('rupa-workspace-v3');return raw?JSON.parse(raw):initial()}catch{return initial()}}
 function useStoreValue(){

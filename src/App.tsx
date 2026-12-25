@@ -1,5 +1,5 @@
 import React,{lazy,Suspense,useEffect,useState} from 'react'
-import {Home,FileText,UserPlus,UserRound,LayoutDashboard,ClipboardCheck,Users,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck} from 'lucide-react'
+import {Home,FileText,UserPlus,UserRound,LayoutDashboard,ClipboardCheck,Users,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck,CalendarClock} from 'lucide-react'
 import {StoreProvider,useApp,displayName,id as newId} from './ui/store'
 import {LanguageSwitch,SyncBar} from './ui/common'
 import {FieldScreen} from './ui/FieldScreen'
@@ -8,6 +8,7 @@ import {FarmerScreen} from './ui/FarmerScreen'
 import {WorkspaceStart} from './ui/WorkspaceStart'
 import {usePendingTechApplicationsCount} from './ui/TechnicianApplications'
 import {localDemo} from './lib/supabaseConfig'
+import {buildProbableHistoryEntries} from './lib/probableHistory'
 import {isPendingAdminApproval} from './lib/technicianRequests'
 import {collectTechnicianLogs,isWithinTechnicianLogRetention} from './lib/technicianRetention'
 import {createWorkspaceProfile,type WorkspaceRole} from './lib/workspaceProfiles'
@@ -15,10 +16,10 @@ import {TechnicianWardAlerts} from './ui/TechnicianWardAlerts'
 import {useLocalToday} from './ui/useLocalToday'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'logs'|'register'|'profile'
-type AdminPage='overview'|'requests'|'technicians'|'queue'|'users'|'reports'
+type AdminPage='overview'|'requests'|'probable'|'technicians'|'queue'|'users'|'reports'
 const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=>({default:module.SupabaseAccessGate})))
 const fieldNav=[['home',Home],['logs',FileText],['register',UserPlus],['profile',UserRound]] as const
-const adminNav=[['overview',LayoutDashboard],['requests',PhoneCall],['technicians',UserCheck],['queue',ClipboardCheck],['users',Users],['reports',ChartNoAxesCombined]] as const
+const adminNav=[['overview',LayoutDashboard],['requests',PhoneCall],['probable',CalendarClock],['technicians',UserCheck],['queue',ClipboardCheck],['users',Users],['reports',ChartNoAxesCombined]] as const
 function Shell(){
  const {state,setState,t,lang,install,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
  const linkedReqIds=new Set(state.logs.map(l=>l.requestId).filter(Boolean))
@@ -28,6 +29,15 @@ function Shell(){
  const activeTechRequests=(state.technicianRequests||[]).filter(r=>r.status==='pending'||r.status==='accepted'||isPendingAdminApproval(r)).length
  const pendingTechAccounts=state.users.filter(u=>u.role==='technician'&&!u.active).length
  const today=useLocalToday()
+ const probableDueCount=buildProbableHistoryEntries({
+  logs:state.logs,
+  technicianRequests:state.technicianRequests,
+  farmers:state.farmers,
+  users:state.users,
+  range:state.aiProbableRange,
+  todayAd:today,
+  scopeRole:'admin'
+ }).filter(item=>item.status==='in_window').length
  const ownAttention=collectTechnicianLogs(state.logs,state.technicianRequests,activeUserId,state.rates)
   .filter(l=>l.status==='rejected'&&isWithinTechnicianLogRetention(l.date,today)).length
  const [path,setPath]=useState(location.pathname)
@@ -98,7 +108,7 @@ function Shell(){
   </div>
  </header>
  <SyncBar/>
- {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}</aside></>}
+ {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='probable'&&probableDueCount>0&&<em className="nav-badge">{probableDueCount}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}</aside></>}
  {!admin&&!farmer&&<TechnicianWardAlerts onOpenRequests={()=>navigate('/field')} showOpenButton={fieldPage!=='home'}/>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
  {farmer?<FarmerScreen/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} onLogout={shared?shared.signOut:()=>navigate('/start')} install={install}/>}

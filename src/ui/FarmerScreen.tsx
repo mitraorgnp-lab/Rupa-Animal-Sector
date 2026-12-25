@@ -4,6 +4,7 @@ import {useApp,displayName} from './store'
 import {localDate,wardLabel} from '../data/records'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {AiDateSummary} from './AiDateSummary'
+import {ProbableHistoryPanel} from './ProbableHistoryPanel'
 import {FarmerCallPanel} from './TechnicianCallPanel'
 
 export function FarmerScreen(){
@@ -39,6 +40,7 @@ export function FarmerScreen(){
   </section>
 
   {farmerId?<FarmerCallPanel farmerId={farmerId}/>:<Empty/>}
+  {farmerId&&<ProbableHistoryPanel mode="farmer" farmerId={farmerId}/>}
 
   <section className="panel" id="farmer-animals">
    <div className="row-between">

@@ -233,14 +233,17 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  await assert.rejects(send(tech2,[cmd('call',{...tech2View,status:'accepted'})]),/Already assigned/)
  await assert.rejects(send(tech2,[cmd('call',{...tech2View,status:'completed',completionLocation:{lat:28.145,lng:84.112,accuracy:5}})]),/Assigned to another technician/)
 
- // Tech 1 completes req1 within +-100 m -> auto-approved with no note needed!
+ // Tech 1 CANNOT complete req1 even within +-100 m without a compulsory technician note!
  await login(tech1)
  const tech1View=(await snapshot()).technicianRequests.find(r=>r.id===req1)
- await send(tech1,[cmd('call',{...tech1View,status:'completed',completionLocation:{lat:28.14550,lng:84.112,accuracy:5},completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
+ await assert.rejects(send(tech1,[cmd('call',{...tech1View,status:'completed',completionLocation:{lat:28.14550,lng:84.112,accuracy:5},completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})]),/note is required/)
+ // With compulsory note within +-100 m -> auto-approved and note saved!
+ await send(tech1,[cmd('call',{...tech1View,status:'completed',completionLocation:{lat:28.14550,lng:84.112,accuracy:5},completionProblemNote:'Treated cow fever at farm',completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
  const doneReq1=(await snapshot()).technicianRequests.find(r=>r.id===req1)
  assert.equal(doneReq1.status,'completed')
  assert.equal(doneReq1.approvalStatus,'approved')
  assert.equal(doneReq1.autoApproved,true)
+ assert.equal(doneReq1.completionProblemNote,'Treated cow fever at farm')
 
  // Tech 2 accepts req2 and tries completing > 100 m away WITHOUT a note -> BLOCKED!
  await login(tech2)
@@ -265,4 +268,27 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  const approvedReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
  assert.equal(approvedReq2.approvalStatus,'approved')
  assert.equal(approvedReq2.adminReviewNote,'Verified by phone with farmer')
+
+ // Admin updates Cow & Buffalo AI probable day ranges (X-Y) -> synced to snapshot for all roles
+ await send(admin,[cmd('settings',{aiProbableRange:{cowMinDays:16,cowMaxDays:23,buffaloMinDays:20,buffaloMaxDays:28}})])
+ const adminSnapWithRange=await snapshot()
+ assert.deepEqual(adminSnapWithRange.aiProbableRange,{cowMinDays:16,cowMaxDays:23,buffaloMinDays:20,buffaloMaxDays:28})
+
+ // Admin can deactivate & reactivate any technician or farmer ID, but cannot deactivate an admin
+ await assert.rejects(db.query('select public.set_account_active($1,$2)',[admin,false]),/not eligible/)
+ const deactTech=(await db.query('select public.set_account_active($1,$2) as res',[tech2,false])).rows[0].res
+ assert.equal(deactTech.ok,true)
+ assert.equal(deactTech.active,false)
+ // Deactivated technician immediately loses workspace access
+ await login(tech2)
+ await assert.rejects(snapshot())
+ // Admin reactivates tech2 and deactivates farmer
+ await login(admin)
+ const reactTech=(await db.query('select public.set_account_active($1,$2) as res',[tech2,true])).rows[0].res
+ assert.equal(reactTech.active,true)
+ const deactFarmer=(await db.query('select public.set_account_active($1,$2) as res',[farmer,false])).rows[0].res
+ assert.equal(deactFarmer.ok,true)
+ assert.equal(deactFarmer.active,false)
+ await login(farmer)
+ await assert.rejects(snapshot())
 })

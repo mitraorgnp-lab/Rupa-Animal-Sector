@@ -1,5 +1,5 @@
 import React,{useEffect,useState,lazy,Suspense} from 'react'
-import {ArrowUpRight,Users,ClipboardList,Clock,UserCheck,Wallet,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,CalendarDays,PhoneCall} from 'lucide-react'
+import {ArrowUpRight,Users,ClipboardList,Clock,UserCheck,Wallet,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,CalendarDays,PhoneCall,CalendarClock,UserX} from 'lucide-react'
 import {useApp,displayName,id} from './store'
 import {Heading,Status,Modal,Empty} from './common'
 import {FarmerModal} from './FarmerModal'
@@ -25,19 +25,25 @@ import {ProfileAvatar} from './ProfileAvatar'
 import {RecordReviewPanel} from './RecordReviewPanel'
 import {AiDateSummary} from './AiDateSummary'
 import {LocationSecurityAlertsPanel,TechnicianCallsQueue} from './TechnicianCallPanel'
+import {ProbableHistoryPanel} from './ProbableHistoryPanel'
 import {BsMonthlyExportPanel} from './BsMonthlyExportPanel'
+import {buildProbableHistoryEntries} from '../lib/probableHistory'
+import {useLocalToday} from './useLocalToday'
 import {checkPasswordStrength,getPhoneError,isValidEmail,isValidLicenseNumber,normalizePhone} from '../lib/authValidation'
 import {PasswordField} from './PasswordField'
 import {WardSelector} from './WardSelector'
 import {RegisterAccountForm} from './RegisterAccountForm'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 const HistoricalAiSummary=lazy(()=>import('./HistoricalAiSummary').then(m=>({default:m.HistoricalAiSummary})))
-type Page='overview'|'requests'|'technicians'|'queue'|'users'|'reports'
+type Page='overview'|'requests'|'probable'|'technicians'|'queue'|'users'|'reports'
 export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>void}){
- const {state,setState,t,lang,notify,shared,activeUserId}=useApp()
+ const {state,setState,t,lang,notify,shared,client,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
+ const today=useLocalToday()
  const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState('')
  const [userModal,setUserModal]=useState<User|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<{farmer?:Farmer;user?:User}|'new'|null>(null)
+ const [toggleAccount,setToggleAccount]=useState<{user:User;nextActive:boolean}|null>(null)
+ const [togglingId,setTogglingId]=useState<string|null>(null)
  const [approvalWards,setApprovalWards]=useState<Record<string,number[]>>({})
  const [showAddTech,setShowAddTech]=useState(false),[techSearch,setTechSearch]=useState('')
  const [showAddFarmer,setShowAddFarmer]=useState(false)
@@ -135,6 +141,71 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   (!tole.trim()||f.tole.toLowerCase().includes(tole.toLowerCase()))
  )
  const openRequestsCount=(state.technicianRequests||[]).filter(r=>r.status==='pending'||r.status==='accepted'||isPendingAdminApproval(r)).length
+ const probableDueCount=buildProbableHistoryEntries({
+  logs:state.logs,
+  technicianRequests:state.technicianRequests,
+  farmers:state.farmers,
+  users:state.users,
+  range:state.aiProbableRange,
+  todayAd:today,
+  scopeRole:'admin'
+ }).filter(item=>item.status==='in_window').length
+
+ async function confirmToggleAccountActive(){
+  if(!toggleAccount||togglingId)return
+  const {user:targetUser,nextActive}=toggleAccount
+  setTogglingId(targetUser.id)
+  try{
+   if(shared&&client){
+    let succeeded=false
+    const {data,error}=await client.rpc('set_account_active',{target_user_id:targetUser.id,next_active:nextActive})
+    if(!error&&data&&(data as {ok?:boolean}).ok){
+     succeeded=true
+    }else{
+     const errCode=String(error?.code||'')
+     const errMsg=String(error?.message||'')
+     const missingRpc=errCode==='PGRST202'||errCode==='42883'||/Could not find the function|does not exist/i.test(errMsg)
+     if(missingRpc){
+      const sessionToken=(await client.auth.getSession()).data.session?.access_token||''
+      const headers:Record<string,string>={'Content-Type':'application/json','X-Rupa-Login':'1'}
+      if(sessionToken)headers.Authorization='Bearer '+sessionToken
+      const res=await fetch('/api/admin',{
+       method:'POST',
+       headers,
+       body:JSON.stringify({action:'admin_set_user_active',userId:targetUser.id,active:nextActive})
+      })
+      const payload=await res.json()
+      if(!payload.error&&payload.updated)succeeded=true
+     }
+    }
+    if(!succeeded){
+     notify(tr(
+      'खाता अवस्था परिवर्तन गर्न सकिएन। कृपया Supabase मा request-acceptance-lock.sql चलाउनुहोस् वा rupa-login डिप्लोइ गर्नुहोस्।',
+      'Could not update account status. Run supabase/request-acceptance-lock.sql or deploy rupa-login on Supabase.'
+     ))
+     return
+    }
+    shared.notifyPeers?.()
+    await shared.refresh()
+    setToggleAccount(null)
+    notify(nextActive
+     ?tr(`${displayName(targetUser,lang)} को खाता सक्रिय गरियो।`,`${displayName(targetUser,lang)} account activated.`)
+     :tr(`${displayName(targetUser,lang)} को खाता निष्क्रिय गरियो।`,`${displayName(targetUser,lang)} account deactivated.`))
+    return
+   }
+
+   setState(s=>({...s,users:s.users.map(x=>x.id===targetUser.id?{...x,active:nextActive}:x)}))
+   broadcastWorkspaceUpdate('state')
+   setToggleAccount(null)
+   notify(nextActive
+    ?tr(`${displayName(targetUser,lang)} को खाता सक्रिय गरियो।`,`${displayName(targetUser,lang)} account activated.`)
+    :tr(`${displayName(targetUser,lang)} को खाता निष्क्रिय गरियो।`,`${displayName(targetUser,lang)} account deactivated.`))
+  }catch{
+   notify(tr('सर्भरसँग जोडिन सकिएन।','Could not reach the server.'))
+  }finally{
+   setTogglingId(null)
+  }
+ }
  const approveTechnician=(techUser:User)=>{
   const assigned=approvalWards[techUser.id]??techUser.wards
   if(!assigned.length){
@@ -294,9 +365,12 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
       <span><CalendarDays size={13}/> {formatBilingualDate(localDate(),lang)}</span>
       <span><ShieldCheck size={13}/> {tr('स्वीकृति दायरा ±१०० मि.','Acceptance range ±100 m')}</span>
      </div>
-     {onNavigate&&(openRequestsCount>0||pendingTechnicians.length>0)&&<div className="strap-alerts">
+     {onNavigate&&(openRequestsCount>0||pendingTechnicians.length>0||probableDueCount>0)&&<div className="strap-alerts">
       {openRequestsCount>0&&<button type="button" className="strap-alert-link" onClick={()=>onNavigate('requests')}>
        <PhoneCall size={13}/> {tr(`${openRequestsCount} प्राविधिक अनुरोध`,`${openRequestsCount} live requests`)} <ArrowUpRight size={13}/>
+      </button>}
+      {probableDueCount>0&&<button type="button" className="strap-alert-link" onClick={()=>onNavigate('probable')}>
+       <CalendarClock size={13}/> {tr(`${probableDueCount} सम्भावित जाँच`,`${probableDueCount} probable checks`)} <ArrowUpRight size={13}/>
       </button>}
       {pendingTechnicians.length>0&&<button type="button" className="strap-alert-link strap-alert-warn" onClick={()=>onNavigate('technicians')}>
        <UserCheck size={13}/> {tr(`${pendingTechnicians.length} प्राविधिक स्वीकृति बाँकी`,`${pendingTechnicians.length} technician review`)} <ArrowUpRight size={13}/>
@@ -352,6 +426,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   <LocationSecurityAlertsPanel/>
   <TechnicianCallsQueue mode="admin"/>
  </>}
+ {page==='probable'&&<ProbableHistoryPanel mode="admin"/>}
  {page==='technicians'&&<>
   <section className="panel">
    <div className="row-between">
@@ -397,11 +472,18 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        <td>{u.phone||'—'}</td>
        <td>{u.licenseNumber||t('licenseMissing')}</td>
        <td>{u.wards.length===7?tr('सबै (१–७)','All (1–7)'):u.wards.join(', ')||'—'}</td>
-       <td>{!u.active?<span className="status pending">{tr('स्वीकृति बाँकी','Pending approval')}</span>:<span className="status approved">{t('active')}</span>}</td>
+       <td>{!u.active?(u.wards.length?<span className="status rejected">{t('inactive')}</span>:<span className="status pending">{tr('स्वीकृति बाँकी','Pending approval')}</span>):<span className="status approved">{t('active')}</span>}</td>
        <td>
         <div className="inline-actions">
          <button className="secondary compact" onClick={()=>setUserModal(u)}><Pencil size={15}/> {t('edit')}</button>
-         {!shared&&<button className={!u.active?'primary compact':'secondary compact'} onClick={()=>setState(s=>({...s,users:s.users.map(x=>x.id===u.id?{...x,active:!x.active}:x)}))}>{!u.active?tr('स्वीकृत गर्नुहोस्','Accept'):t('deactivate')}</button>}
+         <button
+          type="button"
+          className={u.active?'danger compact':'primary compact'}
+          disabled={togglingId===u.id}
+          onClick={()=>setToggleAccount({user:u,nextActive:!u.active})}
+         >
+          {u.active?<><UserX size={15}/> {t('deactivate')}</>:<><UserCheck size={15}/> {t('activate')}</>}
+         </button>
          {!shared&&<button className="danger compact" onClick={()=>setRemove(u)}>{t('remove')}</button>}
         </div>
        </td>
@@ -502,6 +584,14 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        <td>
         <div className="inline-actions">
          <button className="secondary compact" onClick={()=>setFarmerModal({farmer:f.farmerRecord,user:f.userRecord})}><Pencil size={15}/> {t('edit')}</button>
+         {f.userRecord&&<button
+          type="button"
+          className={f.userRecord.active?'danger compact':'primary compact'}
+          disabled={togglingId===f.userRecord.id}
+          onClick={()=>setToggleAccount({user:f.userRecord!,nextActive:!f.userRecord!.active})}
+         >
+          {f.userRecord.active?<><UserX size={15}/> {t('deactivate')}</>:<><UserCheck size={15}/> {t('activate')}</>}
+         </button>}
          {!shared&&f.userRecord&&<button className="danger compact" onClick={()=>setRemove(f.userRecord!)}>{t('remove')}</button>}
         </div>
        </td>
@@ -564,6 +654,22 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   </div></Modal>
  })()}
  {userModal&&<UserModal user={userModal} onClose={()=>setUserModal(null)}/>}
+ {toggleAccount&&<Modal title={toggleAccount.nextActive?tr('खाता सक्रिय गर्नुहोस्','Activate account'):tr('खाता निष्क्रिय गर्नुहोस्','Deactivate account')} onClose={()=>setToggleAccount(null)}>
+  <p>
+   <b>{displayName(toggleAccount.user,lang)}</b> ({toggleAccount.user.role==='technician'?t('technician'):t('farmer')}{toggleAccount.user.phone?` · ${toggleAccount.user.phone}`:''})
+  </p>
+  <p className="chart-caption">
+   {toggleAccount.nextActive
+    ?tr('यो खाता पुनः सक्रिय गरेपछि प्रयोगकर्ताले आफ्नो पोर्टलमा लगइन गर्न सक्नेछन्।','Activating this account restores login access immediately.')
+    :tr('यो खाता निष्क्रिय गरेपछि प्रयोगकर्ताले पोर्टलमा लगइन वा काम गर्न पाउने छैनन्। तपाईं पछि पुनः सक्रिय गर्न सक्नुहुन्छ।','Deactivating this account blocks login and workspace access immediately. You can reactivate it anytime.')}
+  </p>
+  <div className="inline-actions">
+   <button type="button" className={toggleAccount.nextActive?'primary':'danger'} disabled={Boolean(togglingId)} onClick={()=>void confirmToggleAccountActive()}>
+    {togglingId?tr('प्रक्रिया हुँदैछ…','Updating…'):(toggleAccount.nextActive?t('activate'):t('deactivate'))}
+   </button>
+   <button type="button" className="secondary" onClick={()=>setToggleAccount(null)}>{t('cancel')}</button>
+  </div>
+ </Modal>}
  {remove&&<Modal title={t('deleteConfirm')} onClose={()=>setRemove(null)}><p>{displayName(remove,lang)}</p><div className="inline-actions"><button className="danger" onClick={()=>{setState(s=>({...s,users:s.users.filter(u=>u.id!==remove.id)}));broadcastWorkspaceUpdate('state');setRemove(null)}}>{t('confirm')}</button><button className="secondary" onClick={()=>setRemove(null)}>{t('cancel')}</button></div></Modal>}
  {farmerModal&&<FarmerModal existing={farmerModal==='new'?undefined:farmerModal.farmer} linkedUser={farmerModal==='new'?undefined:farmerModal.user} onClose={()=>setFarmerModal(null)}/>}
  </>

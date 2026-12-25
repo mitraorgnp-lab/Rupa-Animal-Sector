@@ -14,6 +14,7 @@ import {
 import {AnimatedNumber} from './AnimatedNumber'
 import {ProfileAvatar} from './ProfileAvatar'
 import {AiDateSummary} from './AiDateSummary'
+import {ProbableHistoryPanel} from './ProbableHistoryPanel'
 import {TechnicianCallsQueue} from './TechnicianCallPanel'
 import {RegisterAccountForm} from './RegisterAccountForm'
 import {useLocalToday} from './useLocalToday'
@@ -255,6 +256,7 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
   </section>
 
   <TechnicianCallsQueue mode="technician"/>
+  <ProbableHistoryPanel mode="technician"/>
   <div className="kpi-grid">{kpis.map(({label,value,Icon,tone})=><article className={'kpi '+tone} key={label}><Icon size={22}/><small>{t(label)}</small><strong>{typeof value==='number'?<AnimatedNumber value={value}/>:value}</strong></article>)}</div>
  </>
 }

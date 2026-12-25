@@ -183,6 +183,7 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
     const baseOptions={
      permittedRadiusMeters:permittedRadius,
      linkedLogId:logId,
+     problemNote:problemNote.trim()||details.notes.trim()||t(type),
      integrity:location?.integrity,
      priorCompletions:state.technicianRequests||[],
      requireAndroidApp

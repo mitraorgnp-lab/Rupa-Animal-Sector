@@ -4,6 +4,7 @@ import type {TechnicianRequest} from './technicianRequests'
 import type {FollowUpResponse} from './followUps'
 import type {RecordReview} from './recordReviews'
 import type {LocationSecurityAlert} from './locationIntegrity'
+import type {AiProbableRange} from './probableHistory'
 
 export type Versioned<T>=T&{revision?:string}
 export type Change=
@@ -18,7 +19,7 @@ export type Change=
  |{kind:'review';data:RecordReview}
  |{kind:'alert';data:LocationSecurityAlert}
  |{kind:'payment_batch';data:PaymentBatchRecord}
- |{kind:'settings';data:{radius?:number;android?:boolean}}
+ |{kind:'settings';data:{radius?:number;android?:boolean;aiProbableRange?:AiProbableRange}}
 
 export interface Batch {
  key?:number
@@ -62,6 +63,9 @@ export function changes(prev:State,next:State):Change[]{
  }
  if(next.houseAreaRadiusMeters!==prev.houseAreaRadiusMeters)result.push({kind:'settings',data:{radius:next.houseAreaRadiusMeters}})
  if(next.requireAndroidAppForCompletion!==prev.requireAndroidAppForCompletion)result.push({kind:'settings',data:{android:next.requireAndroidAppForCompletion}})
+ if(JSON.stringify(next.aiProbableRange||null)!==JSON.stringify(prev.aiProbableRange||null)&&next.aiProbableRange){
+  result.push({kind:'settings',data:{aiProbableRange:next.aiProbableRange}})
+ }
  const calls=new Map(prev.technicianRequests?.map(c=>[c.id,c]))
  for(const data of next.technicianRequests||[]){
   if(data!==calls.get(data.id))result.push({kind:'call',data})

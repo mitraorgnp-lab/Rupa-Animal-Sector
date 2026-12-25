@@ -264,12 +264,6 @@ interface SecurityBlockAttempt {
  message:string
 }
 
-interface CompulsoryNoteState {
- point:VerifiedGeoPoint|null
- distanceMeters:number|null
- gpsUnavailable:boolean
-}
-
 type TechTab='ward'|'completed_tab'|'history'
 type AdminTab='all'|'pending_approval'|'pending'|'accepted'|'approved'
 
@@ -319,7 +313,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
  const [acceptingId,setAcceptingId]=useState<string|null>(null)
  const acceptLockRef=useRef<Set<string>>(new Set())
  const [blockedAttempts,setBlockedAttempts]=useState<Record<string,SecurityBlockAttempt>>({})
- const [noteRequired,setNoteRequired]=useState<Record<string,CompulsoryNoteState>>({})
+ const [noteErrors,setNoteErrors]=useState<Record<string,string>>({})
  const [completionNotes,setCompletionNotes]=useState<Record<string,string>>({})
  const [adminNotes,setAdminNotes]=useState<Record<string,string>>({})
  const [mapOverrides,setMapOverrides]=useState<Record<string,boolean>>({})
@@ -452,27 +446,33 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   }
  }
 
- async function handleComplete(req:TechnicianRequest,reuseCapturedPoint?:VerifiedGeoPoint|null){
+ async function handleComplete(req:TechnicianRequest){
   if(checkingId||mode!=='technician')return
-  let point:VerifiedGeoPoint|null=reuseCapturedPoint===undefined?null:reuseCapturedPoint
-  if(reuseCapturedPoint===undefined){
-   setCheckingId(req.id)
-   const captured=await captureCurrentLocation()
-   setCheckingId(null)
-   if(!captured.ok&&requireAndroidApp&&!nativeActive){
-    setBlockedAttempts(prev=>({...prev,[req.id]:{
-     message:tr('प्रशासनले Android एप अनिवार्य गरेको छ।','Administration requires the Rupa Android App to mark completed.')
-    }}))
-    return
-   }
-   point=captured.ok?captured.point:null
+  const note=(completionNotes[req.id]||'').trim()
+  if(!note){
+   setNoteErrors(prev=>({
+    ...prev,
+    [req.id]:tr('सम्पन्न चिन्ह लगाउनुअघि अनिवार्य टिपोट लेख्नुहोस्।','Please write a technician note before marking completed.')
+   }))
+   return
   }
+  setNoteErrors(prev=>{const next={...prev};delete next[req.id];return next})
+
+  setCheckingId(req.id)
+  const captured=await captureCurrentLocation()
+  setCheckingId(null)
+  if(!captured.ok&&requireAndroidApp&&!nativeActive){
+   setBlockedAttempts(prev=>({...prev,[req.id]:{
+    message:tr('प्रशासनले Android एप अनिवार्य गरेको छ।','Administration requires the Rupa Android App to mark completed.')
+   }}))
+   return
+  }
+  const point:VerifiedGeoPoint|null=captured.ok?captured.point:null
 
   const nowIso=new Date().toISOString()
-  const note=(completionNotes[req.id]||'').trim()
   const logId=req.linkedLogId||id()
 
-  // Fixed +-100 m auto-approval range; if location does not match or is unavailable, a technician note is compulsory.
+  // Fixed +-100 m auto-approval range; technician note is compulsory for EVERY completion.
   const result=completeTechnicianRequest(req,activeUserId,point,nowIso,{
    permittedRadiusMeters:DEFAULT_HOUSE_AREA_RADIUS_METERS,
    linkedLogId:logId,
@@ -485,13 +485,9 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
 
   if(!result.ok){
    if(result.reason==='missing_problem_note'){
-    setNoteRequired(prev=>({
+    setNoteErrors(prev=>({
      ...prev,
-     [req.id]:{
-      point,
-      distanceMeters:result.check?.distanceMeters??null,
-      gpsUnavailable:!point
-     }
+     [req.id]:tr('सम्पन्न चिन्ह लगाउनुअघि अनिवार्य टिपोट लेख्नुहोस्।','Please write a technician note before marking completed.')
     }))
     return
    }
@@ -570,7 +566,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   }))
   broadcastWorkspaceUpdate('state')
   setBlockedAttempts(prev=>{const next={...prev};delete next[req.id];return next})
-  setNoteRequired(prev=>{const next={...prev};delete next[req.id];return next})
+  setNoteErrors(prev=>{const next={...prev};delete next[req.id];return next})
   setCompletionNotes(prev=>{const next={...prev};delete next[req.id];return next})
   setTechTab('history')
 
@@ -686,7 +682,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
     const techUser=state.users.find(u=>u.id===(req.completedByUserId||req.acceptedByUserId))
     const acceptedBy=state.users.find(u=>u.id===req.acceptedByUserId)
     const blocked=blockedAttempts[req.id]
-    const needsNote=noteRequired[req.id]
+    const noteErr=noteErrors[req.id]
     const approved=isApprovedRequest(req)
     const pendingReview=isPendingAdminApproval(req)
     const rejected=req.status==='completed'&&req.approvalStatus==='rejected'
@@ -831,7 +827,24 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       </span>
      </div>}
 
-     {assignedToMe&&!needsNote&&<div className="tick-complete-area">
+     {assignedToMe&&<div className="tick-complete-area">
+      <label className="completion-note-field">
+       <span>{tr('प्राविधिक टिपोट (अनिवार्य)','Technician note (required)')}</span>
+       <textarea
+        rows={2}
+        required
+        value={completionNotes[req.id]||''}
+        onChange={e=>{
+         const nextVal=e.target.value
+         setCompletionNotes(prev=>({...prev,[req.id]:nextVal}))
+         if(nextVal.trim()&&noteErr){
+          setNoteErrors(prev=>{const copy={...prev};delete copy[req.id];return copy})
+         }
+        }}
+        placeholder={tr('गरिएको सेवा, औषधी/सिमेन विवरण वा कारण लेख्नुहोस्','Write service details, medicine/straw info, or remarks')}
+       />
+      </label>
+      {noteErr&&<p className="field-error" role="alert">{noteErr}</p>}
       <button
        type="button"
        className="primary full"
@@ -841,53 +854,6 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
        <SquareCheck size={20}/>
        <span>{checkingId===req.id?tr('प्रक्रिया हुँदैछ…','Submitting…'):tr('सम्पन्न भयो','Completed')}</span>
       </button>
-     </div>}
-
-     {/* COMPULSORY NOTE PROMPT WHEN LOCATION DOES NOT MATCH +-100m OR GPS IS OFF */}
-     {assignedToMe&&needsNote&&<div className="note-required-box" role="alert">
-      <div className="flagged-note">
-       <TriangleAlert size={18}/>
-       <span>
-        {needsNote.gpsUnavailable
-         ?tr('स्थान उपलब्ध भएन। प्रशासनको स्वीकृतिका लागि कारण (टिपोट) अनिवार्य लेख्नुहोस्।','Location unavailable. A note is required to send to Administration for approval.')
-         :tr(
-          `स्थान अनुरोध क्षेत्र (±१०० मि.) भित्र परेन${needsNote.distanceMeters!=null?` (${formatDistance(needsNote.distanceMeters,'ne')})`:''}। प्रशासनको स्वीकृतिका लागि कारण (टिपोट) अनिवार्य लेख्नुहोस्।`,
-          `Location is outside ±100 m${needsNote.distanceMeters!=null?` (${formatDistance(needsNote.distanceMeters,'en')})`:''}. A note is required to send to Administration for approval.`
-         )}
-       </span>
-      </div>
-      <div className="chips">
-       {LOCATION_PROBLEM_REASONS.map(([ne,en])=>{
-        const val=lang==='ne'?ne:en
-        return <button type="button" key={en} className={(completionNotes[req.id]||'')===val?'chip chosen':'chip'} onClick={()=>setCompletionNotes(prev=>({...prev,[req.id]:val}))}>{val}</button>
-       })}
-      </div>
-      <label>
-       <span>{tr('कारण / टिपोट (अनिवार्य)','Reason / note (required)')}</span>
-       <input
-        required
-        value={completionNotes[req.id]||''}
-        onChange={e=>setCompletionNotes(prev=>({...prev,[req.id]:e.target.value}))}
-        placeholder={tr('प्रशासनलाई पठाउने कारण लेख्नुहोस्','Write the reason for Administration approval')}
-       />
-      </label>
-      <div className="inline-actions">
-       <button
-        type="button"
-        className="primary"
-        disabled={!(completionNotes[req.id]||'').trim()}
-        onClick={()=>void handleComplete(req,needsNote.point)}
-       >
-        <SquareCheck size={18}/> {tr('प्रशासनमा पठाउनुहोस्','Submit for approval')}
-       </button>
-       <button
-        type="button"
-        className="secondary"
-        onClick={()=>setNoteRequired(prev=>{const next={...prev};delete next[req.id];return next})}
-       >
-        {t('cancel')}
-       </button>
-      </div>
      </div>}
 
      {blocked&&req.status!=='completed'&&<div className="security-alert-box" role="alert">

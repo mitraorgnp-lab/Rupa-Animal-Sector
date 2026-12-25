@@ -596,3 +596,71 @@ test('Admin can edit farmer info, animals, and change farmer password securely',
  assert.equal(farmerInserts.length,1)
  assert.equal(profileUpdates[1].patch.farmer_id,farmerInserts[0].id)
 })
+
+test('Admin can deactivate and reactivate technician and farmer IDs via admin_set_user_active',async()=>{
+ const env={VITE_SUPABASE_URL:'https://example.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'public',VERCEL:'1'}
+ const secrets=new Map([['SUPABASE_URL',env.VITE_SUPABASE_URL],['SUPABASE_PUBLISHABLE_KEYS','{"default":"public"}'],['SUPABASE_SECRET_KEYS','{"default":"server"}']])
+ const adminId=id(),techId=id(),farmerId=id()
+ const profiles={
+  [adminId]:{id:adminId,role:'admin',is_active:true},
+  [techId]:{id:techId,role:'technician',is_active:true},
+  [farmerId]:{id:farmerId,role:'farmer',is_active:true}
+ }
+ const authUpdates=[],profileUpdates=[]
+ const callerRoles={'Bearer admin-jwt':{id:adminId,role:'admin'},'Bearer tech-jwt':{id:techId,role:'technician'}}
+
+ const makeClient=(_url,key,opts)=>{
+  const authHeader=opts?.global?.headers?.Authorization
+  if(key==='public'&&authHeader){
+   const caller=callerRoles[authHeader]
+   return {
+    auth:{getUser:async()=>caller?{data:{user:{id:caller.id}}}:{error:{status:401}}},
+    rpc:async name=>name==='current_user_role'?{data:caller?.role??null}:{data:null}
+   }
+  }
+  return {
+   auth:{admin:{updateUserById:async(uid,patch)=>{authUpdates.push({uid,patch});return {data:{user:{id:uid}}}}}},
+   rpc:async()=>({data:null}),
+   from:()=>({
+    select:()=>({eq:(_c,val)=>({maybeSingle:async()=>({data:profiles[val]||null})})}),
+    update:patch=>({eq:(_c,uid)=>({in:async()=>{profileUpdates.push({uid,patch});profiles[uid]={...profiles[uid],...patch};return {}}})})
+   })
+  }
+ }
+
+ const forward=async(url,options)=>handle(new Request(url,options),makeClient,secrets)
+ const adminEndpoint=endpoint(true,env,forward)
+ async function post(body,authorization){
+  const req={method:'POST',headers:{'content-type':'application/json','x-rupa-login':'1',...(authorization?{authorization}:{})},body}
+  const res={setHeader(){},end(text){this.json=JSON.parse(text)}}
+  await adminEndpoint(req,res)
+  return res
+ }
+
+ // Non-admin cannot deactivate accounts
+ const denied=await post({action:'admin_set_user_active',userId:farmerId,active:false},'Bearer tech-jwt')
+ assert.equal(denied.statusCode,403)
+
+ // Admin cannot deactivate an admin account
+ const noAdmin=await post({action:'admin_set_user_active',userId:adminId,active:false},'Bearer admin-jwt')
+ assert.equal(noAdmin.statusCode,403)
+
+ // Admin deactivates technician
+ const offTech=await post({action:'admin_set_user_active',userId:techId,active:false},'Bearer admin-jwt')
+ assert.equal(offTech.statusCode,200)
+ assert.equal(offTech.json.updated,true)
+ assert.equal(offTech.json.active,false)
+ assert.equal(profiles[techId].is_active,false)
+ assert.equal(authUpdates[0].patch.ban_duration,'876000h')
+
+ // Admin deactivates farmer
+ const offFarmer=await post({action:'admin_set_user_active',userId:farmerId,active:false},'Bearer admin-jwt')
+ assert.equal(offFarmer.statusCode,200)
+ assert.equal(profiles[farmerId].is_active,false)
+
+ // Admin reactivates technician
+ const onTech=await post({action:'admin_set_user_active',userId:techId,active:true},'Bearer admin-jwt')
+ assert.equal(onTech.statusCode,200)
+ assert.equal(profiles[techId].is_active,true)
+ assert.equal(authUpdates[2].patch.ban_duration,'none')
+})

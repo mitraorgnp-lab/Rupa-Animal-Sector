@@ -1,5 +1,5 @@
-import {adminRegister,adminUpdateFarmer,adminUpdateTechnician,classifyServerError,extractLegacyPhone10,login} from './login-core.mjs'
-export {adminRegister,adminUpdateFarmer,adminUpdateTechnician,login}
+import {adminRegister,adminSetUserActive,adminUpdateFarmer,adminUpdateTechnician,classifyServerError,extractLegacyPhone10,login} from './login-core.mjs'
+export {adminRegister,adminSetUserActive,adminUpdateFarmer,adminUpdateTechnician,login}
 const clientOptions={auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}}
 const fail=error=>({error})
 
@@ -138,7 +138,7 @@ export async function handle(request,createClient,env){
    if(error)throw error
    return data
   }
-  if(body.action==='admin_register'||body.action==='admin_update_technician'||body.action==='admin_update_farmer'){
+  if(body.action==='admin_register'||body.action==='admin_update_technician'||body.action==='admin_update_farmer'||body.action==='admin_set_user_active'){
    if(typeof callerAuth!=='string'||!callerAuth.startsWith('Bearer '))return reply(fail('denied'),403)
    const callerClient=createClient(url,key,{...clientOptions,global:{headers:{Authorization:callerAuth}}})
    const {data:userData,error:userErr}=await callerClient.auth.getUser()
@@ -147,6 +147,22 @@ export async function handle(request,createClient,env){
     return reply(fail('denied'),403)
    }
    if(portal==='admin'&&callerRole!=='admin')return reply(fail('denied'),403)
+   if(body.action==='admin_set_user_active'){
+    if(callerRole!=='admin')return reply(fail('denied'),403)
+    const result=await adminSetUserActive(body,{id:userData.user.id,role:callerRole},{
+     accounts:db.auth?.admin,
+     getTargetProfile:async targetId=>{
+      const {data:row,error:profErr}=await db.from('profiles').select('id,role,is_active').eq('id',targetId).maybeSingle()
+      if(profErr)throw profErr
+      return row
+     },
+     setProfileActive:async(targetId,nextActive)=>{
+      const {error:updErr}=await db.from('profiles').update({is_active:nextActive}).eq('id',targetId).in('role',['technician','farmer'])
+      if(updErr)throw updErr
+     }
+    })
+    return reply(result,result.error?(result.error==='denied'?403:result.error==='cooldown'?429:400):200)
+   }
    if(body.action==='admin_update_farmer'){
     if(callerRole!=='admin')return reply(fail('denied'),403)
     const result=await adminUpdateFarmer(body,{id:userData.user.id,role:callerRole},{

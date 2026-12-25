@@ -503,3 +503,25 @@ export async function adminUpdateFarmer(body,caller,options={}){
 
  return {updated:true,userId:hasUserId?userId:null,farmerId:savedFarmerId,passwordChanged:Boolean(newPassword)}
 }
+
+// Authenticated Admin-only account toggle: deactivates or reactivates any technician or farmer ID.
+export async function adminSetUserActive(body,caller,options={}){
+ if(!caller||caller.role!=='admin')return fail('denied')
+ const {userId,active}=body
+ if(typeof userId!=='string'||!uuid.test(userId)||typeof active!=='boolean')return fail('registration')
+
+ const target=typeof options.getTargetProfile==='function'?await options.getTargetProfile(userId):null
+ if(!target||(target.role!=='technician'&&target.role!=='farmer'))return fail('denied')
+
+ if(typeof options.setProfileActive==='function'){
+  await options.setProfileActive(userId,active)
+ }
+
+ if(options.accounts&&typeof options.accounts.updateUserById==='function'){
+  try{
+   await options.accounts.updateUserById(userId,{ban_duration:active?'none':'876000h'})
+  }catch{/* profiles.is_active remains the authoritative access gate */}
+ }
+
+ return {updated:true,userId,role:target.role,active}
+}
