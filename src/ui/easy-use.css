@@ -210,3 +210,30 @@
 @media(max-width:720px){.admin-req-split,.probable-range-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.easy-wizard button,.follow-up-card button,.workspace-start button,.farmer-quick-actions button,.verify-tick-btn,.warning-btn,.assigned-locked-badge,.ward-8-options .chip{min-height:42px}.wizard-actions button{flex:1}.easy-choices,.service-picker-grid,.species-logo-chips{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.farmer-animal-grid{grid-template-columns:1fr}.service-choice-card{height:106px;min-height:106px;max-height:106px;padding:.52rem .34rem;font-size:.83rem}.service-choice-card .service-art{width:44px;height:44px}.service-choice-card span{height:34px}.easy-wizard .photo-input{display:grid}.farmer-quick-actions button{flex:1}.tick-complete-area button{width:100%}.location-capture-box .row-between button{width:100%}}
 @media(prefers-reduced-motion:reduce){.easy-wizard *,.easy-secondary *,.follow-up-card *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+
+/* Farmer dual-path tree navigation and compact guided service flow. */
+.farmer-service-explorer{display:grid;gap:1rem;padding:clamp(.9rem,2.5vw,1.35rem)}
+.farmer-explorer-heading{display:flex;align-items:flex-start;gap:.75rem;color:var(--brand,#164432)}
+.farmer-explorer-heading>svg{flex:none;margin-top:.2rem}
+.farmer-explorer-heading h2{margin:0;font-size:1.08rem}
+.farmer-explorer-heading p{margin:.25rem 0 0;color:var(--muted,#64756b);font-size:.88rem}
+.farmer-tree-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.farmer-tree-choice{position:relative;display:flex;min-width:0;min-height:94px;flex-direction:column;align-items:center;justify-content:center;gap:.45rem;padding:.9rem .65rem;border:1px solid var(--line,#dce8df);border-radius:15px;background:var(--surface,#fff);color:var(--text,#183b2b);font:inherit;text-align:center;cursor:pointer;transition:border-color .16s,background .16s,transform .16s}
+.farmer-tree-choice:hover,.farmer-tree-choice.selected{border-color:var(--brand,#16834c);background:var(--surface-soft,#f0f8f2)}
+.farmer-tree-choice:active{transform:scale(.985)}
+.farmer-tree-choice img{width:44px;height:44px;object-fit:contain}
+.farmer-tree-choice span,.farmer-tree-choice strong{font-weight:700}
+.farmer-tree-choice small{font-size:.76rem;line-height:1.4;color:var(--muted,#64756b)}
+.farmer-tree-start-choice{min-height:142px}
+.farmer-tree-start-choice>svg{color:var(--brand,#16834c)}
+.farmer-tree-panel{display:grid;gap:.65rem;margin-top:.9rem}
+.farmer-tree-panel h3{margin:0;font-size:1rem}
+.farmer-tree-progress{display:flex;gap:.5rem;flex-wrap:wrap}
+.farmer-tree-progress span{padding:.3rem .65rem;border-radius:999px;background:var(--surface-soft,#f0f4f1);font-size:.78rem;color:var(--muted,#64756b)}
+.farmer-tree-progress span.done{background:#e4f5e9;color:#17683a;font-weight:700}
+.farmer-explorer-result{display:grid;gap:.65rem}
+.farmer-explorer-breadcrumb{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;padding:.7rem .85rem;border-radius:12px;background:var(--surface-soft,#f0f8f2);font-size:.85rem;font-weight:650}
+.farmer-explorer-breadcrumb .text-button{margin-left:auto}
+.farmer-explorer-result .call-panel{margin:0}
+@media(max-width:420px){.farmer-tree-grid{gap:.5rem}.farmer-tree-choice{min-height:88px;padding:.7rem .45rem;font-size:.9rem}.farmer-tree-start-choice{min-height:132px}}
