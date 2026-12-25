@@ -53,41 +53,10 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
  const [serviceType,setServiceType]=useState<ServiceType>(initialServiceType||'treatment')
  const [animalSpecies,setAnimalSpecies]=useState<AnimalSpecies>(initialAnimalSpecies||'cow')
  const [animalTag,setAnimalTag]=useState('')
- const [notes,setNotes]=useState('')
  const [submitting,setSubmitting]=useState(false)
  const [error,setError]=useState('')
 
- const allServiceLabels=serviceTypes.flatMap(k=>[
-  t(k),
-  k==='ai'?'Artificial insemination':k==='pd'?'Pregnancy diagnosis':k==='vaccination'?'Vaccination':k==='treatment'?'Treatment / deworming':'Other livestock service',
-  k==='ai'?'कृत्रिम गर्भधान':k==='pd'?'गर्भ परीक्षण':k==='vaccination'?'खोप सेवा':k==='treatment'?'उपचार / जुकाको औषधी':'अन्य पशु सेवा'
- ])
-
- function selectService(next:ServiceType){
-  setServiceType(next)
-  setSelectedIssue('')
-  setError('')
-  if(next==='other'){
-   setNotes(prev=>cleanRequestDisplayNote(prev,allServiceLabels))
-   return
-  }
-  const label=t(next)
-  setNotes(prev=>{
-   const trimmed=prev.trim()
-   if(!trimmed)return `${label}: `
-   for(const known of allServiceLabels){
-    if(trimmed===known||trimmed===`${known}:`||trimmed===`${known} -`||trimmed===`${known} —`){
-     return `${label}: `
-    }
-    const prefixMatch=trimmed.match(new RegExp('^'+known.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*[:\\-—]\\s*','i'))
-    if(prefixMatch){
-     const rest=trimmed.slice(prefixMatch[0].length)
-     return `${label}: ${rest}`
-    }
-   }
-   return `${label}: ${trimmed}`
-  })
- }
+ function selectService(next:ServiceType){setServiceType(next);setSelectedIssue('');setError('')}
 
  const myRequests=(state.technicianRequests||[])
   .filter(r=>r.farmerId===farmerId)
@@ -148,7 +117,6 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
     technicianRequests:[created.request,...(s.technicianRequests||[])]
    }))
    broadcastWorkspaceUpdate('new_request',{requestId:created.request.id,ward:farmer?.ward})
-   setNotes('')
    setAnimalTag('')
    notify(tr(
     `${farmer?wardLabel(farmer.ward,lang):''} का प्राविधिकलाई अनुरोध पठाइयो।`,

@@ -1,4 +1,7 @@
 -- Permanent animal registration by the farmer, or by an assigned technician with explicit farmer consent.
+alter table public.animals add column if not exists registration_method text not null default 'legacy' check(registration_method in ('legacy','farmer_self','technician_assisted','admin_assisted'));
+alter table public.animals add column if not exists registration_consent_at timestamptz;
+alter table public.animals add column if not exists registration_actor uuid references public.profiles(id);
 -- The system generates the permanent animal registry code; no tag number needs to be typed.
 create or replace function public.register_farmer_animal(
  p_farmer_id uuid,
@@ -28,8 +31,10 @@ begin
   raise exception 'Registration not permitted';
  end if;
  generated_code:='RPA-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
- insert into public.animals(farmer_id,tag_no,species,species_pending)
- values(p_farmer_id,generated_code,p_species,false)
+ insert into public.animals(farmer_id,tag_no,species,species_pending,registration_method,registration_consent_at,registration_actor)
+ values(p_farmer_id,generated_code,p_species,false,
+  case me.role when 'farmer' then 'farmer_self' when 'technician' then 'technician_assisted' else 'admin_assisted' end,
+  now(),me.id)
  returning id into animal_id;
  return animal_id;
 end;

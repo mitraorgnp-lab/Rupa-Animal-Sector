@@ -229,8 +229,8 @@ export function FarmerScreen({
     </section>
    <section className="panel" id="farmer-animals">
     <div className="row-between">
-     <h2><ClipboardList size={20}/> {tr('ट्याग दर्ता भएका पशुहरू','Ear-tagged animals')}</h2>
-     <span className="range-pill">{animalList.length} {tr('ट्याग','tagged')}</span>
+     <h2><ClipboardList size={20}/> {tr('दर्ता भएका पशुहरू','Registered animals')}</h2>
+     <span className="range-pill">{animalList.length} {tr('पशु ID','animal IDs')}</span>
     </div>
     {animalList.length?<div className="easy-choices farmer-animal-grid">{animalList.map(animal=>{
      const latest=logs.find(l=>l.animalTag===animal.tag)
