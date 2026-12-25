@@ -20,6 +20,7 @@ import {
  createTechnicianRequest,
  formatDistance,
  isApprovedRequest,
+ isFlaggedCompletion,
  isPendingAdminApproval,
  partitionAdminRequests,
  resubmitRejectedRequest,
@@ -609,7 +610,8 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   }
 
   const completedReq=result.request
-  const autoApproved=completedReq.approvalStatus==='approved'
+  const locationVerified=!isFlaggedCompletion(completedReq)
+  const isApproved=completedReq.approvalStatus==='approved'
   const farmer=farmerMap.get(req.farmerId)
   const species=req.animalSpecies||farmer?.animalDetails?.find(a=>a.tag===req.animalTag)?.species||'cow'
   const logDate=localDate()
@@ -635,7 +637,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    accuracy:completedReq.completionLocation?.accuracy??null,
    checkedOutAt:completedReq.completedAt,
    photo:null,
-   status:autoApproved?'approved':'pending',
+   status:isApproved?'approved':'pending',
    reason:'',
    rate:state.rates[req.serviceType]??0,
    requestId:req.id,
@@ -644,7 +646,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
     applicantLng:req.applicantLocation.lng,
     distanceMeters:completedReq.completionDistanceMeters??null,
     permittedRadiusMeters:completedReq.permittedRadiusMeters,
-    verified:autoApproved,
+    verified:locationVerified,
     status:completedReq.completionLocationStatus,
     ...(completedReq.completionProblemNote?{problemNote:completedReq.completionProblemNote}:{}),
     ...(completedReq.completionIntegrity?{integrity:completedReq.completionIntegrity}:{})
@@ -664,8 +666,8 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   setCompletionNotes(prev=>{const next={...prev};delete next[req.id];return next})
   setTechTab('history')
 
-  notify(autoApproved
-   ?tr('सम्पन्न र स्वतः स्वीकृत भयो।','Completed and approved.')
+  notify(locationVerified
+   ?tr('सम्पन्न भयो (स्थान प्रमाणित) — प्रशासनको स्वीकृतिका लागि पठाइयो।','Completed (location verified) — sent to Administration for review & approval.')
    :tr('सम्पन्न भयो — प्रशासनको स्वीकृतिका लागि पठाइयो।','Completed — sent to Administration for approval.'))
  }
 

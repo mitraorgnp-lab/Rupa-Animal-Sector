@@ -250,13 +250,21 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  await login(tech1)
  const tech1View=(await snapshot()).technicianRequests.find(r=>r.id===req1)
  await assert.rejects(send(tech1,[cmd('call',{...tech1View,status:'completed',completionLocation:{lat:28.14550,lng:84.112,accuracy:5},completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})]),/note is required/)
- // With compulsory note within +-100 m -> auto-approved and note saved!
+ // With compulsory note within +-100 m -> location verified, stays pending until Admin reviews and approves
  await send(tech1,[cmd('call',{...tech1View,status:'completed',completionLocation:{lat:28.14550,lng:84.112,accuracy:5},completionProblemNote:'Treated cow fever at farm',completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
  const doneReq1=(await snapshot()).technicianRequests.find(r=>r.id===req1)
  assert.equal(doneReq1.status,'completed')
- assert.equal(doneReq1.approvalStatus,'approved')
- assert.equal(doneReq1.autoApproved,true)
+ assert.equal(doneReq1.completionLocationStatus,'verified')
+ assert.equal(doneReq1.approvalStatus,'pending')
+ assert.equal(doneReq1.autoApproved,false)
  assert.equal(doneReq1.completionProblemNote,'Treated cow fever at farm')
+ // Admin approves req1 with earning amount
+ await login(admin)
+ const adminReq1=(await snapshot()).technicianRequests.find(r=>r.id===req1)
+ await send(admin,[cmd('call',{...adminReq1,approvalStatus:'approved',adminReviewNote:'',earnedAmountNpr:300})])
+ const approvedReq1=(await snapshot()).technicianRequests.find(r=>r.id===req1)
+ assert.equal(approvedReq1.approvalStatus,'approved')
+ assert.equal(Number(approvedReq1.earnedAmountNpr),300)
 
  // Tech 2 accepts req2 and tries completing > 100 m away WITHOUT a note -> BLOCKED!
  await login(tech2)

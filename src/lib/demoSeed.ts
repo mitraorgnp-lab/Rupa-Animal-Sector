@@ -208,7 +208,7 @@ export function buildDemoSeedState(todayAd:string,variant=0):State{
     completionLocation:{lat:(f.gpsLat??28.148)+0.00025,lng:(f.gpsLng??84.112)+0.00018,accuracy:5},
     completionDistanceMeters:28+idx*16,completionLocationStatus:'verified' as const,
     completionProblemNote:'Completed on-site visit.',
-    approvalStatus:'approved' as const,autoApproved:true
+    approvalStatus:(idx===0?'pending':'approved') as 'pending'|'approved',autoApproved:idx!==0
    }
   }),
   {

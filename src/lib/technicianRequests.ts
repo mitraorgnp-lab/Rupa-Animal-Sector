@@ -330,9 +330,8 @@ export function completeTechnicianRequest(
   return {ok:false,reason:'missing_problem_note',check,integrity:enrichedIntegrity}
  }
 
- // Within permitted range (+-100 m) -> automatically approved unless integrity is suspicious.
+ // Within permitted range (+-100 m) -> mark location verified, keep pending for Admin earning entry & review.
  if(check.allowed&&cleanPoint&&check.distanceMeters!==null){
-  const suspicious=isSuspiciousIntegrity(enrichedIntegrity)
   const updated:TechnicianRequest={
    ...request,
    status:'completed',
@@ -345,8 +344,8 @@ export function completeTechnicianRequest(
    completionDistanceMeters:check.distanceMeters,
    completionLocationStatus:'verified',
    completionProblemNote:note,
-   approvalStatus:suspicious?'pending':'approved',
-   autoApproved:!suspicious,
+   approvalStatus:'pending',
+   autoApproved:false,
    ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
    ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
   }

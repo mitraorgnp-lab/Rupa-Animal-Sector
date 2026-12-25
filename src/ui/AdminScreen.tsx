@@ -16,7 +16,7 @@ import {
  recordDirectPayment,
  type TechnicianPaymentBalance
 } from '../lib/payments'
-import {DEFAULT_HOUSE_AREA_RADIUS_METERS,buildTelHref,cleanRequestDisplayNote,formatDistance,isApprovedRequest,partitionAdminRequests,reviewCompletedRequest,updateApprovedRequestEarning,type TechnicianRequest} from '../lib/technicianRequests'
+import {DEFAULT_HOUSE_AREA_RADIUS_METERS,buildTelHref,cleanRequestDisplayNote,formatDistance,isApprovedRequest,isFlaggedCompletion,partitionAdminRequests,reviewCompletedRequest,updateApprovedRequestEarning,type TechnicianRequest} from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
 import {SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
 import {TechnicianApplications} from './TechnicianApplications'
@@ -85,8 +85,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   if(!review)return
   const trimmedReason=reason.trim()
   const parsedAmount=next==='approved'&&!review.historical?parseEarnedAmount():null
-  if(parsedAmount!==null&&Number.isNaN(parsedAmount)){
-   notify(tr('कृपया मान्य कमाई रकम (० वा त्योभन्दा बढी) लेख्नुहोस्।','Please enter a valid earning amount (0 or higher).'))
+  if(next==='approved'&&!review.historical&&(parsedAmount===null||Number.isNaN(parsedAmount))){
+   notify(tr('स्वीकृत गर्नुअघि प्राविधिकले पाउने रकम (रु.) लेख्नुहोस्।','Enter the earning amount (NPR) before approving.'))
    return
   }
   const current=state.logs.find(l=>l.id===review.id)
@@ -299,7 +299,13 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   setTo(opts.to??'')
   onNavigate?.('queue')
  }
- const show=(l:Log)=>{setReview(l);setReason(l.reason);setEarnedAmount(l.historical?'0':String(Number.isFinite(l.rate)?l.rate:0))}
+ const show=(l:Log)=>{
+  setReview(l)
+  setReason(l.reason)
+  if(l.historical)setEarnedAmount('0')
+  else if(l.status==='approved')setEarnedAmount(String(Number.isFinite(l.rate)?l.rate:0))
+  else setEarnedAmount('')
+ }
  // Project completed technicianRequests that don't have a duplicate service_logs entry into unified
  // verification records so Verification queue, Overview KPIs, and Review drawer show all live completions.
  const logIds=new Set(state.logs.map(l=>l.id))
@@ -340,7 +346,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      applicantLng:r.applicantLocation.lng,
      distanceMeters:r.completionDistanceMeters??null,
      permittedRadiusMeters:r.permittedRadiusMeters,
-     verified:approvedReq,
+     verified:!isFlaggedCompletion(r),
      status:r.completionLocationStatus,
      ...(r.completionProblemNote?{problemNote:r.completionProblemNote}:{}),
      ...(r.completionIntegrity?{integrity:r.completionIntegrity}:{})
@@ -379,7 +385,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    :<small>—</small>}
   {l.photo&&<Camera size={14} aria-label={t('photo')}/>}
  </span>
- const table=(logs:Log[]) => <div className="table-scroll"><table><thead><tr><th>{t('farmer')}</th><th>{t('technician')}</th><th>{t('ward')}</th><th>{t('service')}</th><th>{t('date')}</th><th>{tr('प्रमाण','Proof')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{logs.map(l=><tr key={l.id}><td>{farmer(l.farmerId)}{l.animalTag?<small className="block">{l.animalTag}</small>:null}</td><td>{user(l.userId)}</td><td>{wardOf(l)}</td><td>{t(l.type)}{!l.historical&&<small className="block">{tr('कमाई','Earning')}: रु. {(Number.isFinite(l.rate)?l.rate:0).toFixed(2)}</small>}</td><td>{l.date}</td><td>{proofBadge(l)}</td><td><Status status={l.status}/></td><td><button className="secondary compact" onClick={()=>show(l)}>{t('review')}</button></td></tr>)}</tbody></table>{!logs.length&&<Empty/>}</div>
+ const table=(logs:Log[]) => <div className="table-scroll"><table><thead><tr><th>{t('farmer')}</th><th>{t('technician')}</th><th>{t('ward')}</th><th>{t('service')}</th><th>{t('date')}</th><th>{tr('प्रमाण','Proof')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{logs.map(l=><tr key={l.id}><td>{farmer(l.farmerId)}{l.animalTag?<small className="block">{l.animalTag}</small>:null}</td><td>{user(l.userId)}</td><td>{wardOf(l)}</td><td>{t(l.type)}{!l.historical&&l.status==='approved'&&<small className="block">{tr('कमाई','Earning')}: रु. {(Number.isFinite(l.rate)?l.rate:0).toFixed(2)}</small>}{!l.historical&&l.status==='pending'&&<small className="block">{tr('कमाई: स्वीकृति बाँकी','Earning: pending')}</small>}</td><td>{l.date}</td><td>{proofBadge(l)}</td><td><Status status={l.status}/></td><td><button className="secondary compact" onClick={()=>show(l)}>{t('review')}</button></td></tr>)}</tbody></table>{!logs.length&&<Empty/>}</div>
  async function importFile(file:File){
   try{const XLSX=await import('xlsx');const book=XLSX.read(await file.arrayBuffer());const data=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[book.SheetNames[0]])
   const imported:Farmer[]=data.map(r=>({id:id(),name:String(r.name||r.full_name||''),nameNe:String(r.name_ne||''),phone:String(r.phone||''),ward:Number(r.ward||r.ward_no),tole:String(r.tole||''),animals:Array.from(new Set(String(r.animals||r.animal_tags||'').split(',').map(s=>s.trim()).filter(Boolean)))}))
@@ -925,7 +931,12 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      />
     :review.lat!==null&&review.lng!==null&&<MapPreview lat={review.lat} lng={review.lng} primaryLabel={tr('सेवा स्थान','Service location')} height={220}/>}
    {review.status==='pending'
-    ?<><ReasonChoices value={reason} onChange={setReason}/><label>{tr('कारण / कैफियत (ऐच्छिक)','Reason / remarks (optional)')}<textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder={tr('ऐच्छिक: कारण लेख्नुहोस् वा खाली छोड्नुहोस्','Optional: enter a reason or leave blank')}/></label>{!review.historical&&<div className="earning-amount-box"><label>{tr('प्राविधिकले पाउने रकम (रु.)','Amount technician should earn (NPR)')}<input type="number" min="0" step="0.01" inputMode="decimal" value={earnedAmount} onChange={e=>setEarnedAmount(e.target.value)} placeholder="0.00"/></label><small className="chart-caption">{tr('स्वीकृत गरेपछि यो रकम दर तथा प्रतिवेदनमा स्वतः देखिनेछ।','Once approved, this amount is reflected in Rates & reports.')}</small></div>}<div className="inline-actions"><button className="primary" onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" onClick={()=>decide('rejected')}>{t('reject')}</button></div></>
+    ?(()=>{
+      const trimmedAmount=earnedAmount.trim()
+      const canApprove=Boolean(review.historical)||(trimmedAmount!==''&&Number.isFinite(Number(trimmedAmount))&&Number(trimmedAmount)>=0)
+      const defaultRate=state.rates[review.type]
+      return <><ReasonChoices value={reason} onChange={setReason}/><label>{tr('कारण / कैफियत (ऐच्छिक)','Reason / remarks (optional)')}<textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder={tr('ऐच्छिक: कारण लेख्नुहोस् वा खाली छोड्नुहोस्','Optional: enter a reason or leave blank')}/></label>{!review.historical&&<div className="earning-amount-box"><label>{tr('प्राविधिकले पाउने रकम (रु.)','Amount technician should earn (NPR)')}<input type="number" min="0" step="0.01" inputMode="decimal" value={earnedAmount} onChange={e=>setEarnedAmount(e.target.value)} placeholder={tr('रकम लेख्नुहोस् (जस्तै १५०)','Enter amount (e.g. 150)')}/></label><small className="chart-caption">{defaultRate!=null?tr(`स्वीकृत बटन सक्रिय गर्न कमाई रकम लेख्नुहोस् (सामान्य दर: रु. ${defaultRate})। अस्वीकृत गर्न रकम आवश्यक छैन।`,`Enter the earning amount to enable Approve (default rate: NPR ${defaultRate}). Not required to Reject.`):tr('स्वीकृत बटन सक्रिय गर्न कमाई रकम लेख्नुहोस्। अस्वीकृत गर्न रकम आवश्यक छैन।','Enter the earning amount to enable Approve. Not required to Reject.')}</small></div>}<div className="inline-actions"><button className="primary" disabled={!canApprove} onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" onClick={()=>decide('rejected')}>{t('reject')}</button></div></>
+     })()
     :review.status==='rejected'
     ?<><p className="reason">{review.reason||tr('कारण बिना अस्वीकृत','Rejected without reason')}</p><small className="chart-caption">{tr('प्राविधिकले आवश्यक विवरण सुधार गरी पुनः समीक्षाको लागि पठाउन सक्छन्।','The technician can update the required details and re-request review.')}</small></>
     :<>{review.reason&&<p>{review.reason}</p>}{!review.historical&&<div className="earning-amount-box"><label>{tr('प्राविधिकले पाउने रकम (रु.)','Amount technician should earn (NPR)')}<input type="number" min="0" step="0.01" inputMode="decimal" value={earnedAmount} onChange={e=>setEarnedAmount(e.target.value)} placeholder="0.00"/></label><small className="chart-caption">{tr('यो रकम दर तथा प्रतिवेदन र प्राविधिकको बाँकी भुक्तानीमा तुरुन्त अद्यावधिक हुन्छ।','Reflected in Rates & reports and the technician payout balance.')}</small><div className="inline-actions"><button type="button" className="primary compact" onClick={saveApprovedEarning}><Wallet size={15}/> {tr('कमाई रकम सुरक्षित गर्नुहोस्','Save earning amount')}</button></div></div>}</>}
@@ -1039,7 +1050,7 @@ function HouseRadiusPanel(){
  const {state,setState,lang,notify}=useApp()
  return <section className="panel">
   <h2><MapPin size={19}/> {lang==='ne'?'स्थान प्रमाणीकरण नीति':'Location verification policy'}</h2>
-  <p className="chart-caption">{lang==='ne'?'अनुरोध स्थानबाट ±१०० मि. भित्र सम्पन्न गरेमा स्वतः स्वीकृत हुन्छ; १०० मि. बाहिर वा स्थान बिना सम्पन्न गर्दा प्राविधिकको टिपोट अनिवार्य भई प्रशासनको स्वीकृतिमा जान्छ।':'Completions within ±100 m of the request location are auto-approved; completions outside ±100 m or without location require a compulsory technician note and go to Administration for approval.'}</p>
+  <p className="chart-caption">{lang==='ne'?'अनुरोध स्थानबाट ±१०० मि. भित्र सम्पन्न गरेमा स्थान प्रमाणित (Verified) देखिन्छ; सबै सम्पन्न सेवाहरू प्रशासनले कमाई रकम लेखेर स्वीकृत वा अस्वीकृत नगरेसम्म प्रमाणीकरण कक्षमा बाँकी (Pending) रहन्छन्।':'Completions within ±100 m are marked Location Verified; all completed services enter the Verification queue as Pending until Administration enters the earning amount and approves (or rejects with or without a reason).'}</p>
   <div className="policy-toggle-box">
    <div>
     <b><Smartphone size={17}/> {lang==='ne'?'Android एप अनिवार्य गर्नुहोस् (OS-level नक्कली GPS जाँच)':'Require Android App wrapper (OS-level mock check)'}</b>

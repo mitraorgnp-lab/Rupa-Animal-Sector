@@ -147,7 +147,7 @@ test('buildDemoSeedState creates rich valid test data across wards, statuses, ma
  assert.ok(seed0.logs.some(l=>l.status==='rejected'))
  assert.ok((seed0.technicianRequests||[]).some(r=>r.status==='pending'))
  assert.ok((seed0.technicianRequests||[]).some(r=>r.status==='accepted'))
- assert.ok((seed0.technicianRequests||[]).some(r=>r.status==='completed'&&r.autoApproved))
+ assert.ok((seed0.technicianRequests||[]).some(r=>r.status==='completed'&&r.completionLocationStatus==='verified'&&r.approvalStatus==='pending'))
  assert.ok((seed0.technicianRequests||[]).some(r=>r.status==='completed'&&r.completionLocationStatus==='out_of_range_override'))
  assert.ok((seed0.locationAlerts||[]).length>=1)
  assert.ok((seed0.paymentBatches||[]).length>=1)

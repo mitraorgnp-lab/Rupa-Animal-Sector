@@ -91,19 +91,25 @@ test('Accept assigns request to first technician and blocks other technicians fr
  assert.equal(missingInRangeNote.ok,false)
  if(!missingInRangeNote.ok)assert.equal(missingInRangeNote.reason,'missing_problem_note')
 
- // Assigned technician completes within +-100 m WITH compulsory note -> auto-approved and note saved!
+ // Assigned technician completes within +-100 m WITH compulsory note -> location verified, stays pending until Admin reviews!
  const done=completeTechnicianRequest(accepted.request,'tech-1',within100m,'2026-12-20T09:25:00Z',{allowProblemOverride:true,problemNote:'Deworming bolus given to cow',linkedLogId:'log-1'})
  assert.equal(done.ok,true)
  if(done.ok){
   assert.equal(done.request.status,'completed')
   assert.equal(done.request.completionLocationStatus,'verified')
   assert.equal(done.request.completionProblemNote,'Deworming bolus given to cow')
-  assert.equal(done.request.approvalStatus,'approved')
-  assert.equal(done.request.autoApproved,true)
-  assert.equal(isApprovedRequest(done.request),true)
-  assert.equal(isPendingAdminApproval(done.request),false)
+  assert.equal(done.request.approvalStatus,'pending')
+  assert.equal(done.request.autoApproved,false)
+  assert.equal(isApprovedRequest(done.request),false)
+  assert.equal(isPendingAdminApproval(done.request),true)
   assert.equal(isFlaggedCompletion(done.request),false)
   assert.ok((done.request.completionDistanceMeters??999)<=100)
+  const reviewed=reviewCompletedRequest(done.request,'admin-1','approved','Verified','2026-12-20T09:40:00Z',350)
+  assert.equal(reviewed.ok,true)
+  if(reviewed.ok){
+   assert.equal(isApprovedRequest(reviewed.request),true)
+   assert.equal(reviewed.request.earnedAmountNpr,350)
+  }
  }
 })
 

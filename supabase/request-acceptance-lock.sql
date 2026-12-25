@@ -113,10 +113,10 @@ alter table public.technician_requests
  ) not valid;
 
 -- Server-side GPS verification: a technician note is compulsory on EVERY completion
--- (whether inside or outside +-100 m); <= 100 m auto-approves, > 100 m or missing GPS
--- submits as pending for manual Admin approval.
+-- (whether inside or outside +-100 m); <= 100 m marks location verified and ALL completions
+-- submit as pending for Admin earning entry and approval/rejection.
 create or replace function public.verify_technician_request_completion() returns trigger language plpgsql as $$
-declare d_lat double precision; d_lng double precision; h double precision; dist_m double precision; suspicious boolean;
+declare d_lat double precision; d_lng double precision; h double precision; dist_m double precision;
 begin
  if new.status = 'completed' then
   if coalesce((new.completion_integrity->>'isMockOs')::boolean, false) or coalesce(new.completion_integrity->>'riskLevel', '') = 'spoofed' then
@@ -129,7 +129,6 @@ begin
   new.accepted_by := coalesce(new.accepted_by, new.completed_by);
   new.accepted_at := coalesce(new.accepted_at, new.completed_at);
   new.permitted_radius_m := 100;
-  suspicious := coalesce(new.completion_integrity->>'riskLevel', '') = 'suspicious';
 
   if new.completion_lat is null or new.completion_lng is null then
    new.completion_distance_m := null;
@@ -150,13 +149,8 @@ begin
   if dist_m <= new.permitted_radius_m then
    new.completion_location_status := 'verified';
    if new.approval_status is null then
-    if suspicious then
-     new.approval_status := 'pending';
-     new.auto_approved := false;
-    else
-     new.approval_status := 'approved';
-     new.auto_approved := true;
-    end if;
+    new.approval_status := 'pending';
+    new.auto_approved := false;
    end if;
   else
    new.completion_location_status := 'out_of_range_override';

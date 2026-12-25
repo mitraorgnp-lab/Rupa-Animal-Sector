@@ -1,6 +1,6 @@
 import type {Farmer,Log,ServiceType,User} from '../data/records.ts'
 import {adToBs,bsMonthRange,bsToAd,shiftBsMonth,toNepaliDigits,type BsMonthRange} from './nepaliDates.ts'
-import {isApprovedRequest,type TechnicianRequest} from './technicianRequests.ts'
+import {isApprovedRequest,isFlaggedCompletion,type TechnicianRequest} from './technicianRequests.ts'
 
 // Technicians keep their logs (pending, approved, rejected) through the current BS month
 // plus a 5-day grace period in the next BS month (~35 days total) so they can export the
@@ -185,7 +185,7 @@ export function collectTechnicianLogs(
      applicantLng:r.applicantLocation.lng,
      distanceMeters:r.completionDistanceMeters??null,
      permittedRadiusMeters:r.permittedRadiusMeters,
-     verified:approvedReq,
+     verified:!isFlaggedCompletion(r),
      status:r.completionLocationStatus,
      ...(r.completionProblemNote?{problemNote:r.completionProblemNote}:{}),
      ...(r.completionIntegrity?{integrity:r.completionIntegrity}:{})
