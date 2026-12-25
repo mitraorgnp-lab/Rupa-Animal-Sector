@@ -50,7 +50,78 @@ const SPECIES_OPTIONS:[AnimalSpecies,string,string][]=[
  ['other','अन्य','Other']
 ]
 
-export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecies,initialCustomAnimalName,hideServiceChoices=false,hideSpeciesChoices=false}:{farmerId:string;initialServiceType?:ServiceType;initialAnimalSpecies?:AnimalSpecies;initialCustomAnimalName?:string;hideServiceChoices?:boolean;hideSpeciesChoices?:boolean}){
+function requestSpeciesLabel(sp:AnimalSpecies|undefined,lang:'ne'|'en'){
+ const found=SPECIES_OPTIONS.find(([k])=>k===sp)
+ return found?(lang==='ne'?found[1]:found[2]):''
+}
+
+export function FarmerRequestHistory({farmerId,embedded=false}:{farmerId:string;embedded?:boolean}){
+ const {state,setState,t,lang,notify}=useApp()
+ const tr=(ne:string,en:string)=>lang==='ne'?ne:en
+ const farmer=state.farmers.find(f=>f.id===farmerId)
+ const myRequests=(state.technicianRequests||[])
+  .filter(r=>r.farmerId===farmerId)
+  .slice()
+  .sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))
+ if(!myRequests.length)return null
+ function cancelRequest(requestId:string){
+  setState(s=>({
+   ...s,
+   technicianRequests:(s.technicianRequests||[]).map(r=>r.id===requestId&&r.status==='pending'?{...r,status:'cancelled' as const}:r)
+  }))
+  notify(tr('अनुरोध रद्द गरियो।','Request cancelled.'))
+ }
+ const content=<div className="request-history">
+  <h3>{tr('मेरा प्राविधिक अनुरोधहरू','My technician requests')}</h3>
+  <div className="follow-up-list request-list-compact">
+   {myRequests.map(req=>{
+    const tech=state.users.find(u=>u.id===(req.completedByUserId||req.acceptedByUserId))
+    const techName=tech?displayName(tech,lang):(req.completedByName||req.acceptedByName||'')
+    const techPhone=req.completedByPhone||req.acceptedByPhone||tech?.phone||''
+    const techTel=buildTelHref(techPhone)
+    const displayNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
+    const approved=isApprovedRequest(req)
+    const rejected=req.status==='completed'&&req.approvalStatus==='rejected'
+    const badgeClass=req.status==='cancelled'||rejected?'rejected':approved?'approved':'pending'
+    const badgeText=req.status==='cancelled'
+     ?tr('रद्द','Cancelled')
+     :req.status==='pending'
+     ?tr('प्रतीक्षामा','Waiting')
+     :req.status==='accepted'
+     ?tr('प्राविधिक तोकियो','Assigned')
+     :approved
+     ?tr('स्वीकृत','Approved')
+     :rejected
+     ?tr('अस्वीकृत','Rejected')
+     :tr('जाँचमा','Pending review')
+    const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+    return <article className="follow-up-card request-card request-card-compact" key={req.id}>
+     <div className="req-compact-head">
+      <b className="req-compact-title">{t(req.serviceType)}{req.animalSpecies?` · ${(()=>{const matched=req.animalTag?farmer?.animalDetails?.find(a=>a.tag===req.animalTag):undefined;return matched?animalDisplayLabel(matched,lang):requestSpeciesLabel(req.animalSpecies,lang)})()}`:''}{req.animalTag?` · ${req.animalTag}`:''}</b>
+      <span className={'status '+badgeClass}>{badgeText}</span>
+     </div>
+     <div className="req-compact-meta">
+      <small>{req.requestedDate} · {timeStr}</small>
+      {req.status==='pending'&&<button type="button" className="text-button req-cancel-btn" onClick={()=>cancelRequest(req.id)}>
+       <CircleX size={13}/> {tr('रद्द','Cancel')}
+      </button>}
+     </div>
+     {displayNote&&<p className="req-compact-note">{displayNote}</p>}
+     {(req.status==='accepted'||req.status==='completed')&&(techName||techPhone)&&<div className="req-contact-row">
+      <span className="req-contact-name"><UserCheck size={14}/> {techName||tr('प्राविधिक','Technician')}</span>
+      {techTel&&<a className="call-action-pill" href={techTel} aria-label={tr(`प्राविधिकलाई फोन गर्नुहोस् ${techPhone}`,`Call technician ${techPhone}`)}>
+       <PhoneCall size={13}/> <span>{techPhone}</span>
+      </a>}
+     </div>}
+     {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('कैफियत','Note')}:</b> {req.adminReviewNote}</p>}
+    </article>
+   })}
+  </div>
+ </div>
+ return embedded?content:<section className="panel request-history-panel">{content}</section>
+}
+
+export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecies,initialCustomAnimalName,hideServiceChoices=false,hideSpeciesChoices=false,hideRequestHistory=false,onSubmitted}:{farmerId:string;initialServiceType?:ServiceType;initialAnimalSpecies?:AnimalSpecies;initialCustomAnimalName?:string;hideServiceChoices?:boolean;hideSpeciesChoices?:boolean;hideRequestHistory?:boolean;onSubmitted?:()=>void}){
  const {state,setState,activeUserId,t,lang,notify}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const farmer=state.farmers.find(f=>f.id===farmerId)
@@ -101,10 +172,6 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
   return `${tr('पशु','Animal')}: ${activeAnimalLabel} · ${animalSource==='registered'?tr('दर्ता भएको पशु','Registered animal'):tr('नयाँ / अस्थायी पशु','New / temporary animal')} | ${tr('आवश्यकता','Need')}: ${issueLabel}${extra?` | ${tr('थप विवरण','Details')}: ${extra}`:''}`
  }
  function selectService(next:ServiceType){setServiceType(next);setSelectedIssue('');setError('')}
- const myRequests=(state.technicianRequests||[])
-  .filter(r=>r.farmerId===farmerId)
-  .slice()
-  .sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))
  function pickAnimal(tag:string){
   setAnimalSource('registered');setAnimalTag(tag)
   const detail=farmer?.animalDetails?.find(a=>a.tag===tag)
@@ -149,14 +216,8 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
    setAnimalTag('');setAnimalSource('temporary');setSelectedIssue('');setExtraNote('')
    notify(tr(`${farmer?wardLabel(farmer.ward,lang):''} का प्राविधिकलाई अनुरोध पठाइयो।`,
     `Request sent to technicians in ${farmer?wardLabel(farmer.ward,lang):'your ward'}.`))
+   onSubmitted?.()
   }finally{setSubmitting(false)}
- }
- function cancelRequest(requestId:string){
-  setState(s=>({
-   ...s,
-   technicianRequests:(s.technicianRequests||[]).map(r=>r.id===requestId&&r.status==='pending'?{...r,status:'cancelled' as const}:r)
-  }))
-  notify(tr('अनुरोध रद्द गरियो।','Request cancelled.'))
  }
 
 
@@ -244,53 +305,7 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
    </button>
   </form>
 
-  {myRequests.length>0&&<div className="request-history">
-   <h3>{tr('मेरा प्राविधिक अनुरोधहरू','My technician requests')}</h3>
-   <div className="follow-up-list request-list-compact">
-    {myRequests.map(req=>{
-     const tech=state.users.find(u=>u.id===(req.completedByUserId||req.acceptedByUserId))
-     const techName=tech?displayName(tech,lang):(req.completedByName||req.acceptedByName||'')
-     const techPhone=req.completedByPhone||req.acceptedByPhone||tech?.phone||''
-     const techTel=buildTelHref(techPhone)
-     const displayNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
-     const approved=isApprovedRequest(req)
-     const rejected=req.status==='completed'&&req.approvalStatus==='rejected'
-     const badgeClass=req.status==='cancelled'||rejected?'rejected':approved?'approved':'pending'
-     const badgeText=req.status==='cancelled'
-      ?tr('रद्द','Cancelled')
-      :req.status==='pending'
-      ?tr('प्रतीक्षामा','Waiting')
-      :req.status==='accepted'
-      ?tr('प्राविधिक तोकियो','Assigned')
-      :approved
-      ?tr('स्वीकृत','Approved')
-      :rejected
-      ?tr('अस्वीकृत','Rejected')
-      :tr('जाँचमा','Pending review')
-     const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
-     return <article className="follow-up-card request-card request-card-compact" key={req.id}>
-      <div className="req-compact-head">
-       <b className="req-compact-title">{t(req.serviceType)}{req.animalSpecies?` · ${(()=>{const matched=req.animalTag?farmer?.animalDetails?.find(a=>a.tag===req.animalTag):undefined;return matched?animalDisplayLabel(matched,lang):speciesLabel(req.animalSpecies)})()}`:''}{req.animalTag?` · ${req.animalTag}`:''}</b>
-       <span className={'status '+badgeClass}>{badgeText}</span>
-      </div>
-      <div className="req-compact-meta">
-       <small>{req.requestedDate} · {timeStr}</small>
-       {req.status==='pending'&&<button type="button" className="text-button req-cancel-btn" onClick={()=>cancelRequest(req.id)}>
-        <CircleX size={13}/> {tr('रद्द','Cancel')}
-       </button>}
-      </div>
-      {displayNote&&<p className="req-compact-note">{displayNote}</p>}
-      {(req.status==='accepted'||req.status==='completed')&&(techName||techPhone)&&<div className="req-contact-row">
-       <span className="req-contact-name"><UserCheck size={14}/> {techName||tr('प्राविधिक','Technician')}</span>
-       {techTel&&<a className="call-action-pill" href={techTel} aria-label={tr(`प्राविधिकलाई फोन गर्नुहोस् ${techPhone}`,`Call technician ${techPhone}`)}>
-        <PhoneCall size={13}/> <span>{techPhone}</span>
-       </a>}
-      </div>}
-      {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('कैफियत','Note')}:</b> {req.adminReviewNote}</p>}
-     </article>
-    })}
-   </div>
-  </div>}
+  {!hideRequestHistory&&<FarmerRequestHistory farmerId={farmerId} embedded/>}
  </section>
 }
 

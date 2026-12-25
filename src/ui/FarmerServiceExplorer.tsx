@@ -8,7 +8,7 @@ import {
 } from '../lib/farmerLivestock'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 import {useApp} from './store'
-import {FarmerCallPanel} from './TechnicianCallPanel'
+import {FarmerCallPanel,FarmerRequestHistory} from './TechnicianCallPanel'
 
 const coreSpecies:{key:Exclude<AnimalSpecies,'other'>;ne:string;en:string}[]=[
  {key:'cow',ne:'गाई',en:'Cow'},
@@ -28,6 +28,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
  const [customAnimal,setCustomAnimal]=useState('')
  const [choosingOther,setChoosingOther]=useState(false)
  const [service,setService]=useState<ServiceType|''>('')
+ const topRef=useRef<HTMLDivElement>(null)
  const callPanelRef=useRef<HTMLDivElement>(null)
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const cleanedCustom=animal==='other'?normalizeCustomAnimalName(customAnimal):''
@@ -76,7 +77,15 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   }
  }
 
- return <div className="farmer-explorer-result">
+ function handleCallSubmitted(){
+  setAnimal('')
+  setCustomAnimal('')
+  setChoosingOther(false)
+  setService('')
+  requestAnimationFrame(()=>topRef.current?.scrollIntoView({behavior:'smooth',block:'start'}))
+ }
+
+ return <div className="farmer-explorer-result" ref={topRef}>
  <section className="farmer-service-explorer panel">
   <div className="farmer-explorer-heading">
    <PawPrint size={21}/>
@@ -159,14 +168,17 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   </section>}
  </section>
  {animal&&service&&<div ref={callPanelRef}>
-  <FarmerCallPanel
-   farmerId={farmerId}
-   initialServiceType={service}
-   initialAnimalSpecies={animal}
-   initialCustomAnimalName={cleanedCustom}
-   hideServiceChoices
-   hideSpeciesChoices
-  />
+   <FarmerCallPanel
+    farmerId={farmerId}
+    initialServiceType={service}
+    initialAnimalSpecies={animal}
+    initialCustomAnimalName={cleanedCustom}
+    hideServiceChoices
+    hideSpeciesChoices
+    hideRequestHistory
+    onSubmitted={handleCallSubmitted}
+   />
  </div>}
+ <FarmerRequestHistory farmerId={farmerId}/>
  </div>
 }

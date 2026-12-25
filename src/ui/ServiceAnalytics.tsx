@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {FileSpreadsheet,Printer} from 'lucide-react'
 import {useApp,displayName} from './store'
-import {localDate,serviceTypes} from '../data/records'
+import {localDate} from '../data/records'
 import {formatBilingualDate,recentBsMonths} from '../lib/nepaliDates'
 import {buildMunicipalReport,buildTechnicianReportCsv,buildWardReportCsv} from '../lib/reports'
 
@@ -65,34 +65,5 @@ export function ServiceAnalytics(){
     [tr('स्वीकृत भत्ता','Approved allowance'),'रु. '+report.approvedNpr.toFixed(2)]
    ].map(([label,val])=><article className="kpi" key={String(label)}><small>{label}</small><strong>{val}</strong></article>)}
   </div>
-  <h3>{tr('प्राविधिक अनुरोध तथा स्थान प्रमाणीकरण सारांश','Technician calls & location verification')}</h3>
-  <div className="kpi-grid">
-   {[
-    [tr('जम्मा अनुरोध','Total calls'),report.calls.totalCalls],
-    [tr('घर क्षेत्रभित्र प्रमाणित','Verified within house area'),report.calls.verifiedWithinHouse],
-    [tr('स्थान फरक / समस्या','Flagged / overrides'),report.calls.flaggedCompletions],
-    [tr('Android OS प्रमाणित','Android OS verified'),report.calls.androidOsVerified],
-    [tr('रोकिएका नक्कली GPS','Blocked mock GPS'),report.calls.blockedSpoofAlerts]
-   ].map(([label,val])=><article className="kpi" key={String(label)}><small>{label}</small><strong>{val}</strong></article>)}
-  </div>
-  <h3>{t('breakdown')}</h3>
-  {serviceTypes.map(k=><div className="summary-row" key={k}><span>{t(k)}</span><b>{report.byType[k]}</b></div>)}
-  <h3>{tr('वडाअनुसार विवरण','Ward-wise summary')}</h3>
-  <div className="table-scroll">
-   <table>
-    <thead><tr><th>{t('ward')}</th><th>{tr('सेवा','Services')}</th><th>{tr('किसान','Farmers')}</th><th>{t('approved')}</th><th>{t('pending')}</th><th>{t('rejected')}</th><th>GPS</th><th>{tr('भत्ता (रु.)','Allowance (NPR)')}</th></tr></thead>
-    <tbody>{report.byWard.map(g=><tr key={g.ward}><td>{g.ward}</td><td>{g.services}</td><td>{g.distinctFarmers}</td><td>{g.approved}</td><td>{g.pending}</td><td>{g.rejected}</td><td>{g.gpsRecorded}</td><td>{g.approvedNpr.toFixed(2)}</td></tr>)}</tbody>
-   </table>
-  </div>
-  {report.byTechnician.length>0&&<>
-   <h3>{tr('प्राविधिकअनुसार कार्यसम्पादन','Technician performance summary')}</h3>
-   <div className="table-scroll">
-    <table>
-     <thead><tr><th>{t('technician')}</th><th>{tr('जम्मा','Total')}</th><th>{t('approved')}</th><th>{t('pending')}</th><th>{t('rejected')}</th><th>GPS</th><th>{tr('सम्पन्न अनुरोध','Calls done')}</th><th>{tr('स्थान फरक','Flagged')}</th><th>{tr('भत्ता (रु.)','Allowance')}</th></tr></thead>
-     <tbody>{report.byTechnician.map(r=><tr key={r.user.id}><td>{displayName(r.user,lang)}</td><td>{r.total}</td><td>{r.approved}</td><td>{r.pending}</td><td>{r.rejected}</td><td>{r.gpsRecorded}</td><td>{r.callsCompleted}</td><td>{r.callsFlagged}</td><td>{r.approvedNpr.toFixed(2)}</td></tr>)}</tbody>
-    </table>
-   </div>
-  </>}
-  <p className="chart-caption">{tr('यी अभिलेखका वर्णनात्मक तथ्याङ्क हुन्। स्वीकृत भत्ताले ऐतिहासिक AI अभिलेख समावेश गर्दैन।','Descriptive counts from recorded services. Approved allowance excludes historical AI records.')}</p>
  </section>
 }
