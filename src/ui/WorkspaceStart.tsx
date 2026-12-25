@@ -54,7 +54,7 @@ export function WorkspaceStart({onOpen}:{onOpen:(id:string,role:WorkspaceRole)=>
       </div>
      </div>
      <div className="portal-hero-art">
-      <img src="/images/milk-collection.jpg" alt={tr('दूध संकलन गर्दै गरेको स्थानीय पशुपालन गतिविधि','Local dairy farming and milk collection activity')}/>
+      <img src="/rupa-landscape.svg" alt={tr('रूपाका पहाड र पशुपालन फार्म','Terraced hills and livestock farms of Rupa')}/>
      </div>
     </section>
 
