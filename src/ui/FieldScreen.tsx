@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react'
-import {CalendarDays,Clock,Download,FileSpreadsheet,LogOut,MapPin,PhoneCall,Search,UserPlus,Users,Wallet,X} from 'lucide-react'
+import {CalendarDays,Clock,Download,FileSpreadsheet,LogOut,MapPin,PhoneCall,RotateCcw,Search,UserPlus,Users,Wallet,X} from 'lucide-react'
 import {useApp,displayName} from './store'
 import {Heading,Status,Empty} from './common'
 import {shortWardLabel,wardLabel,type AnimalSpecies,type ServiceType} from '../data/records'
@@ -8,7 +8,10 @@ import {getWardFarmersForTechnician,livestockSpeciesBreakdown,totalLivestockHead
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {calculateSingleTechnicianBalance} from '../lib/payments'
 import {sanitizeSheetRows} from '../lib/spreadsheetSafe'
-import {buildTelHref} from '../lib/technicianRequests'
+import {buildTelHref,resubmitRejectedRequest} from '../lib/technicianRequests'
+import {captureCurrentLocation,geolocationErrorMessage} from '../lib/geolocation'
+import {broadcastWorkspaceUpdate} from '../lib/liveSync'
+import type {VerifiedGeoPoint} from '../lib/locationIntegrity'
 import {
  buildTechnicianApprovedExport,
  collectTechnicianLogs,
@@ -30,7 +33,7 @@ function downloadCsv(filename:string,lines:string[]){
 }
 
 export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogout:()=>void;install:()=>Promise<void>;onNavigate?:(p:Page)=>void}){
- const {state,t,lang,activeUserId,notify}=useApp()
+ const {state,setState,t,lang,activeUserId,notify}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const today=useLocalToday()
  const [filter,setFilter]=useState<'all'|'pending'|'approved'|'rejected'>('all')
@@ -40,6 +43,78 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
  const [exporting,setExporting]=useState(false)
  const [farmerSearch,setFarmerSearch]=useState('')
  const [farmerWardFilter,setFarmerWardFilter]=useState<'all'|number>('all')
+ const [resubmitId,setResubmitId]=useState<string|null>(null)
+ const [resubmitNote,setResubmitNote]=useState('')
+ const [resubmitPoint,setResubmitPoint]=useState<VerifiedGeoPoint|null>(null)
+ const [resubmitGpsBusy,setResubmitGpsBusy]=useState(false)
+ const [resubmitError,setResubmitError]=useState('')
+
+ function startResubmit(log:typeof allOwnLogs[number]){
+  const matchedReq=log.requestId?(state.technicianRequests||[]).find(r=>r.id===log.requestId):undefined
+  setResubmitId(log.id)
+  setResubmitNote(matchedReq?.completionProblemNote||log.notes||'')
+  setResubmitPoint(null)
+  setResubmitError('')
+ }
+
+ async function captureResubmitGps(){
+  if(resubmitGpsBusy)return
+  setResubmitGpsBusy(true)
+  setResubmitError('')
+  try{
+   const res=await captureCurrentLocation()
+   if(!res.ok){
+    setResubmitError(geolocationErrorMessage(res.reason,lang))
+    return
+   }
+   setResubmitPoint(res.point)
+  }finally{
+   setResubmitGpsBusy(false)
+  }
+ }
+
+ function submitResubmit(log:typeof allOwnLogs[number]){
+  const trimmed=resubmitNote.trim()
+  if(!trimmed){
+   setResubmitError(tr('पुनः पठाउनुअघि आवश्यक विवरण वा टिपोट लेख्नुहोस्।','Please enter the updated note or required details before resubmitting.'))
+   return
+  }
+  const nowIso=new Date().toISOString()
+  const matchedReq=log.requestId?(state.technicianRequests||[]).find(r=>r.id===log.requestId):undefined
+  if(matchedReq){
+   const result=resubmitRejectedRequest(matchedReq,activeUserId,resubmitPoint,nowIso,{
+    problemNote:trimmed,
+    ...(resubmitPoint?{integrity:resubmitPoint.integrity}:{}),
+    priorCompletions:state.technicianRequests||[]
+   })
+   if(!result.ok){
+    setResubmitError(result.reason==='mock_location_detected'
+     ?tr('नक्कली GPS भेटियो। कृपया वास्तविक GPS प्रयोग गर्नुहोस्।','Mock GPS detected. Please use a real GPS reading.')
+     :tr('पुनः पठाउन सकिएन। विवरण जाँच गरी पुनः प्रयास गर्नुहोस्।','Could not resubmit. Check the details and try again.'))
+    return
+   }
+   setState(s=>({
+    ...s,
+    technicianRequests:(s.technicianRequests||[]).map(r=>r.id===matchedReq.id?result.request:r),
+    logs:s.logs.map(item=>item.id===log.id||item.requestId===matchedReq.id
+     ?{...item,status:'pending' as const,reason:'',notes:trimmed,...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})}
+     :item)
+   }))
+  }else{
+   setState(s=>({
+    ...s,
+    logs:s.logs.map(item=>item.id===log.id
+     ?{...item,status:'pending' as const,reason:'',notes:trimmed,...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})}
+     :item)
+   }))
+  }
+  broadcastWorkspaceUpdate('state')
+  setResubmitId(null)
+  setResubmitNote('')
+  setResubmitPoint(null)
+  setResubmitError('')
+  notify(tr('अनुरोध पुनः समीक्षाको लागि प्रशासनमा पठाइयो।','Re-submitted for admin review.'))
+ }
 
  const openLogsWith=(nextStatus?:'all'|'pending'|'approved'|'rejected',dateFilter?:string,typeFilter?:'all'|ServiceType)=>{
   setFilter(nextStatus??'all')
@@ -215,7 +290,39 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
      <p><CalendarDays size={16}/> {formatBilingualDate(l.date,lang)}{l.animalTag?` · ${l.animalTag}`:''}</p>
      {l.notes&&<p>{l.notes}</p>}
      <AiDateSummary log={l} lang={lang}/>
-     {l.reason&&<p className="reason">{l.reason}</p>}
+     {l.status==='rejected'&&<>
+      <p className="reason">{l.reason||tr('प्रशासनबाट अस्वीकृत — आवश्यक विवरण सुधार गरी पुनः पठाउनुहोस्।','Rejected by admin — update the required details and resubmit.')}</p>
+      {resubmitId===l.id?<div className="tick-complete-area">
+       <label className="completion-note-field">
+        <span>{tr('सुधारिएको विवरण / टिपोट (अनिवार्य)','Updated details / technician note (required)')}</span>
+        <textarea
+         rows={2}
+         value={resubmitNote}
+         onChange={e=>{setResubmitNote(e.target.value);if(resubmitError)setResubmitError('')}}
+         placeholder={tr('प्रशासनले मागेको आवश्यक विवरण वा सुधारिएको जानकारी लेख्नुहोस्','Enter the required correction, service details, or explanation')}
+        />
+       </label>
+       <div className="inline-actions">
+        <button type="button" className="secondary compact" disabled={resubmitGpsBusy} onClick={()=>void captureResubmitGps()}>
+         <MapPin size={15}/> {resubmitGpsBusy?tr('GPS लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ GPS लिनुहोस् (ऐच्छिक)','Capture fresh GPS (optional)')}
+        </button>
+       </div>
+       {resubmitError&&<p className="field-error" role="alert">{resubmitError}</p>}
+       <div className="inline-actions">
+        <button type="button" className="primary compact" onClick={()=>submitResubmit(l)}>
+         <RotateCcw size={15}/> {tr('पुनः समीक्षाको लागि पठाउनुहोस्','Resubmit for admin review')}
+        </button>
+        <button type="button" className="secondary compact" onClick={()=>{setResubmitId(null);setResubmitError('')}}>
+         {t('cancel')}
+        </button>
+       </div>
+      </div>:<div className="inline-actions">
+       <button type="button" className="primary compact" onClick={()=>startResubmit(l)}>
+        <RotateCcw size={15}/> {tr('सुधार गरी पुनः पठाउनुहोस्','Update & re-request')}
+       </button>
+      </div>}
+     </>}
+     {l.status!=='rejected'&&l.reason&&<p className="reason">{l.reason}</p>}
     </article>)}
     {!filtered.length&&<Empty/>}
    </div>

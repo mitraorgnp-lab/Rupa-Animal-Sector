@@ -36,7 +36,7 @@ import {usePendingTechApplicationsCount} from './TechnicianApplications'
 import {useLocalToday} from './useLocalToday'
 import {WardChart} from './WardChart'
 
-type AdminPage='overview'|'requests'|'probable'|'technicians'|'queue'|'users'|'reports'
+type AdminPage='overview'|'probable'|'technicians'|'queue'|'users'|'reports'
 
 export interface QueueOpenOptions {
  status?:'all'|'pending'|'approved'|'rejected'
@@ -45,6 +45,7 @@ export interface QueueOpenOptions {
  type?:'all'|ServiceType
  from?:string
  to?:string
+ section?:'records'|'live'
 }
 
 interface AdminOverviewProps {
@@ -160,7 +161,7 @@ export function AdminOverview({
    tone:'info',
    icon:<PhoneCall size={14}/>,
    text:tr(`${stats.requests.waitingNow} अनुरोध स्वीकार बाँकी`,`${stats.requests.waitingNow} waiting request${stats.requests.waitingNow>1?'s':''}`),
-   onClick:()=>onNavigate?.('requests')
+   onClick:()=>onOpenQueue({status:'all',proof:'all',ward:'all',section:'live'})
   },
   probableDueCount>0&&{
    key:'probable',
@@ -195,7 +196,7 @@ export function AdminOverview({
    tone:'danger',
    icon:<ShieldAlert size={14}/>,
    text:tr(`${stats.requests.securityAlertsInPeriod} GPS सुरक्षा चेतावनी`,`${stats.requests.securityAlertsInPeriod} security alert${stats.requests.securityAlertsInPeriod>1?'s':''}`),
-   onClick:()=>onNavigate?.('requests')
+   onClick:()=>onOpenQueue({status:'all',proof:'flagged',ward:'all',section:'records'})
   },
   stats.totals.uncoveredWards.length>0&&{
    key:'wards',
@@ -246,9 +247,9 @@ export function AdminOverview({
      <button type="button" className="secondary compact" onClick={onQuickAddTech}>
       <UserCheck size={15}/> {tr('प्राविधिक थप्नुहोस्','Add technician')}
      </button>
-     {onNavigate&&<button type="button" className="secondary compact" onClick={()=>onNavigate('requests')}>
-      <PhoneCall size={15}/> {tr('अनुरोधहरू','Live requests')}
-     </button>}
+     <button type="button" className="secondary compact" onClick={()=>onOpenQueue({status:'pending',proof:'all',ward:'all',section:'records'})}>
+      <Clock size={15}/> {t('queue')}
+     </button>
      {onNavigate&&<button type="button" className="secondary compact" onClick={()=>onNavigate('reports')}>
       <FileSpreadsheet size={15}/> {tr('वि.सं. रिपोर्ट','BS export')}
      </button>}
@@ -291,12 +292,12 @@ export function AdminOverview({
     </span>
    </button>
 
-   <button type="button" className="kpi kpi-link kpi-teal" onClick={()=>onNavigate?.('requests')}>
+   <button type="button" className="kpi kpi-link kpi-teal" onClick={()=>onOpenQueue({status:'all',ward:'all',proof:'all',section:'live'})}>
     <div className="kpi-link-head"><PhoneCall size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
-    <small>{tr('प्राविधिक अनुरोध','Technician requests')}</small>
+    <small>{tr('बाँकी किसान अनुरोध','Pending farmer requests')}</small>
     <strong><AnimatedNumber value={stats.requests.waitingNow+stats.requests.assignedNow}/></strong>
     <span className="kpi-link-foot">
-     {tr(`${stats.requests.waitingNow} प्रतीक्षा · ${stats.requests.assignedNow} खटिएका · ${stats.requests.completedInPeriod} सम्पन्न`,`${stats.requests.waitingNow} waiting · ${stats.requests.assignedNow} assigned · ${stats.requests.completedInPeriod} done`)}
+     {tr(`${stats.requests.waitingNow} प्रतीक्षा · ${stats.requests.assignedNow} खटिएका · प्रमाणीकरण कक्ष`,`${stats.requests.waitingNow} waiting · ${stats.requests.assignedNow} assigned · Open queue`)}
     </span>
    </button>
 
@@ -368,9 +369,9 @@ export function AdminOverview({
       <h2><PhoneCall size={19}/> {tr('पछिल्ला किसान अनुरोधहरू','Recent farmer requests')}</h2>
       <small className="panel-sub">{tr('नवीनतम ६ अनुरोधहरू','Latest 6 requests')}</small>
      </div>
-     {onNavigate&&<button type="button" className="secondary compact" onClick={()=>onNavigate('requests')}>
-      {tr('सबै अनुरोध','All requests')} <ArrowUpRight size={14}/>
-     </button>}
+     <button type="button" className="secondary compact" onClick={()=>onOpenQueue({status:'all',ward:'all',proof:'all',section:'live'})}>
+      {tr('प्रमाणीकरण कक्षमा हेर्नुहोस्','Open in queue')} <ArrowUpRight size={14}/>
+     </button>
     </div>
     <div className="recent-req-controls">
      <div className="admin-period-chips" role="group" aria-label={tr('अनुरोध फिल्टर','Request filter')}>

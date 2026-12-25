@@ -1,5 +1,5 @@
 import React,{useState,lazy,Suspense} from 'react'
-import {Users,UserCheck,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,UserX,Wallet} from 'lucide-react'
+import {Users,UserCheck,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,UserX,Wallet,PhoneCall} from 'lucide-react'
 import {useApp,displayName,id} from './store'
 import {Heading,Status,Modal,Empty} from './common'
 import {FarmerModal} from './FarmerModal'
@@ -15,7 +15,7 @@ import {
  recordDirectPayment,
  type TechnicianPaymentBalance
 } from '../lib/payments'
-import {DEFAULT_HOUSE_AREA_RADIUS_METERS,formatDistance,isApprovedRequest,isPendingAdminApproval,reviewCompletedRequest} from '../lib/technicianRequests'
+import {DEFAULT_HOUSE_AREA_RADIUS_METERS,buildTelHref,cleanRequestDisplayNote,formatDistance,isApprovedRequest,partitionAdminRequests,reviewCompletedRequest,type TechnicianRequest} from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
 import {SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
 import {TechnicianApplications} from './TechnicianApplications'
@@ -30,7 +30,7 @@ import {ServiceAnalytics} from './ServiceAnalytics'
 import {ReasonChoices} from './ReasonChoices'
 import {ProfileAvatar} from './ProfileAvatar'
 import {AiDateSummary} from './AiDateSummary'
-import {LocationSecurityAlertsPanel,TechnicianCallsQueue} from './TechnicianCallPanel'
+import {LocationSecurityAlertsPanel} from './TechnicianCallPanel'
 import {ProbableHistoryPanel} from './ProbableHistoryPanel'
 import {BsMonthlyExportPanel} from './BsMonthlyExportPanel'
 import {buildProbableHistoryEntries} from '../lib/probableHistory'
@@ -41,12 +41,15 @@ import {WardSelector} from './WardSelector'
 import {RegisterAccountForm} from './RegisterAccountForm'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 const HistoricalAiSummary=lazy(()=>import('./HistoricalAiSummary').then(m=>({default:m.HistoricalAiSummary})))
-type Page='overview'|'requests'|'probable'|'technicians'|'queue'|'users'|'reports'
+type Page='overview'|'probable'|'technicians'|'queue'|'users'|'reports'
 export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>void}){
  const {state,setState,t,lang,notify,shared,client,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const today=useLocalToday()
  const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState('')
+ const [reviewPendingReq,setReviewPendingReq]=useState<TechnicianRequest|null>(null)
+ const [queueSection,setQueueSection]=useState<'records'|'live'>('records')
+ const [liveFilter,setLiveFilter]=useState<'all'|'waiting'|'assigned'>('all')
  const [userModal,setUserModal]=useState<User|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<{farmer?:Farmer;user?:User}|'new'|null>(null)
  const [toggleAccount,setToggleAccount]=useState<{user:User;nextActive:boolean}|null>(null)
  const [togglingId,setTogglingId]=useState<string|null>(null)
@@ -71,10 +74,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const wardOf=(l:Log)=>state.farmers.find(f=>f.id===l.farmerId)?.ward||0
  const decide=(next:'approved'|'rejected')=>{
   if(!review)return
-  if(next==='rejected'&&!reason.trim()){
-   notify(tr('अस्वीकृत गर्न कारण लेख्नुहोस्।','Enter a reason before rejecting.'))
-   return
-  }
+  const trimmedReason=reason.trim()
   const current=state.logs.find(l=>l.id===review.id)
   if(current){
    if(shared&&current.revision!==review.revision){
@@ -84,30 +84,28 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    }
    setState(s=>({
     ...s,
-    logs:s.logs.map(l=>l.id===review.id?{...l,status:next,reason:next==='rejected'?reason:''}:l),
+    logs:s.logs.map(l=>l.id===review.id?{...l,status:next,reason:next==='rejected'?trimmedReason:''}:l),
     technicianRequests:(s.technicianRequests||[]).map(r=>
      r.id===review.requestId||r.linkedLogId===review.id
-      ?{...r,approvalStatus:next,autoApproved:false,adminReviewedByUserId:activeUserId,adminReviewedAt:new Date().toISOString(),adminReviewNote:next==='rejected'?reason:''}
+      ?{...r,approvalStatus:next,autoApproved:false,adminReviewedByUserId:activeUserId,adminReviewedAt:new Date().toISOString(),adminReviewNote:next==='rejected'?trimmedReason:''}
       :r
     )
    }))
   }else if(review.requestId){
    const targetReq=(state.technicianRequests||[]).find(r=>r.id===review.requestId)
    if(!targetReq){setReview(null);setReason('');return}
-   const reviewed=reviewCompletedRequest(targetReq,activeUserId,next,reason.trim(),new Date().toISOString())
-   if(!reviewed.ok){
-    notify(tr('अस्वीकृत गर्न कारण लेख्नुहोस्।','Enter a reason before rejecting.'))
-    return
-   }
+   const reviewed=reviewCompletedRequest(targetReq,activeUserId,next,trimmedReason,new Date().toISOString())
+   if(!reviewed.ok)return
    setState(s=>({
     ...s,
     technicianRequests:(s.technicianRequests||[]).map(r=>r.id===targetReq.id?reviewed.request:r)
    }))
   }
+  broadcastWorkspaceUpdate('state')
   setReview(null);setReason('')
   notify(next==='approved'
    ?tr('सेवा म्यानुअल जाँचपछि स्वीकृत भयो।','Service approved after manual verification.')
-   :tr('सेवा अस्वीकृत गरियो।','Service rejected.'))
+   :tr('सेवा अस्वीकृत गरियो। प्राविधिकले आवश्यक विवरण सुधार गरी पुनः पठाउन सक्छन्।','Service rejected. The technician can update details and resubmit.'))
  }
  const pendingTechnicians=state.users.filter(u=>u.role==='technician'&&!u.active)
  const techniciansList=state.users.filter(u=>u.role==='technician')
@@ -231,6 +229,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   notify(tr(`${displayName(techUser,lang)} प्राविधिक (वडा ${assigned.length===7?'सबै १–७':assigned.join(', ')}) स्वीकृत भयो।`,`Technician ${displayName(techUser,lang)} approved for ${assigned.length===7?'All wards (1–7)':'Ward '+assigned.join(', ')}.`))
  }
  const openQueueWithOptions=(opts:QueueOpenOptions)=>{
+  setQueueSection(opts.section??'records')
   setStatus(opts.status??'all')
   setWard(opts.ward??'all')
   setProofFilter(opts.proof??'all')
@@ -291,6 +290,14 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   })
  const allVerificationLogs=[...state.logs,...requestLogs].sort((a,b)=>(b.checkedOutAt||b.date).localeCompare(a.checkedOutAt||a.date))
  const pendingVerificationLogs=allVerificationLogs.filter(l=>l.status==='pending')
+ const approvedVerificationLogsCount=allVerificationLogs.filter(l=>l.status==='approved').length
+ const rejectedVerificationLogsCount=allVerificationLogs.filter(l=>l.status==='rejected').length
+ const requestBuckets=partitionAdminRequests(state.technicianRequests||[])
+ const livePendingRows=requestBuckets.pending.filter(r=>{
+  if(liveFilter==='waiting')return r.status==='pending'
+  if(liveFilter==='assigned')return r.status==='accepted'
+  return true
+ })
  const rows=allVerificationLogs.filter(l=>{
   const f=state.farmers.find(x=>x.id===l.farmerId)
   const q=queueSearch.trim().toLowerCase()
@@ -445,10 +452,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   onReviewLog={show}
   proofBadge={proofBadge}
  />}
- {page==='requests'&&<>
-  <LocationSecurityAlertsPanel/>
-  <TechnicianCallsQueue mode="admin"/>
- </>}
  {page==='probable'&&<ProbableHistoryPanel mode="admin"/>}
  {page==='technicians'&&<>
   <section className="panel">
@@ -550,7 +553,88 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   </section>}
   {shared&&<SharedSuperAdminPromote/>}
  </>}
- {page==='queue'&&<section className="panel"><div className="filter-grid"><label>{t('search')}<input type="search" placeholder={tr('किसान, फोन वा ट्याग','Farmer, phone or tag')} value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/></label><label>{t('technician')}<select value={tech} onChange={e=>setTech(e.target.value)}><option value="all">{t('all')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select></label><label>{t('ward')}{wards}</label><label>{t('service')}<select value={type} onChange={e=>setType(e.target.value)}><option value="all">{t('all')}</option>{serviceTypes.map(k=><option key={k} value={k}>{t(k)}</option>)}</select></label><label>{t('status')}<select value={status} onChange={e=>setStatus(e.target.value)}>{['all','pending','approved','rejected'].map(k=><option key={k} value={k}>{t(k as 'all')}</option>)}</select></label><label>{tr('प्रमाण फिल्टर','Proof filter')}<select value={proofFilter} onChange={e=>setProofFilter(e.target.value as 'all'|'flagged'|'photo'|'historical')}><option value="all">{t('all')}</option><option value="flagged">{tr('स्थान फरक / शंकास्पद','Flagged / mismatch')}</option><option value="photo">{tr('तस्बिरसहित','With photo')}</option><option value="historical">{tr('ऐतिहासिक AI','Historical AI')}</option></select></label><label>{t('from')}<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{t('to')}<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>{table(rows)}</section>}
+ {page==='queue'&&<>
+  <LocationSecurityAlertsPanel/>
+  <div className="admin-req-buckets" role="group" aria-label={tr('प्रमाणीकरण कक्ष विभाग','Verification queue sections')}>
+   <button
+    type="button"
+    className={'req-bucket-card bucket-completed'+(queueSection==='records'?' active':'')}
+    aria-pressed={queueSection==='records'}
+    onClick={()=>setQueueSection('records')}
+   >
+    <span className="req-bucket-label">{tr('सम्पन्न तथा प्रमाणीकरण अभिलेख','Verification & completed records')}</span>
+    <strong className="req-bucket-count">{allVerificationLogs.length}</strong>
+    <small className="req-bucket-meta">
+     {tr('बाँकी','Pending')}: {pendingVerificationLogs.length} · {tr('स्वीकृत','Approved')}: {approvedVerificationLogsCount} · {tr('अस्वीकृत','Rejected')}: {rejectedVerificationLogsCount}
+    </small>
+   </button>
+   <button
+    type="button"
+    className={'req-bucket-card bucket-pending'+(queueSection==='live'?' active':'')}
+    aria-pressed={queueSection==='live'}
+    onClick={()=>setQueueSection('live')}
+   >
+    <span className="req-bucket-label">{tr('बाँकी किसान अनुरोधहरू','Pending farmer requests')}</span>
+    <strong className="req-bucket-count">{requestBuckets.counts.pendingTotal}</strong>
+    <small className="req-bucket-meta">
+     {tr('प्रतीक्षामा','Waiting')}: {requestBuckets.counts.waiting} · {tr('जिम्मा लिइएको','Assigned')}: {requestBuckets.counts.assigned}
+    </small>
+   </button>
+  </div>
+  {queueSection==='records'?<section className="panel">
+   <div className="admin-period-chips" role="group" aria-label={tr('अभिलेख स्थिति','Record status')} style={{marginBottom:'.65rem'}}>
+    {(['all','pending','approved','rejected'] as const).map(k=>{
+     const cnt=k==='all'?allVerificationLogs.length:k==='pending'?pendingVerificationLogs.length:k==='approved'?approvedVerificationLogsCount:rejectedVerificationLogsCount
+     return <button key={k} type="button" className={status===k?'chip chosen':'chip'} aria-pressed={status===k} onClick={()=>setStatus(k)}>{t(k)} ({cnt})</button>
+    })}
+   </div>
+   <div className="filter-grid"><label>{t('search')}<input type="search" placeholder={tr('किसान, फोन वा ट्याग','Farmer, phone or tag')} value={queueSearch} onChange={e=>setQueueSearch(e.target.value)}/></label><label>{t('technician')}<select value={tech} onChange={e=>setTech(e.target.value)}><option value="all">{t('all')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select></label><label>{t('ward')}{wards}</label><label>{t('service')}<select value={type} onChange={e=>setType(e.target.value)}><option value="all">{t('all')}</option>{serviceTypes.map(k=><option key={k} value={k}>{t(k)}</option>)}</select></label><label>{t('status')}<select value={status} onChange={e=>setStatus(e.target.value)}>{['all','pending','approved','rejected'].map(k=><option key={k} value={k}>{t(k as 'all')}</option>)}</select></label><label>{tr('प्रमाण फिल्टर','Proof filter')}<select value={proofFilter} onChange={e=>setProofFilter(e.target.value as 'all'|'flagged'|'photo'|'historical')}><option value="all">{t('all')}</option><option value="flagged">{tr('स्थान फरक / शंकास्पद','Flagged / mismatch')}</option><option value="photo">{tr('तस्बिरसहित','With photo')}</option><option value="historical">{tr('ऐतिहासिक AI','Historical AI')}</option></select></label><label>{t('from')}<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{t('to')}<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
+   {table(rows)}
+  </section>:<section className="panel">
+   <div className="panel-head">
+    <div>
+     <h2><PhoneCall size={19}/> {tr('बाँकी किसान अनुरोधहरू','Pending farmer requests')} <span className="inline-count-pill">{livePendingRows.length}</span></h2>
+     <small className="panel-sub">{tr('प्राविधिकको प्रतीक्षामा वा सेवा चलिरहेको','Waiting for technician or visit in progress')}</small>
+    </div>
+    <div className="admin-period-chips" role="group" aria-label={tr('अनुरोध स्थिति','Pending request status')}>
+     <button type="button" className={liveFilter==='all'?'chip chosen':'chip'} aria-pressed={liveFilter==='all'} onClick={()=>setLiveFilter('all')}>{tr('सबै बाँकी','All pending')} ({requestBuckets.counts.pendingTotal})</button>
+     <button type="button" className={liveFilter==='waiting'?'chip chosen':'chip'} aria-pressed={liveFilter==='waiting'} onClick={()=>setLiveFilter('waiting')}>{tr('प्रतीक्षामा','Waiting')} ({requestBuckets.counts.waiting})</button>
+     <button type="button" className={liveFilter==='assigned'?'chip chosen':'chip'} aria-pressed={liveFilter==='assigned'} onClick={()=>setLiveFilter('assigned')}>{tr('जिम्मा लिइएको','Assigned')} ({requestBuckets.counts.assigned})</button>
+    </div>
+   </div>
+   <div className="table-scroll">
+    <table>
+     <thead>
+      <tr>
+       <th>{t('farmer')}</th>
+       <th>{t('technician')}</th>
+       <th>{t('ward')}</th>
+       <th>{t('service')}</th>
+       <th>{t('date')}</th>
+       <th>{t('status')}</th>
+       <th/>
+      </tr>
+     </thead>
+     <tbody>
+      {livePendingRows.map(req=>{
+       const f=state.farmers.find(x=>x.id===req.farmerId)
+       const assignedTech=req.acceptedByUserId?state.users.find(u=>u.id===req.acceptedByUserId):undefined
+       return <tr key={req.id}>
+        <td>{displayName(f,lang)}{req.animalTag?<small className="block">{req.animalTag}</small>:null}</td>
+        <td>{assignedTech?displayName(assignedTech,lang):(req.acceptedByName||tr('जिम्मा बाँकी','Not assigned yet'))}</td>
+        <td>{f?f.ward:'—'}</td>
+        <td>{t(req.serviceType)}</td>
+        <td>{req.requestedDate}<small className="block">{new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></td>
+        <td><span className={'status '+(req.status==='accepted'?'in-progress':'pending')}>{req.status==='accepted'?tr('बाँकी · जिम्मा लिइएको','Pending · Assigned'):tr('बाँकी · प्रतीक्षामा','Pending · Waiting')}</span></td>
+        <td><button type="button" className="secondary compact" onClick={()=>setReviewPendingReq(req)}>{t('review')}</button></td>
+       </tr>
+      })}
+     </tbody>
+    </table>
+    {!livePendingRows.length&&<Empty/>}
+   </div>
+  </section>}
+ </>}
  {page==='users'&&<>
   <section className="panel">
    <div className="row-between">
@@ -706,6 +790,12 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  {review&&(()=>{
   const reviewFarmer=state.farmers.find(f=>f.id===review.farmerId)
   const reviewTech=state.users.find(u=>u.id===review.userId)
+  const linkedReq=review.requestId?(state.technicianRequests||[]).find(r=>r.id===review.requestId):undefined
+  const farmerTel=buildTelHref(reviewFarmer?.phone)
+  const techPhone=reviewTech?.phone||linkedReq?.completedByPhone||linkedReq?.acceptedByPhone||''
+  const techTel=buildTelHref(techPhone)
+  const cleanFarmerNote=cleanRequestDisplayNote(review.notes,[t(review.type)])
+  const integrityFlags=(review.locationVerification?.integrity?.flags||[]).filter(f=>f!=='web_fallback_unverified_os')
   return <Modal drawer title={t('details')} onClose={()=>setReview(null)}><div className="detail-list">
    <Status status={review.status}/>
    <div className="admin-req-split">
@@ -713,17 +803,18 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      <span className="party-kicker">{tr('किसान','Farmer')}</span>
      <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(reviewFarmer,lang)}</span></p>
      <p className="party-row"><strong>{tr('ठेगाना','Address')}:</strong> <span>{reviewFarmer?`${t('ward')} ${reviewFarmer.ward}${reviewFarmer.tole?` · ${reviewFarmer.tole}`:''}`:'—'}</span></p>
-     <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {reviewFarmer?.phone?<a className="phone-link" href={`tel:${reviewFarmer.phone}`}>{reviewFarmer.phone}</a>:<span>—</span>}</p>
+     <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {farmerTel&&reviewFarmer?.phone?<a className="call-action-pill" href={farmerTel}><PhoneCall size={12}/> <span>{reviewFarmer.phone}</span></a>:<span>—</span>}</p>
      <p className="party-row"><strong>{tr('सेवा','Service')}:</strong> <span>{t(review.type)}{review.animalTag?` · ${review.animalTag}`:''}</span></p>
-     {review.notes&&<div className="party-note-box">{review.notes}</div>}
+     {cleanFarmerNote&&<div className="party-note-box">{cleanFarmerNote}</div>}
     </div>
     <div className="req-party-card party-tech">
      <span className="party-kicker">{tr('प्राविधिक','Technician')}</span>
-     <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(reviewTech,lang)}</span></p>
-     <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {reviewTech?.phone?<a className="phone-link" href={`tel:${reviewTech.phone}`}>{reviewTech.phone}</a>:<span>—</span>}</p>
+     <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(reviewTech,lang)||(linkedReq?.completedByName||linkedReq?.acceptedByName||'—')}</span></p>
+     <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {techTel&&techPhone?<a className="call-action-pill" href={techTel}><PhoneCall size={12}/> <span>{techPhone}</span></a>:<span>—</span>}</p>
      <p className="party-row"><strong>{tr('लाइसेन्स नं.','License no.')}:</strong> <span>{reviewTech?.licenseNumber||'—'}</span></p>
      <p className="party-row"><strong>{tr('टिपोट','Note')}:</strong> <span>{review.locationVerification?.problemNote||'—'}</span></p>
      {review.checkedOutAt&&<small>{tr('सम्पन्न समय','Completed')}: {checkoutTime(review.checkedOutAt,lang)}</small>}
+     {integrityFlags.length>0&&<p className="problem-note-line"><b>{tr('सुरक्षा संकेत','Alert')}:</b> {integrityFlags.map(f=>integrityFlagLabel(f,lang)).join(' · ')}</p>}
     </div>
    </div>
    {review.historical&&<><p>{lang==='ne'?'ऐतिहासिक सन्दर्भ':'Historical reference'} · {review.historical.reference}</p><p>{lang==='ne'?'नतिजा':'Outcome'} · {review.historical.outcome} · {review.historical.outcomeDate||'—'}</p></>}
@@ -744,8 +835,48 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      />
     :review.lat!==null&&review.lng!==null&&<MapPreview lat={review.lat} lng={review.lng} primaryLabel={tr('सेवा स्थान','Service location')} height={220}/>}
    {review.status==='pending'
-    ?<><ReasonChoices value={reason} onChange={setReason}/><label>{t('reason')}<textarea value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="inline-actions"><button className="primary" onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" disabled={!reason.trim()} onClick={()=>decide('rejected')}>{t('reject')}</button></div></>
-    :<p>{review.reason}</p>}
+    ?<><ReasonChoices value={reason} onChange={setReason}/><label>{tr('कारण / कैफियत (ऐच्छिक)','Reason / remarks (optional)')}<textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder={tr('ऐच्छिक: कारण लेख्नुहोस् वा खाली छोड्नुहोस्','Optional: enter a reason or leave blank')}/></label><div className="inline-actions"><button className="primary" onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" onClick={()=>decide('rejected')}>{t('reject')}</button></div></>
+    :review.status==='rejected'
+    ?<><p className="reason">{review.reason||tr('कारण बिना अस्वीकृत','Rejected without reason')}</p><small className="chart-caption">{tr('प्राविधिकले आवश्यक विवरण सुधार गरी पुनः समीक्षाको लागि पठाउन सक्छन्।','The technician can update the required details and re-request review.')}</small></>
+    :review.reason?<p>{review.reason}</p>:null}
+  </div></Modal>
+ })()}
+ {reviewPendingReq&&(()=>{
+  const rf=state.farmers.find(f=>f.id===reviewPendingReq.farmerId)
+  const rt=state.users.find(u=>u.id===reviewPendingReq.acceptedByUserId)
+  const fTel=buildTelHref(rf?.phone)
+  const tPhone=rt?.phone||reviewPendingReq.acceptedByPhone||''
+  const tTel=buildTelHref(tPhone)
+  const cleanNote=cleanRequestDisplayNote(reviewPendingReq.notes,[t(reviewPendingReq.serviceType)])
+  return <Modal drawer title={t('details')} onClose={()=>setReviewPendingReq(null)}><div className="detail-list">
+   <span className={'status '+(reviewPendingReq.status==='accepted'?'in-progress':'pending')}>
+    {reviewPendingReq.status==='accepted'?tr('बाँकी · जिम्मा लिइएको','Pending · Assigned'):tr('बाँकी · प्रतीक्षामा','Pending · Waiting')}
+   </span>
+   <div className="admin-req-split">
+    <div className="req-party-card party-farmer">
+     <span className="party-kicker">{tr('किसान','Farmer')}</span>
+     <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(rf,lang)}</span></p>
+     <p className="party-row"><strong>{tr('ठेगाना','Address')}:</strong> <span>{rf?`${t('ward')} ${rf.ward}${rf.tole?` · ${rf.tole}`:''}`:'—'}</span></p>
+     <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {fTel&&rf?.phone?<a className="call-action-pill" href={fTel}><PhoneCall size={12}/> <span>{rf.phone}</span></a>:<span>—</span>}</p>
+     <p className="party-row"><strong>{tr('सेवा','Service')}:</strong> <span>{t(reviewPendingReq.serviceType)}{reviewPendingReq.animalTag?` · ${reviewPendingReq.animalTag}`:''}</span></p>
+     {cleanNote&&<div className="party-note-box">{cleanNote}</div>}
+    </div>
+    <div className="req-party-card party-tech">
+     <span className="party-kicker">{tr('प्राविधिक','Technician')}</span>
+     <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{rt?displayName(rt,lang):(reviewPendingReq.acceptedByName||tr('जिम्मा बाँकी','Not assigned yet'))}</span></p>
+     <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {tTel&&tPhone?<a className="call-action-pill" href={tTel}><PhoneCall size={12}/> <span>{tPhone}</span></a>:<span>—</span>}</p>
+     <p className="party-row"><strong>{tr('लाइसेन्स नं.','License no.')}:</strong> <span>{rt?.licenseNumber||'—'}</span></p>
+     <small>{tr('अनुरोध समय','Requested')}: {reviewPendingReq.requestedDate} · {new Date(reviewPendingReq.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>
+    </div>
+   </div>
+   <MapPreview
+    lat={reviewPendingReq.applicantLocation.lat}
+    lng={reviewPendingReq.applicantLocation.lng}
+    radiusMeters={DEFAULT_HOUSE_AREA_RADIUS_METERS}
+    primaryLabel={tr('अनुरोध स्थान','Request location')}
+    height={240}
+   />
+   <p className="chart-caption">{tr('यो अनुरोध प्राविधिकले स्वीकार/सम्पन्न गर्न बाँकी छ। सम्पन्न भएपछि यही प्रमाणीकरण कक्षमा समीक्षा र स्वीकृति/अस्वीकृति गर्न सकिन्छ।','This request is awaiting technician acceptance or completion. Once completed, it can be approved or rejected here in the Verification queue.')}</p>
   </div></Modal>
  })()}
  {userModal&&<UserModal user={userModal} onClose={()=>setUserModal(null)}/>}

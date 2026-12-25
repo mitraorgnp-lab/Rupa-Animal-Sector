@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {BellRing,Check,CircleCheck,CircleX,Lock,MapPin,PhoneCall,ShieldAlert,ShieldBan,PawPrint,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
+import {BellRing,Check,CircleCheck,CircleX,Lock,MapPin,PhoneCall,RotateCcw,ShieldAlert,ShieldBan,PawPrint,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
 import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
@@ -21,6 +21,7 @@ import {
  isApprovedRequest,
  isPendingAdminApproval,
  partitionAdminRequests,
+ resubmitRejectedRequest,
  reviewCompletedRequest,
  sortRequestsFifo,
  tryAcceptRequestAtomic,
@@ -314,6 +315,60 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
  const [completionNotes,setCompletionNotes]=useState<Record<string,string>>({})
  const [adminNotes,setAdminNotes]=useState<Record<string,string>>({})
  const [mapOverrides,setMapOverrides]=useState<Record<string,boolean>>({})
+ const [resubmitReqId,setResubmitReqId]=useState<string|null>(null)
+ const [resubmitNote,setResubmitNote]=useState('')
+ const [resubmitPoint,setResubmitPoint]=useState<VerifiedGeoPoint|null>(null)
+ const [resubmitGpsBusy,setResubmitGpsBusy]=useState(false)
+ const [resubmitError,setResubmitError]=useState('')
+
+ async function captureResubmitGps(){
+  if(resubmitGpsBusy)return
+  setResubmitGpsBusy(true)
+  setResubmitError('')
+  try{
+   const res=await captureCurrentLocation()
+   if(!res.ok){
+    setResubmitError(geolocationErrorMessage(res.reason,lang))
+    return
+   }
+   setResubmitPoint(res.point)
+  }finally{
+   setResubmitGpsBusy(false)
+  }
+ }
+
+ function handleResubmitRequest(req:TechnicianRequest){
+  const trimmed=resubmitNote.trim()
+  if(!trimmed){
+   setResubmitError(tr('पुनः पठाउनुअघि आवश्यक विवरण वा टिपोट लेख्नुहोस्।','Please enter the updated note or required details before resubmitting.'))
+   return
+  }
+  const nowIso=new Date().toISOString()
+  const result=resubmitRejectedRequest(req,activeUserId,resubmitPoint,nowIso,{
+   problemNote:trimmed,
+   ...(resubmitPoint?{integrity:resubmitPoint.integrity}:{}),
+   priorCompletions:state.technicianRequests||[]
+  })
+  if(!result.ok){
+   setResubmitError(result.reason==='mock_location_detected'
+    ?tr('नक्कली GPS भेटियो। कृपया वास्तविक GPS प्रयोग गर्नुहोस्।','Mock GPS detected. Please use a real GPS reading.')
+    :tr('पुनः पठाउन सकिएन। विवरण जाँच गरी पुनः प्रयास गर्नुहोस्।','Could not resubmit. Check the details and try again.'))
+   return
+  }
+  setState(s=>({
+   ...s,
+   technicianRequests:(s.technicianRequests||[]).map(item=>item.id===req.id?result.request:item),
+   logs:s.logs.map(l=>l.id===req.linkedLogId||l.requestId===req.id
+    ?{...l,status:'pending' as const,reason:'',notes:trimmed,...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})}
+    :l)
+  }))
+  broadcastWorkspaceUpdate('state')
+  setResubmitReqId(null)
+  setResubmitNote('')
+  setResubmitPoint(null)
+  setResubmitError('')
+  notify(tr('अनुरोध पुनः समीक्षाको लागि प्रशासनमा पठाइयो।','Re-submitted for admin review.'))
+ }
 
  useEffect(()=>{
   if(mode==='technician'&&myAccepted.length===0&&techTab==='completed_tab'){
@@ -1018,6 +1073,36 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
         </div>
         {req.completionProblemNote&&<p className="problem-note-line"><b>{tr('टिपोट','Note')}:</b> {req.completionProblemNote}</p>}
         {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
+        {rejected&&!req.adminReviewNote&&<p className="problem-note-line">{tr('कारण बिना अस्वीकृत — विवरण सुधार गरी पुनः पठाउनुहोस्।','Rejected without reason — update the details and re-request.')}</p>}
+        {rejected&&(resubmitReqId===req.id?<div className="tick-complete-area">
+         <label className="completion-note-field">
+          <span>{tr('सुधारिएको विवरण / टिपोट (अनिवार्य)','Updated details / technician note (required)')}</span>
+          <textarea
+           rows={2}
+           value={resubmitNote}
+           onChange={e=>{setResubmitNote(e.target.value);if(resubmitError)setResubmitError('')}}
+           placeholder={tr('प्रशासनले मागेको आवश्यक विवरण वा सुधारिएको जानकारी लेख्नुहोस्','Enter the required correction, service details, or explanation')}
+          />
+         </label>
+         <div className="inline-actions req-compact-actions">
+          <button type="button" className="secondary compact" disabled={resubmitGpsBusy} onClick={()=>void captureResubmitGps()}>
+           <MapPin size={14}/> {resubmitGpsBusy?tr('GPS लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ GPS (ऐच्छिक)','Fresh GPS (optional)')}
+          </button>
+         </div>
+         {resubmitError&&<p className="field-error" role="alert">{resubmitError}</p>}
+         <div className="inline-actions req-compact-actions">
+          <button type="button" className="primary compact" onClick={()=>handleResubmitRequest(req)}>
+           <RotateCcw size={15}/> {tr('पुनः समीक्षाको लागि पठाउनुहोस्','Resubmit for admin review')}
+          </button>
+          <button type="button" className="secondary compact" onClick={()=>{setResubmitReqId(null);setResubmitError('')}}>
+           {t('cancel')}
+          </button>
+         </div>
+        </div>:<div className="inline-actions req-compact-actions">
+         <button type="button" className="primary compact" onClick={()=>{setResubmitReqId(req.id);setResubmitNote(req.completionProblemNote||'');setResubmitPoint(null);setResubmitError('')}}>
+          <RotateCcw size={15}/> {tr('सुधार गरी पुनः पठाउनुहोस्','Update & re-request')}
+         </button>
+        </div>)}
        </div>}
        {showTechMap&&<MapPreview
         lat={req.applicantLocation.lat}

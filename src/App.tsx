@@ -1,5 +1,5 @@
 import React,{lazy,Suspense,useEffect,useState} from 'react'
-import {Home,FileText,Users,UserRound,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck,CalendarClock,Download,PawPrint,Stethoscope} from 'lucide-react'
+import {Home,FileText,Users,UserRound,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,UserCheck,CalendarClock,Download,PawPrint,Stethoscope} from 'lucide-react'
 import {StoreProvider,useApp,displayName,id as newId} from './ui/store'
 import {HeaderSyncControl,LanguageSwitch,Modal,SyncBar} from './ui/common'
 import {ErrorBoundary} from './ui/ErrorBoundary'
@@ -16,7 +16,7 @@ import {TechnicianWardAlerts} from './ui/TechnicianWardAlerts'
 import {useLocalToday} from './ui/useLocalToday'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'logs'|'register'|'profile'
-type AdminPage='overview'|'requests'|'probable'|'technicians'|'queue'|'users'|'reports'
+type AdminPage='overview'|'probable'|'technicians'|'queue'|'users'|'reports'
 const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=>({default:module.SupabaseAccessGate})))
 const FieldScreen=lazy(()=>import('./ui/FieldScreen').then(m=>({default:m.FieldScreen})))
 const AdminScreen=lazy(()=>import('./ui/AdminScreen').then(m=>({default:m.AdminScreen})))
@@ -24,14 +24,13 @@ const FarmerScreen=lazy(()=>import('./ui/FarmerScreen').then(m=>({default:m.Farm
 const WorkspaceStart=lazy(()=>import('./ui/WorkspaceStart').then(m=>({default:m.WorkspaceStart})))
 const fieldNav=[['home',Home],['logs',FileText],['register',Users],['profile',UserRound]] as const
 const farmerNav=[['home',Home,'home'],['animals',PawPrint,'myHerd'],['technicians',Stethoscope,'wardTechs'],['profile',UserRound,'profile']] as const
-const adminNav=[['overview',LayoutDashboard],['requests',PhoneCall],['probable',CalendarClock],['technicians',UserCheck],['queue',ClipboardCheck],['users',Users],['reports',ChartNoAxesCombined]] as const
+const adminNav=[['overview',LayoutDashboard],['queue',ClipboardCheck],['probable',CalendarClock],['technicians',UserCheck],['users',Users],['reports',ChartNoAxesCombined]] as const
 function Shell(){
  const {state,setState,t,lang,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
  const linkedReqIds=new Set(state.logs.map(l=>l.requestId).filter(Boolean))
  const logIdSet=new Set(state.logs.map(l=>l.id))
  const pendingCompletedRequests=(state.technicianRequests||[]).filter(r=>isPendingAdminApproval(r)&&!linkedReqIds.has(r.id)&&(!r.linkedLogId||!logIdSet.has(r.linkedLogId))).length
  const pendingApprovals=state.logs.filter(l=>l.status==='pending').length+pendingCompletedRequests
- const activeTechRequests=(state.technicianRequests||[]).filter(r=>r.status==='pending'||r.status==='accepted'||isPendingAdminApproval(r)).length
  const pendingTechAccounts=state.users.filter(u=>u.role==='technician'&&!u.active).length
  const today=useLocalToday()
  const probableDueCount=buildProbableHistoryEntries({
@@ -80,7 +79,7 @@ function Shell(){
   }
  },[shared,profile,path,root])
  const segment=path.startsWith(root+'/')?path.split('/')[2]||'':''
- const resolvedAdminSegment=segment==='approvals'?'technicians':segment==='directory'?'users':segment
+ const resolvedAdminSegment=segment==='approvals'?'technicians':segment==='directory'?'users':segment==='requests'?'queue':segment
  const fieldPage:FieldPage=fieldNav.some(([k])=>k===segment)?segment as FieldPage:'home'
  const farmerPage:FarmerPage=farmerNav.some(([k])=>k===segment)?segment as FarmerPage:'home'
  const adminPage:AdminPage=adminNav.some(([k])=>k===resolvedAdminSegment)?resolvedAdminSegment as AdminPage:'overview'
@@ -144,7 +143,7 @@ function Shell(){
   </div>
  </header>
  <SyncBar/>
- {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='probable'&&probableDueCount>0&&<em className="nav-badge">{probableDueCount}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='users'&&pendingFarmerApps>0&&<em className="nav-badge">{pendingFarmerApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}{!standalone&&<button type="button" title={t('install')} onClick={()=>void handleInstallClick()}><Download size={21}/><span>{t('install')}</span></button>}</aside></>}
+ {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='probable'&&probableDueCount>0&&<em className="nav-badge">{probableDueCount}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='users'&&pendingFarmerApps>0&&<em className="nav-badge">{pendingFarmerApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}{!standalone&&<button type="button" title={t('install')} onClick={()=>void handleInstallClick()}><Download size={21}/><span>{t('install')}</span></button>}</aside></>}
  {!admin&&!farmer&&<TechnicianWardAlerts onOpenRequests={()=>navigate('/field')} showOpenButton={fieldPage!=='home'}/>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
  <ErrorBoundary key={path} lang={lang} compact><Suspense fallback={<div className="screen-loading" role="status">{tr('पृष्ठ खुल्दैछ…','Loading view…')}</div>}>
