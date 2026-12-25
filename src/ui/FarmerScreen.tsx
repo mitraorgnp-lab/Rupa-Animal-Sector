@@ -17,7 +17,7 @@ import {buildTelHref} from '../lib/technicianRequests'
 import {AiDateSummary} from './AiDateSummary'
 import {ProbableHistoryPanel} from './ProbableHistoryPanel'
 import {ProfileAvatar} from './ProfileAvatar'
-import {FarmerCallPanel} from './TechnicianCallPanel'
+import {FarmerServiceExplorer} from './FarmerServiceExplorer'
 
 export type FarmerPage='home'|'animals'|'technicians'|'profile'
 
@@ -347,7 +347,7 @@ export function FarmerScreen({
   </section>
 
   <div id="farmer-call-section">
-   {farmerId?<FarmerCallPanel farmerId={farmerId}/>:<Empty/>}
+   {farmerId?<FarmerServiceExplorer farmerId={farmerId}/>:<Empty/>}
   </div>
   {farmerId&&<ProbableHistoryPanel mode="farmer" farmerId={farmerId}/>}
   {!shared&&<p className="chart-caption">{tr('यो स्थानीय प्रदर्शन कार्यक्षेत्र हो।','This view uses local browser demonstration records.')}</p>}
