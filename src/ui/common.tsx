@@ -5,9 +5,9 @@ import type {LogStatus} from '../data/records'
 import type {Change} from '../lib/workspaceChanges'
 import type {Word} from './strings'
 import {motion} from 'motion/react'
-export function Modal({title,children,onClose,drawer=false,expandable=false}:{title:string;children:React.ReactNode;onClose:()=>void;drawer?:boolean;expandable?:boolean}){
+export function Modal({title,children,onClose,drawer=false,expandable=false,defaultExpanded=false}:{title:string;children:React.ReactNode;onClose:()=>void;drawer?:boolean;expandable?:boolean;defaultExpanded?:boolean}){
  const {t,lang}=useApp()
- const [expanded,setExpanded]=useState(false)
+ const [expanded,setExpanded]=useState(defaultExpanded)
  const toggleLabel=expanded?(lang==='ne'?'सङ्कुचित गर्नुहोस्':'Collapse'):(lang==='ne'?'विस्तार गर्नुहोस्':'Expand')
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[onClose])
  const modalClass='modal '+(drawer?'review-drawer'+(expanded?' review-drawer-expanded':''):(expanded?'modal-expanded':''))

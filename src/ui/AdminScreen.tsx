@@ -905,7 +905,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   const pastNote=(review.previousNote||linkedReq?.previousCompletionNote||'').trim()
   const resubmittedAt=review.resubmittedAt||linkedReq?.resubmittedAt
   const latestTechNote=(review.locationVerification?.problemNote||linkedReq?.completionProblemNote||review.notes||'').trim()
-  return <Modal drawer expandable title={t('details')} onClose={()=>setReview(null)}><div className="detail-list">
+  return <Modal drawer expandable defaultExpanded title={t('details')} onClose={()=>setReview(null)}><div className="detail-list">
    <Status status={review.status}/>
    {(pastRejectionReason||resubmittedAt)&&<section className="resubmission-history-box" aria-label={tr('पुनः अनुरोध विवरण','Resubmission history')}>
     <div className="row-between">
@@ -980,7 +980,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   const tPhone=rt?.phone||reviewPendingReq.acceptedByPhone||''
   const tTel=buildTelHref(tPhone)
   const cleanNote=cleanRequestDisplayNote(reviewPendingReq.notes,[t(reviewPendingReq.serviceType)])
-  return <Modal drawer expandable title={t('details')} onClose={()=>setReviewPendingReq(null)}><div className="detail-list">
+  return <Modal drawer expandable defaultExpanded title={t('details')} onClose={()=>setReviewPendingReq(null)}><div className="detail-list">
    <span className={'status '+(reviewPendingReq.status==='accepted'?'in-progress':'pending')}>
     {reviewPendingReq.status==='accepted'?tr('बाँकी · जिम्मा लिइएको','Pending · Assigned'):tr('बाँकी · प्रतीक्षामा','Pending · Waiting')}
    </span>
