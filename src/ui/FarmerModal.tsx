@@ -38,10 +38,26 @@ export function FarmerModal({existing,linkedUser,onClose,onAdded}:{existing?:Far
  const [newBreed,setNewBreed]=useState('')
  const [newAge,setNewAge]=useState('')
  const [busy,setBusy]=useState(false)
+ const [farmerConsent,setFarmerConsent]=useState(false)
+ const [registerBusy,setRegisterBusy]=useState(false)
  const [error,setError]=useState('')
 
  const strength=checkPasswordStrength(password)
  const existingTags=new Set((existing?.animals||[]).map(tag=>tag.trim().toLowerCase()))
+
+ async function registerWithFarmerConsent(){
+  if(!existing||!client||!shared||!farmerConsent||registerBusy)return
+  setRegisterBusy(true)
+  try{
+   const {error}=await client.rpc('register_farmer_animal',{p_farmer_id:existing.id,p_species:newSpecies,p_farmer_consent:true})
+   if(error)throw error
+   await shared.refresh()
+   setFarmerConsent(false)
+   notify(tr('किसानको सहमतिमा पशु स्थायी रूपमा दर्ता भयो।','Animal permanently registered with farmer consent.'))
+  }catch{
+   setError(tr('पशु दर्ता हुन सकेन। अनुमति र इन्टरनेट जाँच्नुहोस्।','Animal registration failed. Check permissions and connection.'))
+  }finally{setRegisterBusy(false)}
+ }
 
  function addAnimal(){
   const tag=newTag.trim()
@@ -348,6 +364,12 @@ export function FarmerModal({existing,linkedUser,onClose,onAdded}:{existing?:Far
      />
     </div>
    </fieldset>}
+   {user?.role==='technician'&&existing&&shared&&<div className="animal-assisted-register">
+    <label className="consent-check"><input type="checkbox" checked={farmerConsent} onChange={e=>setFarmerConsent(e.target.checked)}/><span>{tr('किसानबाट स्थायी पशु दर्ताको स्पष्ट सहमति लिएको छु।','I have obtained the farmer’s explicit consent for permanent animal registration.')}</span></label>
+    <button type="button" className="secondary full" disabled={!farmerConsent||registerBusy} onClick={()=>void registerWithFarmerConsent()}>
+     <Plus size={16}/>{registerBusy?tr('दर्ता हुँदैछ…','Registering…'):tr('छानिएको पशु किसानको नाममा दर्ता गर्नुहोस्','Register selected animal for farmer')}
+    </button>
+   </div>}
    {error&&<p className="reason full" role="alert">{error}</p>}
    <button className="primary full" type="submit" disabled={busy}>
     {busy?tr('सुरक्षित हुँदैछ…','Saving…'):t('save')}
