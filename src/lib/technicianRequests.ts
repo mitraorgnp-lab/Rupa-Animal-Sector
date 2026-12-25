@@ -92,6 +92,7 @@ export type AcceptRequestResult=
 
 export type CompleteRequestFailureReason=
  |'not_pending'
+ |'not_rejected'
  |'assigned_to_other'
  |'missing_problem_note'
  |'mock_location_detected'
@@ -104,7 +105,7 @@ export type CompleteRequestResult=
 
 export type ReviewRequestResult=
  |{ok:true;request:TechnicianRequest}
- |{ok:false;reason:'not_completed'|'missing_reason'}
+ |{ok:false;reason:'not_completed'}
 
 export function clampHouseRadius(_radius?:number|null):number{
  return DEFAULT_HOUSE_AREA_RADIUS_METERS
@@ -382,7 +383,6 @@ export function reviewCompletedRequest(
 ):ReviewRequestResult{
  if(request.status!=='completed')return {ok:false,reason:'not_completed'}
  const trimmed=note.trim()
- if(decision==='rejected'&&!trimmed)return {ok:false,reason:'missing_reason'}
  return {
   ok:true,
   request:{
@@ -392,6 +392,76 @@ export function reviewCompletedRequest(
    adminReviewedByUserId:adminUserId,
    adminReviewedAt:reviewedAt,
    adminReviewNote:trimmed
+  }
+ }
+}
+
+export function resubmitRejectedRequest(
+ request:TechnicianRequest,
+ technicianUserId:string,
+ completionPoint:GeoPoint|null|undefined,
+ submittedAt:string,
+ options:{
+  problemNote:string
+  integrity?:LocationIntegrity
+  priorCompletions?:PriorCompletionSample[]
+ }
+):CompleteRequestResult{
+ if(request.status!=='completed'||request.approvalStatus!=='rejected'){
+  return {ok:false,reason:'not_rejected'}
+ }
+ if(request.completedByUserId!==technicianUserId&&request.acceptedByUserId!==technicianUserId){
+  return {ok:false,reason:'assigned_to_other'}
+ }
+ const hasFreshPoint=Boolean(completionPoint&&isValidCoordinates(completionPoint))
+ const freshCleanPoint=hasFreshPoint&&completionPoint
+  ?{
+    lat:completionPoint.lat,
+    lng:completionPoint.lng,
+    accuracy:completionPoint.accuracy!=null&&Number.isFinite(completionPoint.accuracy)&&completionPoint.accuracy>=0
+     ?Math.round(completionPoint.accuracy*10)/10
+     :null
+   }
+  :undefined
+ const enrichedIntegrity=options.integrity
+  ?enrichIntegrityWithHistory(
+    options.integrity,
+    technicianUserId,
+    freshCleanPoint,
+    submittedAt,
+    options.priorCompletions||[]
+   )
+  :request.completionIntegrity
+ if(isSpoofedIntegrity(enrichedIntegrity)){
+  return {ok:false,reason:'mock_location_detected',integrity:enrichedIntegrity}
+ }
+ const note=(options.problemNote||'').trim()
+ if(!note){
+  return {ok:false,reason:'missing_problem_note',integrity:enrichedIntegrity}
+ }
+ const nextPoint=freshCleanPoint??request.completionLocation
+ const check=verifyCompletionLocation(request.applicantLocation,nextPoint)
+ const nextLocationStatus:CompletionLocationStatus=hasFreshPoint
+  ?(check.allowed?'verified':'out_of_range_override')
+  :(request.completionLocationStatus||(nextPoint?'out_of_range_override':'gps_unavailable_override'))
+ const {adminReviewedByUserId:_by,adminReviewedAt:_at,...rest}=request
+ return {
+  ok:true,
+  check,
+  integrity:enrichedIntegrity,
+  request:{
+   ...rest,
+   status:'completed',
+   completedByUserId:technicianUserId,
+   completedAt:submittedAt,
+   ...(nextPoint?{completionLocation:nextPoint}:{}),
+   ...(hasFreshPoint&&check.distanceMeters!==null?{completionDistanceMeters:check.distanceMeters}:{}),
+   completionLocationStatus:nextLocationStatus,
+   completionProblemNote:note,
+   approvalStatus:'pending',
+   autoApproved:false,
+   adminReviewNote:'',
+   ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{})
   }
  }
 }

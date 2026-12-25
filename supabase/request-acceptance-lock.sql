@@ -121,7 +121,7 @@ begin
   if coalesce((new.completion_integrity->>'isMockOs')::boolean, false) or coalesce(new.completion_integrity->>'riskLevel', '') = 'spoofed' then
    raise exception 'Mock or spoofed GPS location detected for request %', new.id;
   end if;
-  if (tg_op = 'INSERT' or old.status is distinct from 'completed') and length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
+  if (tg_op = 'INSERT' or old.status is distinct from 'completed' or old.approval_status = 'rejected') and length(trim(coalesce(new.completion_problem_note, ''))) = 0 then
    raise exception 'A technician note is required when completing request %', new.id;
   end if;
   new.completed_at := coalesce(new.completed_at, now());
@@ -483,8 +483,7 @@ begin
     buffalo_probable_max_days=coalesce((x->'aiProbableRange'->>'buffaloMaxDays')::int,buffalo_probable_max_days);
   when 'service' then perform rupa_private.save_service(me,x,operation,offline);
   when 'decision' then
-   if me.role<>'admin' or x->>'status' not in ('approved','rejected') or
-     (x->>'status'='rejected' and nullif(trim(x->>'reason'),'') is null)
+   if me.role<>'admin' or x->>'status' not in ('approved','rejected')
    then raise exception 'Invalid review'; end if;
    update public.service_logs set status=(x->>'status')::public.log_status,admin_remarks=nullif(trim(x->>'reason'),''),
     verified_by=me.id,verified_at=now(),revision=operation
@@ -528,10 +527,10 @@ begin
     if not found then raise exception 'Already assigned to another technician'; end if;
    elsif me.role='technician' and c.id is not null and x->>'status'='completed' and exists(
       select 1 from public.farmers where id=fid and ward_no=any(me.assigned_wards)) then
-    if c.status='cancelled' or c.status='completed' then
+    if c.status='cancelled' or (c.status='completed' and coalesce(c.approval_status,'')<>'rejected') then
      raise exception 'Call changed';
     end if;
-    if c.accepted_by is not null and c.accepted_by<>me.id then
+    if (c.accepted_by is not null and c.accepted_by<>me.id) or (c.completed_by is not null and c.completed_by<>me.id) then
      raise exception 'Assigned to another technician';
     end if;
     loc:=x->'completionLocation'; info:=coalesce(nullif(x->'completionIntegrity','null'),'{}');
@@ -539,27 +538,47 @@ begin
       then raise exception 'Android app required'; end if;
     if coalesce((info->>'mockAppEnabled')::boolean,false) or (info->>'playIntegrityPassed')::boolean=false
       then raise exception 'Invalid location integrity'; end if;
-    update public.technician_requests
-    set status='completed',
-        accepted_by=coalesce(c.accepted_by,me.id),
-        accepted_at=coalesce(c.accepted_at,now()),
-        completed_by=me.id,
-        completed_at=now(),
-        completion_lat=(loc->>'lat')::float8,
-        completion_lng=(loc->>'lng')::float8,
-        completion_accuracy_m=(loc->>'accuracy')::float8,
-        permitted_radius_m=cfg.radius,
-        completion_location_source=info->>'source',
-        completion_integrity=info,
-        completion_problem_note=nullif(trim(coalesce(x->>'completionProblemNote','')),''),
-        approval_status=null,
-        auto_approved=false,
-        revision=operation
-    where id=key_id;
-   elsif me.role='admin' and c.id is not null and c.status='completed' and x->>'approvalStatus' in ('approved','rejected') then
-    if x->>'approvalStatus'='rejected' and nullif(trim(coalesce(x->>'adminReviewNote','')),'') is null then
-     raise exception 'Reason required when rejecting';
+    if c.status='completed' and c.approval_status='rejected' then
+     update public.technician_requests
+     set status='completed',
+         accepted_by=coalesce(c.accepted_by,me.id),
+         accepted_at=coalesce(c.accepted_at,now()),
+         completed_by=me.id,
+         completed_at=now(),
+         completion_lat=case when loc is not null and jsonb_typeof(loc)='object' and (loc->>'lat') is not null then (loc->>'lat')::float8 else c.completion_lat end,
+         completion_lng=case when loc is not null and jsonb_typeof(loc)='object' and (loc->>'lng') is not null then (loc->>'lng')::float8 else c.completion_lng end,
+         completion_accuracy_m=case when loc is not null and jsonb_typeof(loc)='object' and (loc->>'lat') is not null then (loc->>'accuracy')::float8 else c.completion_accuracy_m end,
+         permitted_radius_m=cfg.radius,
+         completion_location_source=coalesce(info->>'source',c.completion_location_source),
+         completion_integrity=case when info='{}'::jsonb then c.completion_integrity else info end,
+         completion_problem_note=nullif(trim(coalesce(x->>'completionProblemNote','')),''),
+         approval_status='pending',
+         auto_approved=false,
+         admin_reviewed_by=null,
+         admin_reviewed_at=null,
+         admin_review_note=null,
+         revision=operation
+     where id=key_id;
+    else
+     update public.technician_requests
+     set status='completed',
+         accepted_by=coalesce(c.accepted_by,me.id),
+         accepted_at=coalesce(c.accepted_at,now()),
+         completed_by=me.id,
+         completed_at=now(),
+         completion_lat=(loc->>'lat')::float8,
+         completion_lng=(loc->>'lng')::float8,
+         completion_accuracy_m=(loc->>'accuracy')::float8,
+         permitted_radius_m=cfg.radius,
+         completion_location_source=info->>'source',
+         completion_integrity=info,
+         completion_problem_note=nullif(trim(coalesce(x->>'completionProblemNote','')),''),
+         approval_status=null,
+         auto_approved=false,
+         revision=operation
+     where id=key_id;
     end if;
+   elsif me.role='admin' and c.id is not null and c.status='completed' and x->>'approvalStatus' in ('approved','rejected') then
     update public.technician_requests
     set approval_status=x->>'approvalStatus',
         auto_approved=false,

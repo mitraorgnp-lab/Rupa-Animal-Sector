@@ -81,7 +81,7 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
  assert.equal((await snapshot()).logs.length,0)
  assert.equal((await db.query('select * from storage.objects')).rows.length,0)
  await login(admin)
- const reject=cmd('decision',{...saved,status:'rejected',reason:'Fix'})
+ const reject=cmd('decision',{...saved,status:'rejected',reason:''})
  await send(admin,[reject])
  await assert.rejects(send(admin,[reject]),/changed/)
  await login(tech)
@@ -269,11 +269,29 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  assert.equal(doneReq2.autoApproved,false)
  assert.equal(doneReq2.completionProblemNote,'Completed after returning home')
 
- // Admin sees pending req2 and manually approves it
+ // Admin sees pending req2, rejects it with NO reason, technician resubmits it, and Admin approves it
  await login(admin)
  const adminReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
  assert.equal(adminReq2.approvalStatus,'pending')
- await send(admin,[cmd('call',{...adminReq2,approvalStatus:'approved',adminReviewNote:'Verified by phone with farmer'})])
+ await send(admin,[cmd('call',{...adminReq2,approvalStatus:'rejected',adminReviewNote:''})])
+ const rejectedReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
+ assert.equal(rejectedReq2.approvalStatus,'rejected')
+ assert.equal(rejectedReq2.adminReviewNote,null)
+
+ // Owning technician (tech2) resubmits rejected req2 with updated note -> back to pending manual review
+ await login(tech2)
+ const tech2RejView=(await snapshot()).technicianRequests.find(r=>r.id===req2)
+ await send(tech2,[cmd('call',{...tech2RejView,status:'completed',completionProblemNote:'Re-checked with farmer and added details',completionLocation:null,completionIntegrity:{source:'web_browser',riskLevel:'unverified_web',flags:[]}})])
+ const resubmittedReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
+ assert.equal(resubmittedReq2.approvalStatus,'pending')
+ assert.equal(resubmittedReq2.autoApproved,false)
+ assert.equal(resubmittedReq2.adminReviewNote,null)
+ assert.equal(resubmittedReq2.completionProblemNote,'Re-checked with farmer and added details')
+
+ // Admin reviews resubmitted req2 again and approves it
+ await login(admin)
+ const adminReq2Again=(await snapshot()).technicianRequests.find(r=>r.id===req2)
+ await send(admin,[cmd('call',{...adminReq2Again,approvalStatus:'approved',adminReviewNote:'Verified by phone with farmer'})])
  const approvedReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
  assert.equal(approvedReq2.approvalStatus,'approved')
  assert.equal(approvedReq2.adminReviewNote,'Verified by phone with farmer')

@@ -88,8 +88,7 @@ begin
     android_only=coalesce((x->>'android')::boolean,android_only);
   when 'service' then perform rupa_private.save_service(me,x,operation,offline);
   when 'decision' then
-   if me.role<>'admin' or x->>'status' not in ('approved','rejected') or
-     (x->>'status'='rejected' and nullif(trim(x->>'reason'),'') is null)
+   if me.role<>'admin' or x->>'status' not in ('approved','rejected')
    then raise exception 'Invalid review'; end if;
    update public.service_logs set status=(x->>'status')::public.log_status,admin_remarks=nullif(trim(x->>'reason'),''),
     verified_by=me.id,verified_at=now(),revision=operation
