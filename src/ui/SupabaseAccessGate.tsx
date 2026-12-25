@@ -18,7 +18,7 @@ function isAccessRole(value:unknown):value is AccessProfile['role']{
 
 export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const client=supabase
- const resetting=/^\/admin\/reset-password\/?$/.test(location.pathname)
+ const resetting=/^\/(?:admin\/)?reset-password\/?$/.test(location.pathname)
  const [lang,setLang]=useState<'ne'|'en'>('en')
  const [status,setStatus]=useState<AccessStatus>(()=>client?'loading':'signed_out')
  const [profile,setProfile]=useState<AccessProfile|null>(null)
@@ -116,7 +116,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
   <div className="portal-container">
    {/* Left Section: Dark green municipal branding card with transparent Rupa Gaupalika Wards 1–7 map */}
    <section className="portal-left-panel" aria-label={text('Project branding and welcome','परियोजना परिचय र स्वागत')}>
-    <img className="portal-map-backdrop" src="/rupa-map.png" alt="" aria-hidden="true"/>
+    <img className="portal-map-backdrop" src="/images/milk-collection.webp" alt="" aria-hidden="true"/>
     <div className="portal-brand-top">
      <img className="portal-logo" src="/rupa-logo.png" alt={text('Rupa Rural Municipality logo','रूपा गाउँपालिकाको लोगो')}/>
      <div>
