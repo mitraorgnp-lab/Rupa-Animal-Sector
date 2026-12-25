@@ -540,11 +540,23 @@ tbody tr:hover{background:#f8fbf9}
 .kpi-clay:hover{border-color:#edb8a0}
 .kpi-gold:hover{border-color:#e4c97e}
 
-/* Explicit KPI Grid Columns (fixes .field-app .kpi-grid specificity override) */
-.admin-kpis,.field-app .kpi-grid.tech-kpis,.tech-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:0}
+/* Explicit KPI Grid Columns (Technician always 2:2:2 boxes; Admin 2->3) */
+.admin-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:0}
+.field-app .kpi-grid.tech-kpis,.tech-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:0}
 @media(min-width:1080px){.admin-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(min-width:960px){.field-app .kpi-grid.tech-kpis,.tech-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:560px){.admin-kpis,.field-app .kpi-grid.tech-kpis,.tech-kpis{grid-template-columns:1fr}}
+@media(max-width:560px){
+ .admin-kpis{grid-template-columns:1fr}
+ .field-app .kpi-grid.tech-kpis,.tech-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.52rem}
+ .tech-kpis .kpi{padding:.68rem .72rem;min-height:94px;gap:.16rem;border-radius:12px}
+ .tech-kpis .kpi svg{width:16px;height:16px;padding:.34rem;border-radius:8px}
+ .tech-kpis .kpi small{font-size:.73rem}
+ .tech-kpis .kpi strong{font-size:1.18rem}
+ .tech-kpis .kpi-link-foot{font-size:.69rem;padding-top:.28rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+.tech-banner-compact{padding:.62rem .8rem;gap:.38rem}
+.tech-period-toolbar{margin-top:.22rem;padding-top:.45rem}
+.tech-period-toolbar .admin-period-chips{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.tech-period-toolbar .admin-period-chips .chip{justify-content:center;padding:0 .28rem;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Panel Headers */
 .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.55rem .9rem;flex-wrap:wrap;margin-bottom:.68rem}
@@ -840,8 +852,8 @@ tbody tr:hover{background:#f8fbf9}
  .topbar{flex-wrap:wrap;padding:.42rem .7rem;gap:.38rem}
  .topbar-brand-row{width:100%;height:40px}
  .header-actions{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%;height:34px;gap:.3rem}
- .header-actions>.role-context-pill{justify-self:start;width:72px;height:32px;padding:0;justify-content:center}
- .header-actions>.role-context-pill b{width:64px;min-width:64px;padding:.14rem 0;font-size:.72rem}
+ .header-actions>.role-context-pill{justify-self:start;width:86px;height:32px;padding:0;justify-content:center}
+ .header-actions>.role-context-pill b{width:78px;min-width:78px;padding:.14rem 0;font-size:.7rem}
  .header-actions>.language-switch{justify-self:center}
  .header-actions>.header-right-btns{justify-self:end;gap:.26rem}
  .header-right-btns>button.secondary{width:auto;min-width:74px;max-width:96px;height:32px;min-height:32px;padding:0 .5rem;font-size:.74rem}

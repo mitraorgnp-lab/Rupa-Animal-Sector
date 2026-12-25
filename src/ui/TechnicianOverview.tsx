@@ -13,11 +13,9 @@ import {
  MapPin,
  PhoneCall,
  RefreshCw,
- UserPlus,
- UserRound,
  Wallet
 } from 'lucide-react'
-import {wardLabel,type Log,type ServiceType,type User} from '../data/records'
+import {type Log,type ServiceType,type User} from '../data/records'
 import {buildDemoSeedState} from '../lib/demoSeed'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import type {TechnicianPaymentBalance} from '../lib/payments'
@@ -139,28 +137,25 @@ export function TechnicianOverview({
 
  const periodChoices:{key:TechDashboardPeriod;ne:string;en:string}[]=[
   {key:'today',ne:'आज',en:'Today'},
-  {key:'last_7_days',ne:'पछिल्ला ७ दिन',en:'Last 7 days'},
-  {key:'bs_this_month',ne:'यो महिना (वि.सं.)',en:'This BS month'},
-  {key:'retention',ne:'अभिलेख (~३५ दिन)',en:'Retention (~35d)'}
+  {key:'last_7_days',ne:'७ दिन',en:'7 days'},
+  {key:'bs_this_month',ne:'यो महिना',en:'BS month'},
+  {key:'retention',ne:'३५ दिन',en:'35 days'}
  ]
 
  const maxWardServices=Math.max(1,...stats.byAssignedWard.map(w=>w.services))
  const activeWardRow=stats.byAssignedWard.find(w=>w.ward===selectedWard)||stats.byAssignedWard[0]
 
  return <div className="tech-dashboard-stack">
-  <section className="role-banner tech-banner admin-strap">
-   <div className="strap-row">
-    <div className="strap-title-group">
-     <h1>{t('welcome')} · {displayName(user,lang)}</h1>
-     <p className="strap-sub">{tr('मैदानी प्राविधिक कार्यक्षेत्र · स्वीकार र सम्पन्न','Field Technician Workspace · Accept & Completed')}</p>
-    </div>
-    <div className="role-meta-pills">
-     <span><CalendarDays size={13}/> {formatBilingualDate(today,lang)}</span>
-     {user?.wards?.length?<span><MapPin size={13}/> {user.wards.map(w=>wardLabel(w,lang)).join(' · ')}</span>:null}
-     {user?.licenseNumber&&<span><Award size={13}/> {user.licenseNumber}</span>}
-    </div>
+  <section className="role-banner tech-banner admin-strap tech-banner-compact">
+   <div className="farmer-compact-head">
+    <h1>{t('welcome')} · {displayName(user,lang)}</h1>
+    {user?.wards?.length?<span className="meta-pill-ward"><MapPin size={12}/> <span>{user.wards.map(w=>`${t('ward')} ${lang==='ne'?toNepaliDigits(String(w)):w}`).join(', ')}</span></span>:null}
    </div>
-   <div className="admin-toolbar">
+   <div className="farmer-compact-sub">
+    <span className="meta-pill-date"><CalendarDays size={12}/> <span>{formatBilingualDate(today,lang)}</span></span>
+    {user?.licenseNumber&&<span className="meta-pill-phone"><Award size={12}/> <span>{user.licenseNumber}</span></span>}
+   </div>
+   <div className="admin-toolbar tech-period-toolbar">
     <div className="admin-period-chips" role="group" aria-label={tr('ड्यासबोर्ड अवधि','Dashboard period')}>
      {periodChoices.map(choice=><button
       type="button"
@@ -172,23 +167,11 @@ export function TechnicianOverview({
       {lang==='ne'?choice.ne:choice.en}
      </button>)}
     </div>
-    <div className="admin-quick-actions">
-     <button type="button" className="primary compact" onClick={()=>onOpenLogs('all')}>
-      <ClipboardList size={15}/> {t('logs')}
+    {!shared&&<div className="admin-quick-actions">
+     <button type="button" className="secondary compact" onClick={loadSampleData}>
+      <RefreshCw size={14}/> {tr('नमुना डाटा','Sample data')}
      </button>
-     {onNavigate&&<button type="button" className="secondary compact" onClick={()=>onNavigate('register')}>
-      <UserPlus size={15}/> {tr('किसान दर्ता','Register farmer')}
-     </button>}
-     <button type="button" className="secondary compact" onClick={()=>onOpenLogs('approved')}>
-      <Download size={15}/> {tr('स्वीकृत निर्यात','Export sheet')}
-     </button>
-     {onNavigate&&<button type="button" className="secondary compact" onClick={()=>onNavigate('profile')}>
-      <UserRound size={15}/> {tr('प्रोफाइल','Profile')}
-     </button>}
-     {!shared&&<button type="button" className="secondary compact" onClick={loadSampleData}>
-      <RefreshCw size={15}/> {tr('नमुना डाटा फेरबदल','Shuffle sample data')}
-     </button>}
-    </div>
+    </div>}
    </div>
   </section>
 
