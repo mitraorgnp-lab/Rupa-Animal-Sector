@@ -76,6 +76,40 @@ export function normalizeCustomAnimalName(raw?:string|null):string{
  return /^[a-z]/.test(cleaned)?cleaned[0].toUpperCase()+cleaned.slice(1):cleaned
 }
 
+export function addCustomAnimalToLivestockCounts(
+ farmer:Farmer|null|undefined,
+ rawName:string
+):{changed:boolean;name:string;livestockCounts:LivestockCounts}{
+ const name=normalizeCustomAnimalName(rawName)
+ const base=initialLivestockCountsForFarmer(farmer)
+ if(!name)return {changed:false,name:'',livestockCounts:base}
+ const existing=extractCustomAnimalTypes(farmer)
+ const match=existing.find(item=>item.toLowerCase()===name.toLowerCase())
+ if(match)return {changed:false,name:match,livestockCounts:base}
+ const existingTokens=base.other>0&&typeof base.otherNote==='string'&&base.otherNote.trim()
+  ?base.otherNote.split(/[,/&;\n]+/).map(part=>part.trim()).filter(Boolean)
+  :[]
+ const nextTokens=[...existingTokens,name]
+ let otherNote=nextTokens.join(', ')
+ if(otherNote.length>120){
+  const kept:string[]=[]
+  for(let i=nextTokens.length-1;i>=0;i--){
+   const candidate=[nextTokens[i],...kept].join(', ')
+   if(candidate.length>120)break
+   kept.unshift(nextTokens[i])
+  }
+  otherNote=kept.length?kept.join(', '):name.slice(0,120)
+ }
+ const other=base.other<=existingTokens.length
+  ?Math.max(base.other+1,1)
+  :Math.max(base.other,1)
+ return {
+  changed:true,
+  name,
+  livestockCounts:normalizeLivestockCounts({...base,other,otherNote})
+ }
+}
+
 export function extractCustomAnimalTypes(farmer?:Farmer|null):string[]{
  const seen=new Set<string>()
  const result:string[]=[]

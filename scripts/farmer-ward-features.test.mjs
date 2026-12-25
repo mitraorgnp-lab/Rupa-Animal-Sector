@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+ addCustomAnimalToLivestockCounts,
  animalDisplayLabel,
  extractCustomAnimalTypes,
  getWardFarmersForTechnician,
@@ -135,4 +136,37 @@ test('custom animal helpers normalize names, deduplicate, and display Dog like C
 
  const zeroOtherFarmer={...noteOnlyFarmer,livestockCounts:{cow:0,buffalo:1,goat:0,other:0,otherNote:'Dog'}}
  assert.deepEqual(extractCustomAnimalTypes(zeroOtherFarmer),[])
+})
+
+test('addCustomAnimalToLivestockCounts persists custom animal types and avoids duplicates',()=>{
+ const baseFarmer={
+  id:'f-add',name:'Gita',nameNe:'गीता',phone:'9846011055',ward:2,tole:'Thumki',
+  animals:[],animalDetails:[],
+  livestockCounts:{cow:1,buffalo:1,goat:0,other:0}
+ }
+ const addedDog=addCustomAnimalToLivestockCounts(baseFarmer,'  dog ')
+ assert.equal(addedDog.changed,true)
+ assert.equal(addedDog.name,'Dog')
+ assert.deepEqual(addedDog.livestockCounts,{cow:1,buffalo:1,goat:0,other:1,otherNote:'Dog'})
+
+ const withDog={...baseFarmer,livestockCounts:addedDog.livestockCounts}
+ assert.deepEqual(extractCustomAnimalTypes(withDog),['Dog'])
+
+ const baseState={users:[],farmers:[baseFarmer],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null}}
+ const nextState={...baseState,farmers:[withDog]}
+ assert.deepEqual(changes(baseState,nextState),[{
+  kind:'farmer_livestock',
+  data:{id:'f-add',livestockCounts:{cow:1,buffalo:1,goat:0,other:1,otherNote:'Dog'}}
+ }])
+
+ const dupDog=addCustomAnimalToLivestockCounts(withDog,'Dog')
+ assert.equal(dupDog.changed,false)
+ assert.equal(dupDog.name,'Dog')
+ assert.deepEqual(dupDog.livestockCounts,withDog.livestockCounts)
+
+ const addedPig=addCustomAnimalToLivestockCounts(withDog,'pig')
+ assert.equal(addedPig.changed,true)
+ assert.equal(addedPig.name,'Pig')
+ assert.deepEqual(addedPig.livestockCounts,{cow:1,buffalo:1,goat:0,other:2,otherNote:'Dog, Pig'})
+ assert.deepEqual(extractCustomAnimalTypes({...withDog,livestockCounts:addedPig.livestockCounts}),['Dog','Pig'])
 })

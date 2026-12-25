@@ -1,7 +1,12 @@
 import {useMemo,useState} from 'react'
-import {ArrowLeft,PawPrint} from 'lucide-react'
+import {ArrowLeft,PawPrint,Plus,X} from 'lucide-react'
 import {serviceTypes,type AnimalSpecies,type ServiceType} from '../data/records'
-import {extractCustomAnimalTypes,normalizeCustomAnimalName} from '../lib/farmerLivestock'
+import {
+ addCustomAnimalToLivestockCounts,
+ extractCustomAnimalTypes,
+ normalizeCustomAnimalName
+} from '../lib/farmerLivestock'
+import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 import {useApp} from './store'
 import {FarmerCallPanel} from './TechnicianCallPanel'
 
@@ -10,8 +15,13 @@ const coreSpecies:{key:Exclude<AnimalSpecies,'other'>;ne:string;en:string}[]=[
  {key:'buffalo',ne:'भैंसी',en:'Buffalo'},
  {key:'goat',ne:'बाख्रा',en:'Goat'}
 ]
+const CORE_MATCHERS:Record<Exclude<AnimalSpecies,'other'>,string[]>={
+ cow:['cow','cows','गाई'],
+ buffalo:['buffalo','buffaloes','भैंसी','भैसी'],
+ goat:['goat','goats','बाख्रा']
+}
 export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
- const {state,t,lang}=useApp()
+ const {state,setState,t,lang,notify}=useApp()
  const farmer=state.farmers.find(f=>f.id===farmerId)
  const customAnimals=useMemo(()=>extractCustomAnimalTypes(farmer),[farmer])
  const [animal,setAnimal]=useState<AnimalSpecies|''>('')
@@ -24,6 +34,43 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
  const chosenAnimalLabel=animal==='other'
   ?(cleanedCustom||tr('अन्य पशु','Other animal'))
   :(coreSpecies.find(x=>x.key===animal)?.[lang==='ne'?'ne':'en']||'')
+
+ function saveCustomAnimal(raw:string):{species:AnimalSpecies;customName:string}{
+  const name=normalizeCustomAnimalName(raw)
+  if(!name)return {species:'other',customName:''}
+  const lower=name.toLowerCase()
+  for(const [coreKey,aliases] of Object.entries(CORE_MATCHERS) as [Exclude<AnimalSpecies,'other'>,string[]][]){
+   if(aliases.includes(lower)){
+    setAnimal(coreKey)
+    setCustomAnimal('')
+    setChoosingOther(false)
+    return {species:coreKey,customName:''}
+   }
+  }
+  const result=addCustomAnimalToLivestockCounts(farmer,name)
+  if(result.changed){
+   setState(prev=>({
+    ...prev,
+    farmers:prev.farmers.map(f=>f.id===farmerId?{...f,livestockCounts:result.livestockCounts}:f)
+   }))
+   broadcastWorkspaceUpdate('state')
+   notify(tr(
+    `${result.name} तपाईंको पशु सूचीमा स्थायी रूपमा थपियो।`,
+    `${result.name} saved permanently to your animals.`
+   ))
+  }
+  setAnimal('other')
+  setCustomAnimal(result.name)
+  setChoosingOther(false)
+  return {species:'other',customName:result.name}
+ }
+
+ function handleSelectService(type:ServiceType){
+  if(choosingOther&&normalizeCustomAnimalName(customAnimal)){
+   saveCustomAnimal(customAnimal)
+  }
+  setService(type)
+ }
 
  if(service&&animal){
   return <section className="farmer-explorer-result">
@@ -86,17 +133,26 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
      <span>{tr('अन्य पशु','Other animal')}</span>
     </button>
    </div>
-   {choosingOther&&<div className="farmer-custom-animal-box">
+   {choosingOther&&<form className="farmer-custom-animal-box" onSubmit={e=>{e.preventDefault();if(normalizeCustomAnimalName(customAnimal))saveCustomAnimal(customAnimal)}}>
     <label>
      {tr('पशुको नाम लेख्नुहोस् (जस्तै: कुकुर)','Enter animal name (e.g. Dog)')}
      <input
+      autoFocus
       maxLength={60}
       value={customAnimal}
       onChange={e=>setCustomAnimal(e.target.value)}
       placeholder={tr('जस्तै: कुकुर, बङ्गुर, कुखुरा','e.g. Dog, Pig, Poultry')}
      />
     </label>
-   </div>}
+    <div className="inline-actions" style={{margin:0}}>
+     <button type="submit" className="primary compact" disabled={!normalizeCustomAnimalName(customAnimal)}>
+      <Plus size={16}/> {normalizeCustomAnimalName(customAnimal)?tr(`"${normalizeCustomAnimalName(customAnimal)}" थप्नुहोस्`,`Add "${normalizeCustomAnimalName(customAnimal)}"`):tr('पशु थप्नुहोस्','Add animal')}
+     </button>
+     <button type="button" className="secondary compact" onClick={()=>{setChoosingOther(false);setCustomAnimal('');setAnimal('')}}>
+      <X size={16}/> {tr('रद्द गर्नुहोस्','Cancel')}
+     </button>
+    </div>
+   </form>}
   </section>
   {animal&&<section className="farmer-tree-panel">
    <h3>{tr('कुन सेवा चाहिएको हो?','Which service do you need?')}</h3>
@@ -105,7 +161,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
      type="button"
      className={'farmer-tree-choice '+(service===type?'selected':'')}
      key={type}
-     onClick={()=>setService(type)}
+     onClick={()=>handleSelectService(type)}
     >
      <img src={'/services/'+type+'.svg'} alt="" aria-hidden="true"/>
      <span>{t(type)}</span>
