@@ -6,7 +6,7 @@ import {createServer} from 'vite'
 import {login} from '../supabase/functions/rupa-login/login.mjs'
 
 test('Login and Registration portal views, field order, conditional license, and validation',async t=>{
- const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false,watch:null},esbuild:{jsx:'automatic'},logLevel:'error'})
+ const server=await createServer({configFile:false,cacheDir:'node_modules/.vite-test',optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false,watch:null},esbuild:{jsx:'automatic'},logLevel:'error'})
  t.after(()=>server.close())
  const {AccountSignIn}=await server.ssrLoadModule('/src/ui/AccountSignIn.tsx')
  const {validateLoginValues,validateRegistrationValues}=await server.ssrLoadModule('/src/lib/authValidation.ts')

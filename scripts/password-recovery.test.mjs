@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {createServer} from 'vite'
 
 test('Supabase recovery is restricted to the requested account and cannot grant a workspace login',async t=>{
- const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false,watch:null},logLevel:'error'})
+ const server=await createServer({configFile:false,cacheDir:'node_modules/.vite-test',optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false,watch:null},logLevel:'error'})
  t.after(()=>server.close())
  const {createRecovery}=await server.ssrLoadModule('/src/lib/passwordRecovery.ts')
  const project='https://project.example.org'

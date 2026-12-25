@@ -5,6 +5,7 @@ import {
  evaluateNativeIntegrity,
  evaluateWebIntegrity
 } from '../src/lib/locationIntegrity.ts'
+import {requestBrowserPosition} from '../src/lib/geolocation.ts'
 import {
  completeTechnicianRequest,
  createTechnicianRequest,
@@ -150,5 +151,30 @@ test('rooted Android device flags completion as suspicious for admin visibility'
  if(res.ok){
   assert.equal(isFlaggedCompletion(res.request),true)
   assert.ok(res.request.completionIntegrity?.flags.includes('device_rooted'))
+ }
+})
+
+test('requestBrowserPosition recovers from hanging or throwing geolocation overrides',async()=>{
+ const originalDescriptor=Object.getOwnPropertyDescriptor(globalThis,'navigator')
+ try{
+  Object.defineProperty(globalThis,'navigator',{
+   configurable:true,
+   value:{geolocation:{getCurrentPosition(){/* simulate swallowed callback */}}}
+  })
+  const timedOut=await requestBrowserPosition({timeout:50})
+  assert.deepEqual(timedOut,{ok:false,reason:'timeout'})
+
+  Object.defineProperty(globalThis,'navigator',{
+   configurable:true,
+   value:{geolocation:{getCurrentPosition(){throw new Error('extension blocked')}}}
+  })
+  const failed=await requestBrowserPosition({timeout:50})
+  assert.deepEqual(failed,{ok:false,reason:'position_unavailable'})
+ }finally{
+  if(originalDescriptor){
+   Object.defineProperty(globalThis,'navigator',originalDescriptor)
+  }else{
+   delete globalThis.navigator
+  }
  }
 })

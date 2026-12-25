@@ -100,25 +100,37 @@ async function captureNativeLocation(source:'android_capacitor'|'android_webview
  }
 }
 
-function requestBrowserPosition(options:PositionOptions):Promise<GeolocationResult>{
+export function requestBrowserPosition(options:PositionOptions):Promise<GeolocationResult>{
  return new Promise(resolve=>{
   if(typeof navigator==='undefined'||!navigator.geolocation){
    resolve({ok:false,reason:'unsupported'})
    return
   }
-  navigator.geolocation.getCurrentPosition(
-   pos=>{
-    const accuracy=Number.isFinite(pos.coords.accuracy)?Math.round(pos.coords.accuracy*10)/10:null
-    const base={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy}
-    resolve({ok:true,point:{...base,integrity:evaluateWebIntegrity(base)}})
-   },
-   err=>{
-    if(err.code===err.PERMISSION_DENIED)resolve({ok:false,reason:'permission_denied'})
-    else if(err.code===err.TIMEOUT)resolve({ok:false,reason:'timeout'})
-    else resolve({ok:false,reason:'position_unavailable'})
-   },
-   options
-  )
+  let settled=false
+  const finish=(result:GeolocationResult)=>{
+   if(settled)return
+   settled=true
+   clearTimeout(timer)
+   resolve(result)
+  }
+  const timer=setTimeout(()=>finish({ok:false,reason:'timeout'}),(options.timeout??10000)+1000)
+  try{
+   navigator.geolocation.getCurrentPosition(
+    pos=>{
+     const accuracy=Number.isFinite(pos.coords.accuracy)?Math.round(pos.coords.accuracy*10)/10:null
+     const base={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy}
+     finish({ok:true,point:{...base,integrity:evaluateWebIntegrity(base)}})
+    },
+    err=>{
+     if(err.code===err.PERMISSION_DENIED)finish({ok:false,reason:'permission_denied'})
+     else if(err.code===err.TIMEOUT)finish({ok:false,reason:'timeout'})
+     else finish({ok:false,reason:'position_unavailable'})
+    },
+    options
+   )
+  }catch{
+   finish({ok:false,reason:'position_unavailable'})
+  }
  })
 }
 
@@ -127,11 +139,11 @@ export async function captureCurrentLocation():Promise<GeolocationResult>{
  if(source==='android_capacitor'||source==='android_webview'){
   return captureNativeLocation(source)
  }
- const highAccuracy=await requestBrowserPosition({enableHighAccuracy:true,timeout:12000,maximumAge:0})
+ const highAccuracy=await requestBrowserPosition({enableHighAccuracy:true,timeout:8000,maximumAge:0})
  if(highAccuracy.ok||highAccuracy.reason==='unsupported'||highAccuracy.reason==='permission_denied'){
   return highAccuracy
  }
- return requestBrowserPosition({enableHighAccuracy:false,timeout:8000,maximumAge:0})
+ return requestBrowserPosition({enableHighAccuracy:false,timeout:5000,maximumAge:0})
 }
 
 export function geolocationErrorMessage(reason:GeolocationFailure,lang:'ne'|'en'):string{

@@ -207,7 +207,7 @@ test('spreadsheet formula injection is neutralized across CSV and XLSX helpers',
 })
 
 test('passwordRecovery revokes all sessions globally after password change and locally on mismatch',async t=>{
- const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false,watch:null},logLevel:'error'})
+ const server=await createServer({configFile:false,cacheDir:'node_modules/.vite-test',optimizeDeps:{noDiscovery:true},server:{middlewareMode:true,hmr:false,watch:null},logLevel:'error'})
  t.after(()=>server.close())
  const {createRecovery}=await server.ssrLoadModule('/src/lib/passwordRecovery.ts')
  const project='https://project.example.org'
