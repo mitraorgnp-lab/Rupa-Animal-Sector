@@ -134,6 +134,17 @@
 .probable-card-title{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;font-size:.96rem}
 .probable-meta-grid{display:grid;gap:.3rem}
 .probable-call-btn{text-decoration:none;display:inline-flex;align-items:center;gap:.4rem;border-radius:10px;font-weight:700}
+.username-suggestions{margin-top:.45rem;padding:.55rem .75rem;border-radius:11px;background:#eef8f1;border:1px solid #b5dec4;display:grid;gap:.35rem}
+.username-suggestions small{font-weight:700;color:#14532d}
+.username-suggestions .chips{margin:0}
+.payment-balance-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem;margin:.6rem 0 .85rem}
+.balance-chip{background:#f7f5ee;border:1.5px solid #dfd9cb;border-radius:13px;padding:.7rem .9rem;display:grid;gap:.2rem}
+.balance-chip small{font-weight:700;color:#4a5d52}
+.balance-chip strong{font-size:1.22rem;color:#16261f}
+.balance-remaining{background:#fef6df;border-color:#ebc15a}
+.balance-remaining strong{color:#854d0e}
+.balance-paid{background:#edf9f0;border-color:#9edbb4}
+.balance-paid strong{color:#14532d}
 @keyframes wardAlertPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(217,119,6,.45)}50%{transform:scale(1.06);box-shadow:0 0 0 8px rgba(217,119,6,0)}}
 @media(max-width:720px){.admin-req-split,.probable-range-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.wizard-actions button{flex:1}.easy-choices,.service-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.service-choice-card{min-height:106px;padding:.72rem .45rem .65rem;font-size:.82rem}.service-choice-card .service-art{width:48px;height:48px}.easy-wizard .photo-input{display:grid}.farmer-quick-actions button{flex:1}.tick-complete-area button{width:100%}.location-capture-box .row-between button{width:100%}}

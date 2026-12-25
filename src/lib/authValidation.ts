@@ -21,14 +21,83 @@ export type LoginFieldErrors=Partial<Record<keyof LoginFormValues,string>>
 export type RegistrationFieldErrors=Partial<Record<keyof RegistrationFormValues,string>>
 
 export const PASSWORD_MIN_LENGTH=8
+export const USERNAME_EMAIL_DOMAIN='id.rupa.app'
 
 const EMAIL_PATTERN=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const USERNAME_PATTERN=/^[a-z][a-z0-9._-]{2,31}$/
 const PHONE_PATTERN=/^[0-9]{10}$/
 const LICENSE_PATTERN=/^[A-Za-z0-9][A-Za-z0-9 ./_-]{1,79}$/
 const NEPALI_DIGIT_MAP:Record<string,string>={'०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'}
 
 export function toAsciiDigits(raw:string):string {
  return raw.replace(/[०-९]/g,ch=>NEPALI_DIGIT_MAP[ch]??ch)
+}
+
+export function normalizeUsername(raw:string):string {
+ return toAsciiDigits(raw).trim().toLowerCase()
+}
+
+export function isValidUsername(raw:string):boolean {
+ const u=normalizeUsername(raw)
+ if(!USERNAME_PATTERN.test(u))return false
+ if(u.includes('..')||/[._-]$/.test(u))return false
+ return true
+}
+
+export function usernameToAuthEmail(username:string):string {
+ return `${normalizeUsername(username)}@${USERNAME_EMAIL_DOMAIN}`
+}
+
+export function isSyntheticUsernameEmail(email:string):boolean {
+ return email.trim().toLowerCase().endsWith('@'+USERNAME_EMAIL_DOMAIN)
+}
+
+export function displayLoginIdentifier(email:string):string {
+ const clean=email.trim()
+ const lower=clean.toLowerCase()
+ const suffix='@'+USERNAME_EMAIL_DOMAIN
+ return lower.endsWith(suffix)?clean.slice(0,-suffix.length):clean
+}
+
+// Generates unique username suggestions by appending numbers when a username is already taken.
+export function suggestAvailableUsernames(
+ rawBase:string,
+ takenIdentifiers:Iterable<string>,
+ count=3
+):string[] {
+ const suffix='@'+USERNAME_EMAIL_DOMAIN
+ const taken=new Set<string>()
+ for(const item of takenIdentifiers){
+  const lower=normalizeUsername(String(item||''))
+  if(!lower)continue
+  taken.add(lower)
+  if(lower.endsWith(suffix))taken.add(lower.slice(0,-suffix.length))
+ }
+ let base=normalizeUsername(rawBase)
+  .replace(/@.*$/,'')
+  .replace(/[^a-z0-9._-]/g,'')
+  .replace(/\.{2,}/g,'.')
+  .replace(/^[0-9._-]+/,'')
+  .replace(/[._-]+$/,'')
+ if(base.length<2)base='farmer'
+ if(base.length>24)base=base.slice(0,24).replace(/[._-]+$/,'')
+ if(base.length<2)base='farmer'
+
+ const suggestions:string[]=[]
+ const candidateNumbers=[1,2,3,4,5,7,9,11,12,21,24,33,45,56,77,83,99,101,202,2083,2084]
+ const pushIfFree=(candidate:string)=>{
+  if(suggestions.length>=count)return
+  if(!isValidUsername(candidate))return
+  if(taken.has(candidate)||suggestions.includes(candidate))return
+  suggestions.push(candidate)
+ }
+ for(const num of candidateNumbers){
+  pushIfFree(`${base}${num}`)
+ }
+ for(let n=100;n<9999&&suggestions.length<count;n+=17){
+  pushIfFree(`${base}${n}`)
+ }
+ return suggestions
 }
 
 export function normalizePhone(raw:string):string {
@@ -149,10 +218,23 @@ export function validateRegistrationValues(values:RegistrationFormValues,lang:'e
   errors.fullName=tr('Full name must be between 2 and 100 characters.','पूरा नाम २ देखि १०० अक्षरको बीचमा हुनुपर्छ।')
  }
 
- const email=values.email.trim()
- if(!email){
-  errors.email=tr('Email address is required.','इमेल ठेगाना आवश्यक छ।')
- }else if(!isValidEmail(email)){
+ const identifier=toAsciiDigits(values.email).trim()
+ if(!identifier){
+  errors.email=values.role==='farmer'
+   ?tr('Username or email is required.','प्रयोगकर्ता नाम वा इमेल आवश्यक छ।')
+   :tr('Email address is required.','इमेल ठेगाना आवश्यक छ।')
+ }else if(identifier.includes('@')){
+  if(!isValidEmail(identifier)){
+   errors.email=tr('Enter a valid email address (e.g. name@example.com).','मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।')
+  }
+ }else if(values.role==='farmer'){
+  if(!isValidUsername(identifier)){
+   errors.email=tr(
+    'Username must be 3–32 characters, start with a letter, and use only letters, numbers, dot, _ or - (no spaces).',
+    'प्रयोगकर्ता नाम ३–३२ अक्षरको, अक्षरबाट सुरु हुने र अक्षर, अङ्क, थोप्लो, _ वा - मात्र प्रयोग भएको हुनुपर्छ।'
+   )
+  }
+ }else{
   errors.email=tr('Enter a valid email address (e.g. name@example.com).','मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।')
  }
 

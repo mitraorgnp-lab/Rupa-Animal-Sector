@@ -2,13 +2,76 @@ import {Buffer} from 'node:buffer'
 
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const emailPattern=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const usernamePattern=/^[a-z][a-z0-9._-]{2,31}$/
 const phonePattern=/^[0-9]{10}$/
 const licensePattern=/^[A-Za-z0-9][A-Za-z0-9 ./_-]{1,79}$/
 const nepaliDigits={'०':'0','१':'1','२':'2','३':'3','४':'4','५':'5','६':'6','७':'7','८':'8','९':'9'}
 const fail=error=>({error})
+export const USERNAME_EMAIL_DOMAIN='id.rupa.app'
 
 export function toAsciiDigits(raw){
  return String(raw??'').replace(/[०-९]/g,ch=>nepaliDigits[ch]??ch)
+}
+
+export function normalizeUsername(raw){
+ return toAsciiDigits(raw).trim().toLowerCase()
+}
+
+export function isValidUsername(raw){
+ const u=normalizeUsername(raw)
+ if(!usernamePattern.test(u))return false
+ if(u.includes('..')||/[._-]$/.test(u))return false
+ return true
+}
+
+export function usernameToAuthEmail(username){
+ return `${normalizeUsername(username)}@${USERNAME_EMAIL_DOMAIN}`
+}
+
+export function suggestAvailableUsernames(rawBase,takenIdentifiers=[],count=3){
+ const suffix='@'+USERNAME_EMAIL_DOMAIN
+ const taken=new Set()
+ for(const item of takenIdentifiers){
+  const lower=normalizeUsername(item)
+  if(!lower)continue
+  taken.add(lower)
+  if(lower.endsWith(suffix))taken.add(lower.slice(0,-suffix.length))
+ }
+ let base=normalizeUsername(rawBase)
+  .replace(/@.*$/,'')
+  .replace(/[^a-z0-9._-]/g,'')
+  .replace(/\.{2,}/g,'.')
+  .replace(/^[0-9._-]+/,'')
+  .replace(/[._-]+$/,'')
+ if(base.length<2)base='farmer'
+ if(base.length>24)base=base.slice(0,24).replace(/[._-]+$/,'')
+ if(base.length<2)base='farmer'
+
+ const suggestions=[]
+ const candidateNumbers=[1,2,3,4,5,7,9,11,12,21,24,33,45,56,77,83,99,101,202,2083,2084]
+ const pushIfFree=candidate=>{
+  if(suggestions.length>=count)return
+  if(!isValidUsername(candidate))return
+  if(taken.has(candidate)||suggestions.includes(candidate))return
+  suggestions.push(candidate)
+ }
+ for(const num of candidateNumbers)pushIfFree(`${base}${num}`)
+ for(let n=100;n<9999&&suggestions.length<count;n+=17)pushIfFree(`${base}${n}`)
+ return suggestions
+}
+
+async function resolveIdentifierDuplicate(authEmail,cleanUsername,options){
+ if(typeof options.isIdentifierTaken==='function'){
+  const takenSet=await options.isIdentifierTaken(authEmail,cleanUsername)
+  if(takenSet){
+   if(cleanUsername){
+    const list=takenSet instanceof Set||Array.isArray(takenSet)?takenSet:[cleanUsername,authEmail]
+    return {error:'duplicate_username',suggestions:suggestAvailableUsernames(cleanUsername,list,3)}
+   }
+   return fail('duplicate_email')
+  }
+ }
+ return null
 }
 
 export function normalizePhone10(raw){
@@ -98,7 +161,11 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
   if(action==='register'){
    const isTechReg=requestedRole==='technician'
    const hasValidWard=Number.isInteger(ward)&&ward>=1&&ward<=7
-   if(admin||!emailPattern.test(id)||typeof name!=='string'||!name.trim()||name.length>100||
+   const rawId=toAsciiDigits(id).trim()
+   const isEmailInput=rawId.includes('@')
+   const cleanUsername=!isEmailInput&&!isTechReg&&isValidUsername(rawId)?normalizeUsername(rawId):''
+   const authEmail=isEmailInput?(emailPattern.test(rawId)?rawId.toLowerCase():''):(cleanUsername?usernameToAuthEmail(cleanUsername):'')
+   if(admin||!authEmail||typeof name!=='string'||!name.trim()||name.length>100||
     (!isTechReg&&!hasValidWard))return fail('registration')
    if(!isValidRegistrationPassword(password))return fail('weak_password')
    if(confirmPassword!==undefined&&(typeof confirmPassword!=='string'||confirmPassword!==password))return fail('registration')
@@ -119,6 +186,9 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
    }
    // Fail closed if the verified-login DB migration isn't installed.
    await rpc('login_address',{identifier:''})
+   // Prevent repeating emails or usernames; recommend numbered alternatives if username repeats.
+   const dupId=await resolveIdentifierDuplicate(authEmail,cleanUsername,options)
+   if(dupId)return dupId
    // Prevent registering two accounts with the same phone number.
    const taken=await isPhoneTaken(cleanPhone,rpc,options.fallbackPhoneCheck)
    if(taken)return fail('duplicate_phone')
@@ -127,11 +197,12 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
     ...(hasValidWard&&!isTechReg?{ward}:{}),
     phone:cleanPhone,
     ...(cleanTole?{tole:cleanTole}:{}),
+    ...(cleanUsername?{username:cleanUsername}:{}),
     ...(isTechReg?{requested_role:'technician',requested_license:cleanLicense}:{})
    }
    const {data,error}=isTechReg
-    ?await auth.signUp({email:id,password,options:{data:meta}})
-    :await options.accounts.createUser({email:id,password,email_confirm:true,user_metadata:meta,
+    ?await auth.signUp({email:authEmail,password,options:{data:meta}})
+    :await options.accounts.createUser({email:authEmail,password,email_confirm:true,user_metadata:meta,
       app_metadata:{farmer_self_registration:true}})
    if(data?.session)await auth.signOut({scope:'local'})
    if(error){
@@ -140,6 +211,10 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
      try{
       if(await isPhoneTaken(cleanPhone,rpc,options.fallbackPhoneCheck))errCode='duplicate_phone'
      }catch{/* Keep original classified error */}
+    }
+    if(errCode==='duplicate_email'&&cleanUsername){
+     const takenList=typeof options.listTakenIdentifiers==='function'?await options.listTakenIdentifiers():[cleanUsername,authEmail]
+     return {error:'duplicate_username',suggestions:suggestAvailableUsernames(cleanUsername,takenList,3)}
     }
     return fail(errCode)
    }
@@ -154,9 +229,13 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
      if(!isMissingFunctionError(err))throw err
     }
    }
-   return {registered:true}
+   return {registered:true,...(cleanUsername?{username:cleanUsername}:{})}
   }
-  const email=id.includes('@')?id:await rpc('login_address',{identifier:id})
+  const rawLoginId=toAsciiDigits(id).trim()
+  let email=rawLoginId.includes('@')?rawLoginId.toLowerCase():await rpc('login_address',{identifier:rawLoginId})
+  if(!email&&!rawLoginId.includes('@')&&isValidUsername(rawLoginId)){
+   email=usernameToAuthEmail(rawLoginId)
+  }
   if(!email)return fail('credentials')
   let {data,error}=await auth.signInWithPassword({email,password})
   if(!admin&&error?.code==='email_not_confirmed'){
@@ -227,8 +306,11 @@ export async function adminRegister(body,caller,rpc,options={}){
  if(role!=='farmer'&&role!=='technician')return fail('registration')
  if(caller.role==='technician'&&role!=='farmer')return fail('denied')
  if(typeof identifier!=='string'||!identifier.trim()||identifier.length>254)return fail('registration')
- const id=identifier.trim().toLowerCase()
- if(!emailPattern.test(id))return fail('registration')
+ const rawId=toAsciiDigits(identifier).trim()
+ const isEmailInput=rawId.includes('@')
+ const cleanUsername=!isEmailInput&&role==='farmer'&&isValidUsername(rawId)?normalizeUsername(rawId):''
+ const id=isEmailInput?(emailPattern.test(rawId)?rawId.toLowerCase():''):(cleanUsername?usernameToAuthEmail(cleanUsername):'')
+ if(!id)return fail('registration')
  if(typeof name!=='string'||name.trim().length<2||name.trim().length>100)return fail('registration')
  const cleanName=name.trim()
  const cleanNameNe=typeof nameNe==='string'?nameNe.trim().slice(0,100):''
@@ -262,6 +344,8 @@ export async function adminRegister(body,caller,rpc,options={}){
 
  // Fail closed if verified-login DB functions aren't installed.
  await rpc('login_address',{identifier:''})
+ const dupId=await resolveIdentifierDuplicate(id,cleanUsername,options)
+ if(dupId)return dupId
  if(await isPhoneTaken(cleanPhone,rpc,options.fallbackPhoneCheck))return fail('duplicate_phone')
  if(role==='technician'&&typeof options.isLicenseTaken==='function'&&await options.isLicenseTaken(cleanLicense)){
   return fail('duplicate_license')
@@ -271,6 +355,7 @@ export async function adminRegister(body,caller,rpc,options={}){
   full_name:cleanName,
   ...(cleanNameNe?{full_name_ne:cleanNameNe}:{}),
   phone:cleanPhone,
+  ...(cleanUsername?{username:cleanUsername}:{}),
   ...(role==='farmer'?{ward:cleanWard,tole:cleanTole}:{})
  }
  const {data,error}=await options.accounts.createUser({
@@ -291,6 +376,10 @@ export async function adminRegister(body,caller,rpc,options={}){
     if(await isPhoneTaken(cleanPhone,rpc,options.fallbackPhoneCheck))errCode='duplicate_phone'
    }catch{/* keep original classified error */}
   }
+  if(errCode==='duplicate_email'&&cleanUsername){
+   const takenList=typeof options.listTakenIdentifiers==='function'?await options.listTakenIdentifiers():[cleanUsername,id]
+   return {error:'duplicate_username',suggestions:suggestAvailableUsernames(cleanUsername,takenList,3)}
+  }
   return fail(errCode)
  }
  try{
@@ -301,6 +390,7 @@ export async function adminRegister(body,caller,rpc,options={}){
      name:cleanName,
      nameNe:cleanNameNe,
      phone:cleanPhone,
+     username:cleanUsername||null,
      ward:cleanWard,
      wards:cleanWards,
      tole:cleanTole,
@@ -314,6 +404,7 @@ export async function adminRegister(body,caller,rpc,options={}){
    instant:true,
    role,
    userId:data.user.id,
+   ...(cleanUsername?{username:cleanUsername}:{}),
    ...(provisioned?.farmerId?{farmerId:provisioned.farmerId}:{})
   }
  }catch(err){
@@ -321,6 +412,10 @@ export async function adminRegister(body,caller,rpc,options={}){
   const msg=String(err?.message||'')
   if(/license/i.test(msg)&&/unique|duplicate/i.test(msg))return fail('duplicate_license')
   if(/phone/i.test(msg)&&/unique|duplicate/i.test(msg))return fail('duplicate_phone')
+  if(/username/i.test(msg)&&/unique|duplicate/i.test(msg)&&cleanUsername){
+   const takenList=typeof options.listTakenIdentifiers==='function'?await options.listTakenIdentifiers():[cleanUsername,id]
+   return {error:'duplicate_username',suggestions:suggestAvailableUsernames(cleanUsername,takenList,3)}
+  }
   throw err
  }
 }

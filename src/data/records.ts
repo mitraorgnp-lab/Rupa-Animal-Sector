@@ -10,12 +10,12 @@ export function feedbackLabel(value:string,lang:'ne'|'en'){
  const labels:Record<string,[string,string]>={completed:['सम्पन्न','Completed'],follow_up:['पुनः भ्रमण आवश्यक','Follow-up needed'],not_completed:['सम्पन्न भएन','Not completed']}
  return labels[value]?.[lang==='ne'?0:1]||'—'
 }
-export interface User {id:string;name:string;nameNe:string;phone:string;email:string;role:'admin'|'technician'|'farmer';wards:number[];active:boolean;farmerId?:string;licenseNumber?:string}
+export interface User {id:string;name:string;nameNe:string;phone:string;email:string;username?:string;role:'admin'|'technician'|'farmer';wards:number[];active:boolean;farmerId?:string;licenseNumber?:string}
 export type AnimalSpecies='cow'|'buffalo'|'goat'|'other'
 export interface AnimalRecord {id?:string;tag:string;species:AnimalSpecies;breed?:string;ageMonths?:number|null}
 export interface Farmer {id:string;name:string;nameNe:string;phone:string;ward:number;tole:string;animals:string[];animalDetails?:AnimalRecord[];gpsLat?:number|null;gpsLng?:number|null}
 export type PaymentBatchStatus='draft'|'paid'
-export interface PaymentBatchRecord {id:string;technicianId:string;periodLabel:string;startDate:string;endDate:string;totalApprovedCount:number;totalAmountNpr:number;status:PaymentBatchStatus;generatedBy?:string|null;generatedAt:string;revision?:string}
+export interface PaymentBatchRecord {id:string;technicianId:string;periodLabel:string;startDate:string;endDate:string;totalApprovedCount:number;totalAmountNpr:number;status:PaymentBatchStatus;paidDate?:string|null;paymentNote?:string|null;generatedBy?:string|null;generatedAt:string;revision?:string}
 export type HistoricalOutcome='unknown'|'pregnant'|'not_pregnant'|'calved'
 export interface HistoricalAi {reference:string;sourceDateBs?:string;outcome:HistoricalOutcome;outcomeDate?:string}
 export interface LocationVerification {applicantLat:number;applicantLng:number;distanceMeters:number|null;permittedRadiusMeters:number;verified:boolean;status?:'verified'|'out_of_range_override'|'gps_unavailable_override';problemNote?:string;integrity?:LocationIntegrity}

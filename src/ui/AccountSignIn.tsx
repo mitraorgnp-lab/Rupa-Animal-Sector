@@ -26,6 +26,7 @@ export function AccountSignIn({
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const [fieldErrors,setFieldErrors]=useState<RegistrationFieldErrors>({})
+ const [usernameSuggestions,setUsernameSuggestions]=useState<string[]>([])
  const [message,setMessage]=useState('')
  const [seconds,setSeconds]=useState(0)
 
@@ -41,7 +42,8 @@ export function AccountSignIn({
   registration:tr('Could not complete registration. Check your details, email, and password.','दर्ता पूरा हुन सकेन। आफ्नो विवरण, इमेल र पासवर्ड जाँच्नुहोस्।'),
   duplicate_phone:tr('This phone number is already registered to another account. Each phone number can register only one account.','यो मोबाइल नम्बरबाट पहिले नै अर्को खाता दर्ता भइसकेको छ। एउटा फोन नम्बरबाट एउटा मात्र खाता दर्ता गर्न मिल्छ।'),
   invalid_phone:tr('Phone number must be exactly 10 digits (one number only, no spaces or country code).','फोन नम्बर ठीक १० अङ्कको एउटा मात्र नम्बर हुनुपर्छ (खाली ठाउँ वा देश कोड नराख्नुहोस्)।'),
-  duplicate_email:tr('This email address is already registered. Please log in instead.','यो इमेल ठेगानाबाट पहिले नै खाता दर्ता भइसकेको छ। कृपया लगइन गर्नुहोस्।'),
+  duplicate_email:tr('This email address is already registered. Please use another email or log in.','यो इमेल ठेगानाबाट पहिले नै खाता दर्ता भइसकेको छ। अर्को इमेल प्रयोग गर्नुहोस् वा लगइन गर्नुहोस्।'),
+  duplicate_username:tr('This username is already taken. Choose one of the numbered suggestions below or try another username.','यो प्रयोगकर्ता नाम पहिले नै लिइसकिएको छ। तलका अङ्कसहितका सुझावमध्ये एउटा छान्नुहोस्।'),
   weak_password:tr('Password must be at least 8 characters and include both letters and numbers.','पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।'),
   signup_disabled:tr('New account registration is currently disabled in the backend configuration.','नयाँ खाता दर्ता हाल ब्याकएन्ड सेटिङमा बन्द छ।'),
   cooldown:tr('Please wait at least a minute before requesting another code.','अर्को कोड माग्न कम्तीमा एक मिनेट पर्खनुहोस्।'),
@@ -61,6 +63,7 @@ export function AccountSignIn({
  function switchMode(next:AuthViewMode){
   setError('')
   setFieldErrors({})
+  setUsernameSuggestions([])
   setMessage('')
   setOtpCode('')
   setMode(next)
@@ -68,7 +71,7 @@ export function AccountSignIn({
 
  async function postAuth(payload:Record<string,unknown>){
   if(busy)return
-  setBusy(true);setError('');setFieldErrors({});setMessage('')
+  setBusy(true);setError('');setFieldErrors({});setUsernameSuggestions([]);setMessage('')
   try{
    const response=await fetch(admin?'/api/admin':'/api/auth',{
     method:'POST',
@@ -93,6 +96,12 @@ export function AccountSignIn({
     setError(msg)
     if(result.error==='duplicate_phone'||result.error==='invalid_phone'){
      setFieldErrors({phone:msg})
+    }
+    if(result.error==='duplicate_email'||result.error==='duplicate_username'){
+     setFieldErrors({email:msg})
+    }
+    if(result.error==='duplicate_username'&&Array.isArray(result.suggestions)){
+     setUsernameSuggestions(result.suggestions.filter((s:unknown):s is string=>typeof s==='string'))
     }
    }else if(result.registered){
     const techSubmitted=payload.requestedRole==='technician'
@@ -199,7 +208,11 @@ export function AccountSignIn({
    busy={busy}
    serverError={error}
    serverFieldErrors={fieldErrors}
-   onClearServerFieldError={field=>setFieldErrors(prev=>({...prev,[field]:undefined}))}
+   usernameSuggestions={usernameSuggestions}
+   onClearServerFieldError={field=>{
+    setFieldErrors(prev=>({...prev,[field]:undefined}))
+    if(field==='email')setUsernameSuggestions([])
+   }}
    onSubmit={handleRegister}
    onSwitchToLogin={()=>switchMode('login')}
   />

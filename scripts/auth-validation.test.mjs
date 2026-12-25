@@ -4,7 +4,10 @@ import {
  checkPasswordStrength,
  getPhoneError,
  isValidPhone,
+ isValidUsername,
  normalizePhone,
+ suggestAvailableUsernames,
+ usernameToAuthEmail,
  validateRegistrationValues
 } from '../src/lib/authValidation.ts'
 import {
@@ -164,4 +167,88 @@ test('error classifiers produce actionable diagnostic codes',()=>{
  assert.equal(classifySignUpError({status:429,code:'over_email_send_rate_limit'}),'cooldown')
  assert.equal(classifySignUpError({code:'signup_disabled',message:'Signups not allowed'}),'signup_disabled')
  assert.equal(classifySignUpError({message:'Error sending confirmation email via SMTP'}),'delivery')
+})
+
+test('farmer username registration works without @gmail.com, blocks repeats, and suggests numbered usernames',async()=>{
+ assert.equal(isValidUsername('ram_gurung'),true)
+ assert.equal(isValidUsername('sita.2083'),true)
+ assert.equal(isValidUsername('ab'),false)
+ assert.equal(isValidUsername('123ram'),false)
+ assert.equal(isValidUsername('ram gurung'),false)
+ assert.equal(usernameToAuthEmail('Ram_W1'),'ram_w1@id.rupa.app')
+
+ // Client validation allows Farmer with username (no @gmail.com required), while Technician still requires valid email
+ assert.equal(validateRegistrationValues({...baseRegistration,email:'ram_gurung',role:'farmer'}).ok,true)
+ assert.equal(validateRegistrationValues({...baseRegistration,email:'ram_gurung',role:'technician',licenseNumber:'L-1'}).ok,false)
+
+ // Numbered suggestions skip already-taken variants
+ const suggestions=suggestAvailableUsernames('ram',['ram','ram1','ram2@id.rupa.app'],3)
+ assert.equal(suggestions.length,3)
+ assert.deepEqual(suggestions,['ram3','ram4','ram5'])
+
+ // Server registration & login with username (no @gmail.com) + duplicate username recommendations + duplicate email block
+ const createdEmails=new Map()
+ const makeRpc=()=>async name=>name==='phone_is_registered'?false:null
+ const auth={
+  async signUp(){return {data:{user:{id:'u1'}}}},
+  async signInWithPassword({email,password}){
+   if(password==='rupa2083'&&createdEmails.has(email)){
+    const tok='h.'+Buffer.from(JSON.stringify({session_id:'11111111-1111-1111-1111-111111111111'})).toString('base64url')+'.s'
+    return {data:{user:{id:'u1',email},session:{access_token:tok,refresh_token:'r1'}}}
+   }
+   return {error:{status:400}}
+  },
+  async signOut(){return {}}
+ }
+ const accounts={
+  async createUser({email,user_metadata}){
+   if(createdEmails.has(email))return {error:{code:'user_already_exists',message:'User already registered'}}
+   createdEmails.set(email,user_metadata)
+   return {data:{user:{id:'u-'+createdEmails.size,email}}}
+  }
+ }
+ const isIdentifierTaken=async(authEmail,uname)=>{
+  if(createdEmails.has(authEmail)||(uname&&createdEmails.has(usernameToAuthEmail(uname)))){
+   return new Set(createdEmails.keys())
+  }
+  return null
+ }
+
+ // 1. Register farmer with plain username "ram"
+ const first=await login({
+  action:'register',name:'Ram Gurung',identifier:'ram',phone:'9806652528',ward:1,tole:'Khume',
+  requestedRole:'farmer',password:'rupa2083',confirmPassword:'rupa2083'
+ },false,undefined,auth,makeRpc(),{accounts,isIdentifierTaken})
+ assert.deepEqual(first,{registered:true,username:'ram'})
+ assert.ok(createdEmails.has('ram@id.rupa.app'))
+
+ // 2. Repeating username "Ram" is blocked and returns numbered suggestions
+ const repeatUsername=await login({
+  action:'register',name:'Ram Two',identifier:'Ram',phone:'9806652529',ward:2,tole:'Thumki',
+  requestedRole:'farmer',password:'rupa2083',confirmPassword:'rupa2083'
+ },false,undefined,auth,makeRpc(),{accounts,isIdentifierTaken})
+ assert.equal(repeatUsername.error,'duplicate_username')
+ assert.deepEqual(repeatUsername.suggestions,['ram1','ram2','ram3'])
+
+ // 3. Registering with recommended "ram1" succeeds
+ const withSuggested=await login({
+  action:'register',name:'Ram Two',identifier:repeatUsername.suggestions[0],phone:'9806652529',ward:2,tole:'Thumki',
+  requestedRole:'farmer',password:'rupa2083',confirmPassword:'rupa2083'
+ },false,undefined,auth,makeRpc(),{accounts,isIdentifierTaken})
+ assert.deepEqual(withSuggested,{registered:true,username:'ram1'})
+
+ // 4. Login with plain username "ram" resolves to ram@id.rupa.app and signs in
+ const loggedIn=await login({action:'login',identifier:'ram',password:'rupa2083'},false,undefined,auth,async name=>name==='login_step'?{role:'farmer'}:null,{accounts})
+ assert.ok(loggedIn.session)
+
+ // 5. Duplicate email is strictly blocked
+ await login({
+  action:'register',name:'Maya',identifier:'maya@gmail.com',phone:'9806652530',ward:3,tole:'Deurali',
+  requestedRole:'farmer',password:'rupa2083',confirmPassword:'rupa2083'
+ },false,undefined,auth,makeRpc(),{accounts,isIdentifierTaken})
+ const dupEmail=await login({
+  action:'register',name:'Maya Two',identifier:'MAYA@gmail.com',phone:'9806652531',ward:3,tole:'Deurali',
+  requestedRole:'farmer',password:'rupa2083',confirmPassword:'rupa2083'
+ },false,undefined,auth,makeRpc(),{accounts,isIdentifierTaken})
+ assert.equal(dupEmail.error,'duplicate_email')
 })

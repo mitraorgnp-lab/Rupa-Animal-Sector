@@ -8,6 +8,7 @@ import type {AiProbableRange} from '../lib/probableHistory'
 import type {LocationSecurityAlert} from '../lib/locationIntegrity'
 import type {Batch} from '../lib/workspaceChanges'
 import {LIVE_CHANNEL_NAME} from '../lib/liveSync'
+import {initPwaInstallCapture,triggerNativeInstallPrompt} from '../lib/pwaInstall'
 import type {SupabaseClient} from '@supabase/supabase-js'
 export type Language='ne'|'en'
 export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean;aiProbableRange?:AiProbableRange}
@@ -41,7 +42,6 @@ function useStoreValue(){
  useEffect(()=>{sessionStorage.setItem('rupa-workspace-user',activeUserId)},[activeUserId])
  const [lang,setLang]=useState<Language>(()=>localStorage.getItem('rupa-language')==='en'?'en':'ne')
  const [online,setOnline]=useState(navigator.onLine)
- const [installEvent,setInstallEvent]=useState<InstallEvent|null>(null)
  const [notice,setNotice]=useState('')
  useEffect(()=>{try{localStorage.setItem('rupa-workspace-v3',JSON.stringify(state))}catch{setNotice('Local storage is full or unavailable. Recent changes are not saved. / स्थानीय भण्डारणमा सुरक्षित हुन सकेन।')}},[state])
  useEffect(()=>{
@@ -67,19 +67,21 @@ function useStoreValue(){
  },[])
  useEffect(()=>{localStorage.setItem('rupa-language',lang);document.documentElement.lang=lang},[lang])
  useEffect(()=>{
+  initPwaInstallCapture()
   const connection=()=>setOnline(navigator.onLine)
-  const install=(e:Event)=>{e.preventDefault();setInstallEvent(e as InstallEvent)}
-  const installed=()=>setInstallEvent(null)
-  window.addEventListener('online',connection);window.addEventListener('offline',connection);window.addEventListener('beforeinstallprompt',install);window.addEventListener('appinstalled',installed)
-  return()=>{window.removeEventListener('online',connection);window.removeEventListener('offline',connection);window.removeEventListener('beforeinstallprompt',install);window.removeEventListener('appinstalled',installed)}
+  window.addEventListener('online',connection);window.addEventListener('offline',connection)
+  return()=>{window.removeEventListener('online',connection);window.removeEventListener('offline',connection)}
  },[])
  const t=(key:Word)=>words[lang][key]
  const notify=(s:string)=>{setNotice(s);window.setTimeout(()=>setNotice(''),3500)}
- const install=async()=>{if(installEvent){await installEvent.prompt();setInstallEvent(null)}else notify(t('installGuide'))}
+ const install=async()=>{
+  const outcome=await triggerNativeInstallPrompt()
+  if(outcome==='accepted')notify(lang==='ne'?'एप सफलतापूर्वक इन्स्टल भयो।':'App installed successfully.')
+  else if(outcome==='unavailable')notify(t('installGuide'))
+ }
  const workspaceUsers=state.users
  return {state,setState,saveVisit,lang,setLang,online,t,notify,notice,install,activeUserId,setActiveUserId,workspaceUsers}
 }
-interface InstallEvent extends Event {prompt:()=>Promise<void>}
 export type Store=ReturnType<typeof useStoreValue>&{client?:SupabaseClient;shared?:{
  signOut:()=>void;refresh:()=>Promise<void>|void;notifyPeers?:()=>void;busy:boolean;pending:number;error:string;discard:()=>void;lastSyncedAt:string|null;queuedBatches:Batch[]
 }}

@@ -3,6 +3,33 @@
 -- Apply once in the Supabase SQL Editor on existing projects (also included in fresh setup.generated.sql).
 begin;
 
+alter table public.profiles
+ add column if not exists username text;
+
+create unique index if not exists profiles_username_uidx
+ on public.profiles (lower(trim(username)))
+ where nullif(trim(username),'') is not null;
+
+-- Keep login_address able to resolve farmer usernames alongside license numbers, farmer codes, and user IDs.
+create or replace function public.login_address(identifier text) returns text
+language sql stable security definer set search_path='' as $$
+ select min(u.email) from auth.users u join public.profiles p on p.id=u.id
+ left join public.farmers f on f.id=p.farmer_id
+ where p.is_active and (
+  p.id::text=lower(trim(identifier))
+  or (nullif(trim(p.username),'') is not null and lower(trim(p.username))=lower(trim(identifier)))
+  or (p.role='technician' and p.license_number=identifier)
+  or (p.role='farmer' and f.farmer_code=identifier)
+ )
+ having count(*)=1
+$$;
+revoke all on function public.login_address(text) from public,anon,authenticated;
+grant execute on function public.login_address(text) to service_role;
+
+alter table public.payment_batches
+ add column if not exists paid_date date,
+ add column if not exists payment_note text;
+
 alter table public.technician_requests
  add column if not exists accepted_by uuid references public.profiles(id),
  add column if not exists accepted_at timestamptz,
@@ -259,7 +286,7 @@ begin
  select jsonb_build_object(
   'users',(select coalesce(jsonb_agg(jsonb_build_object(
     'id',p.id,'role',p.role,'name',coalesce(p.full_name,''),'nameNe',coalesce(p.full_name_ne,''),
-    'phone',coalesce(p.phone,''),'email','','wards',p.assigned_wards,'active',p.is_active,
+    'phone',coalesce(p.phone,''),'email','','username',p.username,'wards',p.assigned_wards,'active',p.is_active,
     'farmerId',p.farmer_id,'licenseNumber',p.license_number) order by p.full_name),'[]')
     from public.profiles p where me.role='admin' or p.id=me.id),
   'farmers',(select coalesce(jsonb_agg(jsonb_build_object(
@@ -332,8 +359,9 @@ begin
   'paymentBatches',(select coalesce(jsonb_agg(jsonb_build_object(
     'id',b.id,'technicianId',b.technician_id,'periodLabel',coalesce(b.period_label,''),
     'startDate',b.start_date,'endDate',b.end_date,'totalApprovedCount',coalesce(b.total_approved_count,0),
-    'totalAmountNpr',coalesce(b.total_amount_npr,0),'status',b.status,'generatedBy',b.generated_by,
-    'generatedAt',b.generated_at) order by b.generated_at desc),'[]') from public.payment_batches b
+    'totalAmountNpr',coalesce(b.total_amount_npr,0),'status',b.status,'paidDate',b.paid_date,
+    'paymentNote',b.payment_note,'generatedBy',b.generated_by,
+    'generatedAt',b.generated_at) order by coalesce(b.paid_date::timestamptz,b.generated_at) desc),'[]') from public.payment_batches b
     where me.role='admin' or (me.role='technician' and b.technician_id=me.id)),
   'houseAreaRadiusMeters',cfg.radius,'requireAndroidAppForCompletion',cfg.android_only,
   'aiProbableRange',jsonb_build_object(
@@ -581,22 +609,37 @@ begin
    select * into batch_row from public.payment_batches where id=key_id for update;
    if batch_row.id is null then
     b_tech:=(x->>'technicianId')::uuid;
-    b_start:=(x->>'startDate')::date;
-    b_end:=(x->>'endDate')::date;
+    b_start:=coalesce(nullif(trim(coalesce(x->>'startDate','')),'')::date,nullif(trim(coalesce(x->>'paidDate','')),'')::date);
+    b_end:=coalesce(nullif(trim(coalesce(x->>'endDate','')),'')::date,b_start);
     if b_tech is null or b_start is null or b_end is null or b_end<b_start
      or not exists(select 1 from public.profiles where id=b_tech and role='technician')
     then raise exception 'Invalid payment batch period or technician'; end if;
-    if exists(select 1 from public.payment_batches where technician_id=b_tech and not (end_date<b_start or start_date>b_end))
-    then raise exception 'Overlapping payment batch already exists'; end if;
-    select count(*)::int, coalesce(sum(applied_rate),0)::numeric(12,2) into b_count, b_total
-     from public.service_logs
-     where technician_id=b_tech and status='approved' and not is_historical and service_date between b_start and b_end;
-    if b_count=0 then raise exception 'No approved services in selected payout period'; end if;
-    insert into public.payment_batches(id,technician_id,period_label,start_date,end_date,total_approved_count,total_amount_npr,status,generated_by)
-    values(key_id,b_tech,coalesce(nullif(trim(x->>'periodLabel'),''),b_start::text||' - '||b_end::text),
-     b_start,b_end,b_count,b_total,'draft',me.id);
+    if x->>'status'='paid' then
+     b_total:=coalesce((x->>'totalAmountNpr')::numeric(12,2),0);
+     b_count:=greatest(0,coalesce((x->>'totalApprovedCount')::int,0));
+     if nullif(trim(coalesce(x->>'paidDate','')),'') is null or b_total<=0 then
+      raise exception 'Payment date and positive amount are required';
+     end if;
+     insert into public.payment_batches(id,technician_id,period_label,start_date,end_date,total_approved_count,total_amount_npr,status,paid_date,payment_note,generated_by)
+     values(key_id,b_tech,coalesce(nullif(trim(x->>'periodLabel'),''),'Paid '||(x->>'paidDate')),
+      b_start,b_end,b_count,b_total,'paid',(x->>'paidDate')::date,nullif(trim(coalesce(x->>'paymentNote','')),''),me.id);
+    else
+     if exists(select 1 from public.payment_batches where technician_id=b_tech and status='draft' and not (end_date<b_start or start_date>b_end))
+     then raise exception 'Overlapping payment batch already exists'; end if;
+     select count(*)::int, coalesce(sum(applied_rate),0)::numeric(12,2) into b_count, b_total
+      from public.service_logs
+      where technician_id=b_tech and status='approved' and not is_historical and service_date between b_start and b_end;
+     if b_count=0 then raise exception 'No approved services in selected payout period'; end if;
+     insert into public.payment_batches(id,technician_id,period_label,start_date,end_date,total_approved_count,total_amount_npr,status,generated_by)
+     values(key_id,b_tech,coalesce(nullif(trim(x->>'periodLabel'),''),b_start::text||' - '||b_end::text),
+      b_start,b_end,b_count,b_total,'draft',me.id);
+    end if;
    elsif batch_row.status='draft' and x->>'status'='paid' then
-    update public.payment_batches set status='paid' where id=key_id;
+    update public.payment_batches
+     set status='paid',
+         paid_date=coalesce(nullif(trim(coalesce(x->>'paidDate','')),'')::date,(now() at time zone 'Asia/Kathmandu')::date),
+         payment_note=nullif(trim(coalesce(x->>'paymentNote','')),'')
+     where id=key_id;
    elsif batch_row.status='paid' and x->>'status'='paid' then
     null;
    else raise exception 'Invalid payment batch update'; end if;

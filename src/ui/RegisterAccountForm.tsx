@@ -6,7 +6,10 @@ import {
  getPhoneError,
  isValidEmail,
  isValidLicenseNumber,
- normalizePhone
+ isValidUsername,
+ normalizePhone,
+ normalizeUsername,
+ suggestAvailableUsernames
 } from '../lib/authValidation'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 import {PasswordField} from './PasswordField'
@@ -36,6 +39,7 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
  const [password,setPassword]=useState('')
  const [confirmPassword,setConfirmPassword]=useState('')
  const [error,setError]=useState('')
+ const [usernameSuggestions,setUsernameSuggestions]=useState<string[]>([])
  const [success,setSuccess]=useState('')
 
  const strength=checkPasswordStrength(password)
@@ -50,6 +54,7 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
   e.preventDefault()
   if(busy)return
   setError('')
+  setUsernameSuggestions([])
   setSuccess('')
 
   const cleanName=fullName.trim()
@@ -58,13 +63,33 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
    return
   }
 
-  const cleanUser=username.trim().toLowerCase()
-  if(!cleanUser||cleanUser.length<2||cleanUser.length>254||(cleanUser.includes('@')&&!isValidEmail(cleanUser))||(shared&&!isValidEmail(cleanUser))){
-   setError(shared
-    ?tr('मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।','Enter a valid email address (e.g. name@example.com).')
-    :tr('मान्य इमेल वा प्रयोगकर्ता नाम लेख्नुहोस्।','Enter a valid email or username (at least 2 characters).'))
+  const rawIdentifier=normalizeUsername(username)
+  const isEmailInput=rawIdentifier.includes('@')
+  const allowUsername=role==='farmer'||!shared
+  if(!rawIdentifier||rawIdentifier.length>254){
+   setError(allowUsername
+    ?tr('प्रयोगकर्ता नाम वा इमेल ठेगाना लेख्नुहोस्।','Enter a username or email address.')
+    :tr('मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।','Enter a valid email address (e.g. name@example.com).'))
    return
   }
+  if(isEmailInput&&!isValidEmail(rawIdentifier)){
+   setError(tr('मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।','Enter a valid email address (e.g. name@example.com).'))
+   return
+  }
+  if(!isEmailInput){
+   if(!allowUsername){
+    setError(tr('प्राविधिकको लागि मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।','Enter a valid email address for a technician (e.g. name@example.com).'))
+    return
+   }
+   if(!isValidUsername(rawIdentifier)){
+    setError(tr(
+     'प्रयोगकर्ता नाम ३–३२ अक्षरको, अक्षरबाट सुरु हुने र अक्षर, अङ्क, थोप्लो, _ वा - मात्र प्रयोग भएको हुनुपर्छ।',
+     'Username must be 3–32 characters, start with a letter, and use only letters, numbers, dot, _ or -.'
+    ))
+    return
+   }
+  }
+  const cleanUser=rawIdentifier
 
   const pErr=getPhoneError(phone,lang,false)
   if(pErr){
@@ -84,8 +109,14 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
    return
   }
 
-  if(state.users.some(u=>u.email.toLowerCase()===cleanUser)){
-   setError(tr('यो इमेल वा प्रयोगकर्ता नाम पहिले नै दर्ता छ।','This email / username is already registered.'))
+  const takenIdentifiers=state.users.flatMap(u=>[u.email,u.username].filter((v):v is string=>Boolean(v)))
+  if(takenIdentifiers.some(item=>normalizeUsername(item)===cleanUser)){
+   if(!isEmailInput){
+    setUsernameSuggestions(suggestAvailableUsernames(cleanUser,takenIdentifiers,3))
+    setError(tr('यो प्रयोगकर्ता नाम पहिले नै दर्ता छ। तलका अङ्कसहितका सुझावमध्ये एउटा छान्नुहोस्।','This username is already taken. Pick one of the numbered suggestions below.'))
+   }else{
+    setError(tr('यो इमेल ठेगाना पहिले नै दर्ता छ।','This email address is already registered.'))
+   }
    return
   }
 
@@ -198,6 +229,7 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
       duplicate_phone:tr('यो मोबाइल नम्बरबाट पहिले नै खाता दर्ता भइसकेको छ।','This phone number is already registered to another account.'),
       invalid_phone:tr('फोन नम्बर ठीक १० अङ्कको हुनुपर्छ।','Phone number must be exactly 10 digits.'),
       duplicate_email:tr('यो इमेल ठेगाना पहिले नै दर्ता छ।','This email address is already registered.'),
+      duplicate_username:tr('यो प्रयोगकर्ता नाम पहिले नै लिइसकिएको छ। तलका अङ्कसहितका सुझावमध्ये एउटा छान्नुहोस्।','This username is already taken. Choose one of the numbered suggestions below.'),
       duplicate_license:tr('यो लाइसेन्स नम्बर पहिले नै अर्को प्राविधिकको नाममा दर्ता छ।','This license number is already registered to another technician.'),
       invalid_license:tr('मान्य लाइसेन्स नम्बर लेख्नुहोस् (अक्षर/अङ्क)।','Enter a valid license number (letters and numbers).'),
       weak_password:tr('पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','Password must be at least 8 characters with letters and numbers.'),
@@ -207,6 +239,9 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
      }
      const msg=errMap[result.error]||tr('दर्ता पूरा हुन सकेन। विवरण र सर्भर सेटअप जाँच्नुहोस्।','Could not complete registration. Check details and backend setup.')
      if(result.error==='duplicate_phone'||result.error==='invalid_phone')setPhoneError(msg)
+     if(result.error==='duplicate_username'&&Array.isArray(result.suggestions)){
+      setUsernameSuggestions(result.suggestions.filter((s:unknown):s is string=>typeof s==='string'))
+     }
      setError(msg)
      return
     }
@@ -289,8 +324,30 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
    <input maxLength={100} value={fullNameNe} onChange={e=>setFullNameNe(e.target.value)} placeholder={tr('जस्तै: राम गुरुङ','e.g. राम गुरुङ')}/>
   </label>
   <label>
-   {tr('इमेल / प्रयोगकर्ता नाम (लगइन आईडी)','Email / Username (login ID)')}
-   <input required maxLength={254} autoCapitalize="none" value={username} onChange={e=>setUsername(e.target.value)} placeholder={tr('जस्तै: ram@example.com वा ram01','e.g. ram@example.com or ram01')}/>
+   {role==='farmer'
+    ?tr('प्रयोगकर्ता नाम वा इमेल (लगइन आईडी)','Username or Email (login ID)')
+    :tr('इमेल ठेगाना (लगइन आईडी)','Email address (login ID)')}
+   <input
+    required
+    maxLength={254}
+    autoCapitalize="none"
+    value={username}
+    onChange={e=>{setUsername(e.target.value);if(usernameSuggestions.length)setUsernameSuggestions([])}}
+    placeholder={role==='farmer'
+     ?tr('जस्तै: ram_gurung वा ram@gmail.com','e.g. ram_gurung or ram@gmail.com')
+     :tr('जस्तै: tech@example.com','e.g. tech@example.com')}
+   />
+   {usernameSuggestions.length>0&&<div className="username-suggestions">
+    <small>{tr('उपलब्ध सुझावहरू (छान्न थिच्नुहोस्):','Available suggestions (tap to use):')}</small>
+    <div className="chips">
+     {usernameSuggestions.map(s=><button
+      type="button"
+      key={s}
+      className="chip"
+      onClick={()=>{setUsername(s);setUsernameSuggestions([]);setError('')}}
+     >{s}</button>)}
+    </div>
+   </div>}
   </label>
   <label>
    {tr('मोबाइल नम्बर (ठीक १० अङ्क)','Phone number (exact 10 digits)')}

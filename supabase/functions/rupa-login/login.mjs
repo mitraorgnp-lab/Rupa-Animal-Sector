@@ -1,8 +1,57 @@
-import {adminRegister,adminSetUserActive,adminUpdateFarmer,adminUpdateTechnician,classifyServerError,extractLegacyPhone10,login} from './login-core.mjs'
+import {
+ USERNAME_EMAIL_DOMAIN,
+ adminRegister,
+ adminSetUserActive,
+ adminUpdateFarmer,
+ adminUpdateTechnician,
+ classifyServerError,
+ extractLegacyPhone10,
+ login,
+ normalizeUsername
+} from './login-core.mjs'
 export {adminRegister,adminSetUserActive,adminUpdateFarmer,adminUpdateTechnician,login}
 const clientOptions={auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}}
 const fail=error=>({error})
 const escapeLikePattern=value=>String(value??'').replace(/[\\%_]/g,'\\$&')
+
+async function listTakenIdentifiers(db){
+ const taken=new Set()
+ const suffix='@'+USERNAME_EMAIL_DOMAIN
+ try{
+  const {data:profs,error:pErr}=await db.from('profiles').select('username').not('username','is',null)
+  if(!pErr&&Array.isArray(profs)){
+   for(const row of profs){
+    const u=normalizeUsername(row.username)
+    if(u){taken.add(u);taken.add(u+suffix)}
+   }
+  }
+ }catch{/* username column may not exist on pre-migration DBs */}
+ if(db.auth?.admin&&typeof db.auth.admin.listUsers==='function'){
+  for(let page=1;page<=50;page++){
+   const {data,error}=await db.auth.admin.listUsers({page,perPage:1000})
+   if(error)break
+   const users=data?.users||[]
+   for(const u of users){
+    const em=String(u.email||'').trim().toLowerCase()
+    if(em){
+     taken.add(em)
+     if(em.endsWith(suffix))taken.add(em.slice(0,-suffix.length))
+    }
+    const metaUser=normalizeUsername(u.user_metadata?.username)
+    if(metaUser){taken.add(metaUser);taken.add(metaUser+suffix)}
+   }
+   if(users.length<1000)break
+  }
+ }
+ return taken
+}
+
+async function checkIdentifierTaken(db,authEmail,cleanUsername){
+ const taken=await listTakenIdentifiers(db)
+ const lowerEmail=String(authEmail||'').trim().toLowerCase()
+ if(taken.has(lowerEmail)||(cleanUsername&&taken.has(cleanUsername)))return taken
+ return null
+}
 
 async function fallbackPhoneCheck(db,targetPhone,excludeUserId=''){
  const {data:profiles,error:profileError}=await db.from('profiles').select('id,phone').not('phone','is',null)
@@ -48,7 +97,7 @@ async function provisionAccount(db,input){
  for(const tag of input.animals||[]){
   await db.from('animals').insert({farmer_id:farm.id,tag_no:tag,species:'other',species_pending:true})
  }
- const {error:profileError}=await db.from('profiles').upsert({
+ const baseFarmerProfile={
   id:input.userId,
   role:'farmer',
   full_name:input.name,
@@ -56,8 +105,19 @@ async function provisionAccount(db,input){
   phone:input.phone,
   farmer_id:farm.id,
   is_active:true
- },{onConflict:'id'})
- if(profileError)throw profileError
+ }
+ const {error:profileError}=await db.from('profiles').upsert(
+  input.username?{...baseFarmerProfile,username:input.username}:baseFarmerProfile,
+  {onConflict:'id'}
+ )
+ if(profileError){
+  if(input.username&&/username|column/i.test(String(profileError.message||''))){
+   const {error:retryErr}=await db.from('profiles').upsert(baseFarmerProfile,{onConflict:'id'})
+   if(retryErr)throw retryErr
+  }else{
+   throw profileError
+  }
+ }
  return {farmerId:farm.id}
 }
 
@@ -207,6 +267,8 @@ export async function handle(request,createClient,env){
    }
    const result=await adminRegister(body,{id:userData.user.id,role:callerRole},rpc,{
     fallbackPhoneCheck:phone=>fallbackPhoneCheck(db,phone),
+    isIdentifierTaken:(email,uname)=>checkIdentifierTaken(db,email,uname),
+    listTakenIdentifiers:()=>listTakenIdentifiers(db),
     isLicenseTaken:async lic=>{
      const {data:rows,error:licErr}=await db.from('profiles').select('id').ilike('license_number',escapeLikePattern(lic)).limit(1)
      if(licErr)throw licErr
@@ -220,6 +282,8 @@ export async function handle(request,createClient,env){
   const auth=createClient(url,key,clientOptions).auth
   const result=await login(body,portal==='admin',nonce,auth,rpc,{
    fallbackPhoneCheck:phone=>fallbackPhoneCheck(db,phone),
+   isIdentifierTaken:(email,uname)=>checkIdentifierTaken(db,email,uname),
+   listTakenIdentifiers:()=>listTakenIdentifiers(db),
    accounts:db.auth?.admin
   })
   return reply(result,result.error?(result.error==='cooldown'?429:400):200)

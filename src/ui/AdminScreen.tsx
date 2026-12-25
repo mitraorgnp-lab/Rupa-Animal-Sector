@@ -6,7 +6,15 @@ import {FarmerModal} from './FarmerModal'
 import {serviceTypes,localDate,feedbackLabel,type User,type Log,type Farmer,type PaymentBatchRecord} from '../data/records'
 import {integrityFlagLabel,locationSourceLabel} from '../lib/locationIntegrity'
 import {formatBilingualDate} from '../lib/nepaliDates'
-import {calculateTechnicianPayouts,createPaymentBatch,markBatchPaid,monthDateRange} from '../lib/payments'
+import {
+ calculateTechnicianPaymentBalances,
+ calculateTechnicianPayouts,
+ createPaymentBatch,
+ markBatchPaid,
+ monthDateRange,
+ recordDirectPayment,
+ type TechnicianPaymentBalance
+} from '../lib/payments'
 import {DEFAULT_HOUSE_AREA_RADIUS_METERS,formatDistance,isApprovedRequest,isPendingAdminApproval,reviewCompletedRequest} from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
 import {SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
@@ -44,6 +52,15 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const [userModal,setUserModal]=useState<User|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<{farmer?:Farmer;user?:User}|'new'|null>(null)
  const [toggleAccount,setToggleAccount]=useState<{user:User;nextActive:boolean}|null>(null)
  const [togglingId,setTogglingId]=useState<string|null>(null)
+ const [payModal,setPayModal]=useState<
+  |{kind:'direct';balance:TechnicianPaymentBalance}
+  |{kind:'batch';batch:PaymentBatchRecord}
+  |null
+ >(null)
+ const [payDate,setPayDate]=useState(()=>localDate())
+ const [payAmount,setPayAmount]=useState('')
+ const [payNote,setPayNote]=useState('')
+ const [payError,setPayError]=useState('')
  const [approvalWards,setApprovalWards]=useState<Record<string,number[]>>({})
  const [showAddTech,setShowAddTech]=useState(false),[techSearch,setTechSearch]=useState('')
  const [showAddFarmer,setShowAddFarmer]=useState(false)
@@ -285,7 +302,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  })
  const period=monthDateRange(month)
  const payoutSummary=calculateTechnicianPayouts(state.users,allVerificationLogs,period.startDate,period.endDate)
- const batches=(state.paymentBatches||[]).slice().sort((a,b)=>b.generatedAt.localeCompare(a.generatedAt))
+ const paymentBalances=calculateTechnicianPaymentBalances(state.users,allVerificationLogs,state.paymentBatches||[])
+ const batches=(state.paymentBatches||[]).slice().sort((a,b)=>(b.paidDate||b.generatedAt).localeCompare(a.paidDate||a.generatedAt))
  const wards=<select aria-label={t('ward')} value={ward} onChange={e=>{setWard(e.target.value);setIndex(0)}}><option value="all">{t('ward')} · {t('all')}</option>{[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{t('ward')} {n}</option>)}</select>
  const proofBadge=(l:Log)=><span className="inline-proof">
   {l.historical?<small className="os-badge os-web">{tr('ऐतिहासिक','Historical')}</small>
@@ -348,9 +366,69 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   setState(s=>({...s,paymentBatches:[result.batch,...(s.paymentBatches||[])]}))
   if(!shared)notify(tr('मस्यौदा भुक्तानी ब्याच तयार भयो।','Draft payment batch created.'))
  }
- function markPaid(batch:PaymentBatchRecord){
-  setState(s=>({...s,paymentBatches:(s.paymentBatches||[]).map(b=>b.id===batch.id?markBatchPaid(b):b)}))
-  if(!shared)notify(tr('भुक्तानी सम्पन्न चिन्ह लगाइयो।','Payment batch marked as paid.'))
+ function openDirectPayModal(balance:TechnicianPaymentBalance){
+  setPayModal({kind:'direct',balance})
+  setPayDate(localDate())
+  setPayAmount(balance.remainingNpr.toFixed(2))
+  setPayNote('')
+  setPayError('')
+ }
+ function openBatchPayModal(batch:PaymentBatchRecord){
+  setPayModal({kind:'batch',batch})
+  setPayDate(batch.paidDate||localDate())
+  setPayAmount(Number(batch.totalAmountNpr).toFixed(2))
+  setPayNote(batch.paymentNote||'')
+  setPayError('')
+ }
+ function confirmMarkPaid(e:React.FormEvent){
+  e.preventDefault()
+  if(!payModal)return
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(payDate.trim())){
+   setPayError(tr('कृपया मान्य भुक्तानी मिति छान्नुहोस्।','Please select a valid date of payment.'))
+   return
+  }
+  if(payModal.kind==='batch'){
+   const updated=markBatchPaid(payModal.batch,payDate.trim(),payNote.trim())
+   setState(s=>({...s,paymentBatches:(s.paymentBatches||[]).map(b=>b.id===payModal.batch.id?updated:b)}))
+   broadcastWorkspaceUpdate('state')
+   notify(tr(
+    `भुक्तानी मिति ${formatBilingualDate(payDate.trim(),lang)} सहित भुक्तानी सम्पन्न चिन्ह लगाइयो।`,
+    `Marked paid with payment date ${formatBilingualDate(payDate.trim(),lang)}.`
+   ))
+   setPayModal(null)
+   return
+  }
+  const amountNum=Number(payAmount)
+  if(!Number.isFinite(amountNum)||amountNum<=0||amountNum>payModal.balance.remainingNpr+0.01){
+   setPayError(tr(
+    `भुक्तानी रकम ० भन्दा बढी र बाँकी रकम (रु. ${payModal.balance.remainingNpr.toFixed(2)}) भित्र हुनुपर्छ।`,
+    `Amount must be greater than 0 and up to remaining balance (NPR ${payModal.balance.remainingNpr.toFixed(2)}).`
+   ))
+   return
+  }
+  const recorded=recordDirectPayment({
+   technicianId:payModal.balance.user.id,
+   amountNpr:amountNum,
+   paidDate:payDate.trim(),
+   paymentNote:payNote.trim(),
+   approvedCount:payModal.balance.approvedCount,
+   startDate:payModal.balance.earliestApprovedDate||payDate.trim(),
+   endDate:payModal.balance.latestApprovedDate||payDate.trim(),
+   periodLabel:`${tr('भुक्तानी','Payment')} · ${formatBilingualDate(payDate.trim(),lang)}`,
+   generatedBy:activeUserId,
+   generatedAt:new Date().toISOString()
+  },id)
+  if(!recorded.ok){
+   setPayError(tr('मान्य भुक्तानी मिति र रकम लेख्नुहोस्।','Enter a valid payment date and amount.'))
+   return
+  }
+  setState(s=>({...s,paymentBatches:[recorded.batch,...(s.paymentBatches||[])]}))
+  broadcastWorkspaceUpdate('state')
+  notify(tr(
+   `${displayName(payModal.balance.user,lang)} लाई रु. ${recorded.batch.totalAmountNpr.toFixed(2)} भुक्तानी (${formatBilingualDate(payDate.trim(),lang)}) सुरक्षित भयो।`,
+   `Recorded NPR ${recorded.batch.totalAmountNpr.toFixed(2)} paid to ${displayName(payModal.balance.user,lang)} on ${formatBilingualDate(payDate.trim(),lang)}.`
+  ))
+  setPayModal(null)
  }
  return <>{page!=='overview'&&<Heading title={page}/>}
  {page==='overview'&&<>
@@ -411,9 +489,9 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    </button>
    <button type="button" className="kpi kpi-link kpi-gold" onClick={()=>onNavigate?.('reports')}>
     <div className="kpi-link-head"><Wallet size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
-    <small>{t('payout')}</small>
-    <strong>रु. {approved.filter(l=>!l.historical).reduce((n,l)=>n+l.rate,0)}</strong>
-    <span className="kpi-link-foot">{tr('दर र वि.सं. रिपोर्ट निर्यात','Reports & BS export')}</span>
+    <small>{tr('भुक्तानी बाँकी','Payment remaining')}</small>
+    <strong>रु. {paymentBalances.grandRemainingNpr.toFixed(2)}</strong>
+    <span className="kpi-link-foot">{tr('प्राविधिकअनुसार भुक्तानी र रिपोर्ट','Technician payouts & reports')}</span>
    </button>
   </div>
 
@@ -607,7 +685,71 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    </div>}
   </section>
  </>}
- {page==='reports'&&<><BsMonthlyExportPanel/><Suspense fallback={<p>…</p>}><HistoricalAiSummary/></Suspense><ServiceAnalytics/><HouseRadiusPanel/><section className="panel"><h2>{t('rates')}</h2>{shared?<SharedRates/>:<><LoadRates/><div className="rate-grid">{serviceTypes.map(k=><label key={k}>{t(k)}<input type="number" min="0" step=".01" value={state.rates[k]??''} onChange={e=>{const n=e.target.value===''?null:Number(e.target.value);if(n===null||n>=0)setState(s=>({...s,rates:{...s.rates,[k]:n}}))}}/></label>)}</div></>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><h3>{tr('भुक्तानी ब्याच अभिलेख','Payment batches')}</h3>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि','Period')}</th><th>{t('technician')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th>{t('status')}</th><th/></tr></thead><tbody>{batches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>{b.totalApprovedCount}</td><td>{Number(b.totalAmountNpr).toFixed(2)}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('मस्यौदा','Draft')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>markPaid(b)}><CheckCircle size={15}/> {tr('भुक्तानी चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody></table></div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी ब्याच तयार भएको छैन।','No payment batches generated yet.')}</p>}<div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section></>}
+ {page==='reports'&&<><section className="panel">
+  <div className="row-between">
+   <div>
+    <small className="eyebrow"><Wallet size={13}/> {tr('प्राविधिकअनुसार भुक्तानी खाता','Technician-wise payout ledger')}</small>
+    <h2>{tr('प्राविधिकअनुसार बाँकी भुक्तानी','Technician-wise payment remaining')}</h2>
+   </div>
+  </div>
+  <div className="payment-balance-bar">
+   <div className="balance-chip balance-remaining">
+    <small>{tr('कुल बाँकी भुक्तानी','Total remaining')}</small>
+    <strong>रु. {paymentBalances.grandRemainingNpr.toFixed(2)}</strong>
+   </div>
+   <div className="balance-chip">
+    <small>{tr('कुल स्वीकृत कमाई','Total earned')}</small>
+    <strong>रु. {paymentBalances.grandEarnedNpr.toFixed(2)}</strong>
+   </div>
+   <div className="balance-chip balance-paid">
+    <small>{tr('कुल भुक्तानी भयो','Total paid')}</small>
+    <strong>रु. {paymentBalances.grandPaidNpr.toFixed(2)}</strong>
+   </div>
+  </div>
+  <div className="table-scroll">
+   <table>
+    <thead>
+     <tr>
+      <th>{t('technician')}</th>
+      <th>{t('count')}</th>
+      <th>{tr('जम्मा कमाई','Total earned')}</th>
+      <th>{tr('भुक्तानी भयो','Total paid')}</th>
+      <th>{tr('बाँकी भुक्तानी','Payment remaining')}</th>
+      <th>{tr('पछिल्लो भुक्तानी मिति','Last paid date')}</th>
+      <th/>
+     </tr>
+    </thead>
+    <tbody>
+     {paymentBalances.rows.map(row=><tr key={row.user.id}>
+      <td>
+       <b>{displayName(row.user,lang)}</b>
+       {row.user.phone&&<small className="block">{row.user.phone}</small>}
+      </td>
+      <td>{row.approvedCount}</td>
+      <td>रु. {row.totalEarnedNpr.toFixed(2)}</td>
+      <td>रु. {row.totalPaidNpr.toFixed(2)}</td>
+      <td>
+       <span className={'status '+(row.remainingNpr>0?'pending':'approved')}>
+        {row.remainingNpr>0?`रु. ${row.remainingNpr.toFixed(2)}`:tr('चुक्ता (रु. ०)','Cleared (NPR 0)')}
+       </span>
+      </td>
+      <td>{row.lastPaidDate?formatBilingualDate(row.lastPaidDate,lang):'—'}</td>
+      <td>
+       <button
+        type="button"
+        className="primary compact"
+        disabled={row.remainingNpr<=0}
+        onClick={()=>openDirectPayModal(row)}
+       >
+        <CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark Paid')}
+       </button>
+      </td>
+     </tr>)}
+    </tbody>
+   </table>
+   {!paymentBalances.rows.length&&<Empty/>}
+  </div>
+ </section><BsMonthlyExportPanel/><Suspense fallback={<p>…</p>}><HistoricalAiSummary/></Suspense><ServiceAnalytics/><HouseRadiusPanel/><section className="panel"><h2>{t('rates')}</h2>{shared?<SharedRates/>:<><LoadRates/><div className="rate-grid">{serviceTypes.map(k=><label key={k}>{t(k)}<input type="number" min="0" step=".01" value={state.rates[k]??''} onChange={e=>{const n=e.target.value===''?null:Number(e.target.value);if(n===null||n>=0)setState(s=>({...s,rates:{...s.rates,[k]:n}}))}}/></label>)}</div></>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><h3>{tr('भुक्तानी अभिलेख र ब्याच','Payment history & batches')}</h3>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{t('technician')}</th><th>{t('total')} NPR</th><th>{tr('भुक्तानी मिति','Date of payment')}</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{batches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td><td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td><td>{b.paymentNote||'—'}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('मस्यौदा','Draft')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>openBatchPayModal(b)}><CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody></table></div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख तयार भएको छैन।','No payment records generated yet.')}</p>}<div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section></>}
  {review&&(()=>{
   const reviewFarmer=state.farmers.find(f=>f.id===review.farmerId)
   const reviewTech=state.users.find(u=>u.id===review.userId)
@@ -654,6 +796,51 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   </div></Modal>
  })()}
  {userModal&&<UserModal user={userModal} onClose={()=>setUserModal(null)}/>}
+ {payModal&&<Modal title={tr('भुक्तानी विवरण र मिति दर्ता','Record payment & date')} onClose={()=>setPayModal(null)}>
+  <form className="form-grid" onSubmit={confirmMarkPaid}>
+   <p className="full" style={{margin:0}}>
+    <b>{t('technician')}:</b>{' '}
+    {payModal.kind==='direct'?displayName(payModal.balance.user,lang):user(payModal.batch.technicianId)}
+    {payModal.kind==='direct'&&<> · <small>{tr('बाँकी','Remaining')}: <b>रु. {payModal.balance.remainingNpr.toFixed(2)}</b></small></>}
+   </p>
+   <label className="full">
+    {tr('भुक्तानी मिति (अनिवार्य)','Date of payment (required)')}
+    <input
+     type="date"
+     required
+     value={payDate}
+     onChange={e=>{setPayDate(e.target.value);if(payError)setPayError('')}}
+    />
+    {payDate&&<small>{formatBilingualDate(payDate,lang)}</small>}
+   </label>
+   <label className="full">
+    {tr('भुक्तानी रकम (रु.)','Amount paid (NPR)')}
+    <input
+     type="number"
+     min="0.01"
+     step="0.01"
+     required
+     disabled={payModal.kind==='batch'}
+     value={payAmount}
+     onChange={e=>{setPayAmount(e.target.value);if(payError)setPayError('')}}
+    />
+   </label>
+   <label className="full">
+    {tr('कैफियत / चेक वा भौचर नं. (ऐच्छिक)','Remarks / voucher or cheque no. (optional)')}
+    <input
+     maxLength={200}
+     value={payNote}
+     onChange={e=>setPayNote(e.target.value)}
+     placeholder={tr('जस्तै: चेक नं. १०४ / नगद भौचर','e.g. Cheque #104 / Bank transfer')}
+    />
+   </label>
+   {payError&&<p className="reason full" role="alert">{payError}</p>}
+   <div className="inline-actions full">
+    <button type="submit" className="primary"><CheckCircle size={17}/> {tr('भुक्तानी पुष्टि गर्नुहोस्','Confirm paid')}</button>
+    <button type="button" className="secondary" onClick={()=>setPayModal(null)}>{t('cancel')}</button>
+   </div>
+  </form>
+ </Modal>}
  {toggleAccount&&<Modal title={toggleAccount.nextActive?tr('खाता सक्रिय गर्नुहोस्','Activate account'):tr('खाता निष्क्रिय गर्नुहोस्','Deactivate account')} onClose={()=>setToggleAccount(null)}>
   <p>
    <b>{displayName(toggleAccount.user,lang)}</b> ({toggleAccount.user.role==='technician'?t('technician'):t('farmer')}{toggleAccount.user.phone?` · ${toggleAccount.user.phone}`:''})

@@ -6,6 +6,7 @@ import '@fontsource/inter/latin-700.css'
 import '@fontsource/noto-sans-devanagari/devanagari-400.css'
 import '@fontsource/noto-sans-devanagari/devanagari-700.css'
 import App from './App'
+import {initPwaInstallCapture} from './lib/pwaInstall'
 import './ui/app.css'
 import './ui/easy-use.css'
 import './ui/agri-theme.css'
@@ -18,4 +19,5 @@ if(import.meta.env.DEV){
 }else{
  registerSW({immediate:true})
 }
+initPwaInstallCapture()
 createRoot(document.getElementById('root')!).render(<App/>)

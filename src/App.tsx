@@ -1,7 +1,7 @@
 import React,{lazy,Suspense,useEffect,useState} from 'react'
-import {Home,FileText,UserPlus,UserRound,LayoutDashboard,ClipboardCheck,Users,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck,CalendarClock} from 'lucide-react'
+import {Home,FileText,UserPlus,UserRound,LayoutDashboard,ClipboardCheck,Users,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck,CalendarClock,Download} from 'lucide-react'
 import {StoreProvider,useApp,displayName,id as newId} from './ui/store'
-import {LanguageSwitch,SyncBar} from './ui/common'
+import {LanguageSwitch,Modal,SyncBar} from './ui/common'
 import {FieldScreen} from './ui/FieldScreen'
 import {AdminScreen} from './ui/AdminScreen'
 import {FarmerScreen} from './ui/FarmerScreen'
@@ -9,6 +9,7 @@ import {WorkspaceStart} from './ui/WorkspaceStart'
 import {usePendingTechApplicationsCount} from './ui/TechnicianApplications'
 import {localDemo} from './lib/supabaseConfig'
 import {buildProbableHistoryEntries} from './lib/probableHistory'
+import {detectInstallPlatform,hasNativeInstallPrompt,isStandaloneApp,subscribePwaInstall,triggerNativeInstallPrompt} from './lib/pwaInstall'
 import {isPendingAdminApproval} from './lib/technicianRequests'
 import {collectTechnicianLogs,isWithinTechnicianLogRetention} from './lib/technicianRetention'
 import {createWorkspaceProfile,type WorkspaceRole} from './lib/workspaceProfiles'
@@ -21,7 +22,7 @@ const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=
 const fieldNav=[['home',Home],['logs',FileText],['register',UserPlus],['profile',UserRound]] as const
 const adminNav=[['overview',LayoutDashboard],['requests',PhoneCall],['probable',CalendarClock],['technicians',UserCheck],['queue',ClipboardCheck],['users',Users],['reports',ChartNoAxesCombined]] as const
 function Shell(){
- const {state,setState,t,lang,install,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
+ const {state,setState,t,lang,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
  const linkedReqIds=new Set(state.logs.map(l=>l.requestId).filter(Boolean))
  const logIdSet=new Set(state.logs.map(l=>l.id))
  const pendingCompletedRequests=(state.technicianRequests||[]).filter(r=>isPendingAdminApproval(r)&&!linkedReqIds.has(r.id)&&(!r.linkedLogId||!logIdSet.has(r.linkedLogId))).length
@@ -42,6 +43,24 @@ function Shell(){
   .filter(l=>l.status==='rejected'&&isWithinTechnicianLogRetention(l.date,today)).length
  const [path,setPath]=useState(location.pathname)
  const [drawer,setDrawer]=useState(false),[collapsed,setCollapsed]=useState(false)
+ const [standalone,setStandalone]=useState(()=>isStandaloneApp())
+ const [canPromptInstall,setCanPromptInstall]=useState(()=>hasNativeInstallPrompt())
+ const [installGuideOpen,setInstallGuideOpen]=useState(false)
+ useEffect(()=>subscribePwaInstall(()=>{
+  setStandalone(isStandaloneApp())
+  setCanPromptInstall(hasNativeInstallPrompt())
+ }),[])
+ async function handleInstallClick(){
+  const outcome=await triggerNativeInstallPrompt()
+  if(outcome==='accepted'){
+   setStandalone(true)
+   setCanPromptInstall(false)
+   return
+  }
+  if(outcome==='unavailable'){
+   setInstallGuideOpen(true)
+  }
+ }
  const profile=workspaceUsers.find(u=>u.id===activeUserId&&u.active)
  const admin=shared?profile?.role==='admin':path.startsWith('/admin')
  const farmer=shared?profile?.role==='farmer':path.startsWith('/farmer')
@@ -104,16 +123,38 @@ function Shell(){
     {wardScope&&<small><MapPin size={12}/>{wardScope}</small>}
    </div>}
    <LanguageSwitch/>
+   {!standalone&&<button className="secondary compact" onClick={()=>void handleInstallClick()} title={tr('कम्प्युटर वा मोबाइलमा एप इन्स्टल गर्नुहोस्','Install app on Windows / Mobile')}>
+    <Download size={16}/><span>{t('install')}</span>
+   </button>}
    <button className="secondary compact" onClick={shared?shared.signOut:()=>navigate('/start')}><UserRound size={17}/><span>{shared?t('logout'):tr('कार्यक्षेत्र बदल्नुहोस्','Switch role')}</span></button>
   </div>
  </header>
  <SyncBar/>
- {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='probable'&&probableDueCount>0&&<em className="nav-badge">{probableDueCount}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}</aside></>}
+ {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='probable'&&probableDueCount>0&&<em className="nav-badge">{probableDueCount}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}{!standalone&&<button type="button" title={t('install')} onClick={()=>void handleInstallClick()}><Download size={21}/><span>{t('install')}</span></button>}</aside></>}
  {!admin&&!farmer&&<TechnicianWardAlerts onOpenRequests={()=>navigate('/field')} showOpenButton={fieldPage!=='home'}/>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
- {farmer?<FarmerScreen/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} onLogout={shared?shared.signOut:()=>navigate('/start')} install={install}/>}
+ {farmer?<FarmerScreen/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} onLogout={shared?shared.signOut:()=>navigate('/start')} install={handleInstallClick}/>}
  </motion.main></AnimatePresence>
  {!admin&&!farmer&&<nav className="bottom-nav">{fieldNav.map(([key,Icon])=><button key={key} className={fieldPage===key?'nav-active':''} onClick={()=>navigate(key==='home'?'/field':'/field/'+key)}>{fieldPage===key&&<motion.i className="nav-indicator" layoutId="field-active" transition={{type:'spring',stiffness:420,damping:34}}/>}<Icon size={22}/><span>{t(key)}</span>{key==='logs'&&ownAttention>0&&<em className="nav-dot-badge">{ownAttention}</em>}</button>)}</nav>}
+ {installGuideOpen&&(()=>{
+  const platform=detectInstallPlatform()
+  return <Modal title={tr('एप इन्स्टल गर्नुहोस् (Windows / मोबाइल)','Install App (Windows / Mobile)')} onClose={()=>setInstallGuideOpen(false)}>
+   <div className="detail-list">
+    {platform==='ios'
+     ?<p>{t('installGuide')}</p>
+     :platform==='android'
+     ?<p>{tr('Android Chrome मा माथि दायाँपट्टिको ⋮ मेनु खोलेर "Add to Home screen" वा "Install app" थिच्नुहोस्।','In Android Chrome, open the top-right ⋮ menu and tap "Install app" or "Add to Home screen".')}</p>
+     :<>
+      <p><b>{tr('Windows (Chrome / Microsoft Edge) मा प्रशासन एप इन्स्टल गर्ने तरिका:','How to install the Admin app on Windows (Chrome / Microsoft Edge):')}</b></p>
+      <p>1. {tr('ब्राउजरको माथि एड्रेस बारको दायाँ छेउमा देखिने Install आइकन (⊕ / कम्प्युटर आइकन) थिच्नुहोस्।','Click the Install icon (computer / ⊕ icon) on the right side of the browser address bar.')}</p>
+      <p>2. {tr('वा माथि दायाँपट्टिको मेनु (⋮ Chrome / ⋯ Edge) → Apps / Cast, save, and share → "Install Rupa Livestock Services" छान्नुहोस्।','Or open the top-right browser menu (⋮ in Chrome / ⋯ in Edge) → Apps / Cast, save, and share → "Install Rupa Livestock Services".')}</p>
+      <p><small>{tr('इन्स्टल भएपछि डेस्कटप र Start Menu मा सिधै प्रशासन प्यानल खोल्ने एप आइकन बन्नेछ।','Once installed, it appears in your Windows Start Menu and Desktop as a standalone desktop app.')}</small></p>
+     </>}
+    {canPromptInstall&&<button type="button" className="primary" onClick={()=>{setInstallGuideOpen(false);void handleInstallClick()}}><Download size={17}/> {t('install')}</button>}
+    <button type="button" className="secondary" onClick={()=>setInstallGuideOpen(false)}>{t('close')}</button>
+   </div>
+  </Modal>
+ })()}
  <Notice/>
  </div>
 }

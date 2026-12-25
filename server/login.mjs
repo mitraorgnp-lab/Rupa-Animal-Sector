@@ -71,7 +71,7 @@ export function endpoint(admin,env=process.env,sendRequest=fetch){
     setCookie(result.nonce);return send(200,{sent:true})
    }
    if(result.session||['expired','limit'].includes(result.error))setCookie('')
-   if(result.error)return send(response.status,{error:result.error,reason:result.reason})
+   if(result.error)return send(response.status,{error:result.error,reason:result.reason,...(Array.isArray(result.suggestions)?{suggestions:result.suggestions}:{})})
    if(result.registered||result.updated||result.session)return send(200,result)
    send(503,fail('unavailable'))
   }catch{return send(503,fail('unavailable'))}

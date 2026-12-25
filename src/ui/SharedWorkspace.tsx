@@ -3,6 +3,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {changes,versioned,withVisit,type Batch} from '../lib/workspaceChanges'
 import {clearOwnerSnapshot,listQueuedBatches,loadSnapshot,outbox,readWorkspace,saveSnapshot,sendBatch} from '../lib/sharedDatabase'
 import {supabaseUrl} from '../lib/supabaseConfig'
+import {initPwaInstallCapture,triggerNativeInstallPrompt} from '../lib/pwaInstall'
 import {Context,id,type State,type Store,type Language} from './store'
 import {words} from './strings'
 import {AdminVerification} from './AdminVerification'
@@ -25,7 +26,6 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
  const failedKey=useRef<number|null>(null)
  const liveChannel=useRef<ReturnType<SupabaseClient['channel']>|null>(null)
  const [notice,setNotice]=useState('')
- const [installEvent,setInstall]=useState<{prompt:()=>Promise<void>}|null>(null)
  const mounted=useRef(true),running=useRef(false),writing=useRef(0),generation=useRef(0)
  const wake=useRef(false),toast=useRef<number|undefined>(undefined)
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
@@ -114,9 +114,9 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
 
  useEffect(()=>{
   mounted.current=true
+  initPwaInstallCapture()
   const update=()=>{setOnline(navigator.onLine);void refresh()}
   const onVisible=()=>{if(!document.hidden&&navigator.onLine)void refresh()}
-  const install=(e:Event)=>{e.preventDefault();setInstall(e as Event&{prompt:()=>Promise<void>})}
   const timer=window.setInterval(()=>{if(!document.hidden&&navigator.onLine)void refresh()},6000)
   const bgTimer=window.setInterval(()=>{if(document.hidden&&navigator.onLine)void refresh()},25000)
   const channel=client
@@ -128,7 +128,6 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
   channel.subscribe()
   window.addEventListener('online',update);window.addEventListener('offline',update)
   document.addEventListener('visibilitychange',onVisible)
-  window.addEventListener('beforeinstallprompt',install)
   void refresh()
   return ()=>{
    mounted.current=false;window.clearInterval(timer);window.clearInterval(bgTimer);clearTimeout(toast.current)
@@ -136,7 +135,6 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
    void client.removeChannel(channel)
    window.removeEventListener('online',update);window.removeEventListener('offline',update)
    document.removeEventListener('visibilitychange',onVisible)
-   window.removeEventListener('beforeinstallprompt',install)
   }
  },[owner,lang])
 
@@ -188,7 +186,11 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
  const value:Store={state,setState:update=>{void enqueue(update)},saveVisit:(log,existing,linked,completion)=>
    enqueue(s=>withVisit(s,log,existing,linked,completion)),
   lang,setLang,t,online,activeUserId:actor,workspaceUsers:state.users,setActiveUserId:()=>{},
-  install:async()=>{if(installEvent){await installEvent.prompt();setInstall(null)}else notify(t('installGuide'))},
+  install:async()=>{
+   const outcome=await triggerNativeInstallPrompt()
+   if(outcome==='accepted')notify(tr('एप सफलतापूर्वक इन्स्टल भयो।','App installed successfully.'))
+   else if(outcome==='unavailable')notify(t('installGuide'))
+  },
   notice,notify,client,shared}
  return <Context.Provider value={value}>{children}</Context.Provider>
 }

@@ -5,6 +5,7 @@ import {Heading,Status,Empty} from './common'
 import {wardLabel} from '../data/records'
 import {rowsToCsvLines} from '../lib/bsExport'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
+import {calculateSingleTechnicianBalance} from '../lib/payments'
 import {sanitizeSheetRows} from '../lib/spreadsheetSafe'
 import {
  buildTechnicianApprovedExport,
@@ -57,7 +58,11 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
   lang
  }),[own,state.farmers,user,selectedMonth.bsYear,selectedMonth.bsMonth,lang])
 
- const ownBatches=(state.paymentBatches||[]).filter(b=>b.technicianId===activeUserId).slice().sort((a,b)=>b.generatedAt.localeCompare(a.generatedAt))
+ const ownBatches=(state.paymentBatches||[]).filter(b=>b.technicianId===activeUserId).slice().sort((a,b)=>(b.paidDate||b.generatedAt).localeCompare(a.paidDate||a.generatedAt))
+ const paymentBalance=useMemo(
+  ()=>user?calculateSingleTechnicianBalance(user,allOwnLogs,state.paymentBatches||[]):null,
+  [user,allOwnLogs,state.paymentBatches]
+ )
  const farmerName=(key:string)=>displayName(state.farmers.find(f=>f.id===key),lang)
 
  async function exportApprovedExcel(){
@@ -221,24 +226,46 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
      <button className="secondary" onClick={onLogout}><LogOut size={18}/>{t('logout')}</button>
     </div>
    </section>
-   {ownBatches.length>0&&<section className="panel">
-    <h2><Wallet size={20}/> {tr('मेरो भुक्तानी ब्याच','My payout batches')}</h2>
-    <div className="table-scroll">
-     <table>
-      <thead><tr><th>{tr('अवधि','Period')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th>{t('status')}</th></tr></thead>
-      <tbody>{ownBatches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{b.totalApprovedCount}</td><td>{Number(b.totalAmountNpr).toFixed(2)}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('मस्यौदा','Draft')}</span></td></tr>)}</tbody>
-     </table>
+   {paymentBalance&&<section className="panel">
+    <h2><Wallet size={20}/> {tr('मेरो भुक्तानी विवरण र बाँकी रकम','My payment balance & history')}</h2>
+    <div className="payment-balance-bar">
+     <div className="balance-chip balance-remaining">
+      <small>{tr('भुक्तानी बाँकी','Payment remaining')}</small>
+      <strong>रु. {paymentBalance.remainingNpr.toFixed(2)}</strong>
+     </div>
+     <div className="balance-chip">
+      <small>{tr('जम्मा स्वीकृत कमाई','Total earned')}</small>
+      <strong>रु. {paymentBalance.totalEarnedNpr.toFixed(2)}</strong>
+     </div>
+     <div className="balance-chip balance-paid">
+      <small>{tr('भुक्तानी प्राप्त','Total paid')}</small>
+      <strong>रु. {paymentBalance.totalPaidNpr.toFixed(2)}</strong>
+     </div>
     </div>
+    {paymentBalance.lastPaidDate&&<p className="chart-caption">
+     {tr('पछिल्लो भुक्तानी मिति','Last payment date')}: <b>{formatBilingualDate(paymentBalance.lastPaidDate,lang)}</b>
+    </p>}
+    {ownBatches.length>0?<div className="table-scroll">
+     <table>
+      <thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{tr('भुक्तानी मिति','Payment date')}</th><th>{t('total')} NPR</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th></tr></thead>
+      <tbody>{ownBatches.map(b=><tr key={b.id}>
+       <td>{b.periodLabel}</td>
+       <td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td>
+       <td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td>
+       <td>{b.paymentNote||'—'}</td>
+       <td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('मस्यौदा','Draft')}</span></td>
+      </tr>)}</tbody>
+     </table>
+    </div>:<p className="chart-caption">{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख छैन।','No payment records recorded yet.')}</p>}
    </section>}
   </>
  }
 
- const approved=own.filter(l=>l.status==='approved'&&!l.historical)
  const kpis=[
-  {label:'visits',value:own.filter(l=>l.date===today).length,Icon:CalendarDays,tone:'kpi-sky'},
-  {label:'pending',value:own.filter(l=>l.status==='pending').length,Icon:Clock,tone:'kpi-amber'},
-  {label:'approved',value:own.filter(l=>l.status==='approved').length,Icon:CheckCircle,tone:'kpi-meadow'},
-  {label:'allowance',value:'रु. '+approved.reduce((n,l)=>n+l.rate,0),Icon:Wallet,tone:'kpi-gold'}
+  {label:t('visits'),value:own.filter(l=>l.date===today).length,Icon:CalendarDays,tone:'kpi-sky'},
+  {label:t('pending'),value:own.filter(l=>l.status==='pending').length,Icon:Clock,tone:'kpi-amber'},
+  {label:t('approved'),value:own.filter(l=>l.status==='approved').length,Icon:CheckCircle,tone:'kpi-meadow'},
+  {label:tr('भुक्तानी बाँकी','Payment remaining'),value:'रु. '+(paymentBalance?paymentBalance.remainingNpr.toFixed(2):'0.00'),Icon:Wallet,tone:'kpi-gold'}
  ] as const
 
  return <>
@@ -258,6 +285,26 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
 
   <TechnicianCallsQueue mode="technician"/>
   <ProbableHistoryPanel mode="technician"/>
-  <div className="kpi-grid">{kpis.map(({label,value,Icon,tone})=><article className={'kpi '+tone} key={label}><Icon size={22}/><small>{t(label)}</small><strong>{typeof value==='number'?<AnimatedNumber value={value}/>:value}</strong></article>)}</div>
+  <div className="kpi-grid">{kpis.map(({label,value,Icon,tone})=><article className={'kpi '+tone} key={label}><Icon size={22}/><small>{label}</small><strong>{typeof value==='number'?<AnimatedNumber value={value}/>:value}</strong></article>)}</div>
+  {paymentBalance&&<section className="panel">
+   <div className="row-between">
+    <h2><Wallet size={19}/> {tr('भुक्तानी बाँकी सारांश','Payment remaining summary')}</h2>
+    {paymentBalance.lastPaidDate&&<small>{tr('पछिल्लो भुक्तानी','Last paid')}: <b>{formatBilingualDate(paymentBalance.lastPaidDate,lang)}</b></small>}
+   </div>
+   <div className="payment-balance-bar">
+    <div className="balance-chip balance-remaining">
+     <small>{tr('भुक्तानी बाँकी','Payment remaining')}</small>
+     <strong>रु. {paymentBalance.remainingNpr.toFixed(2)}</strong>
+    </div>
+    <div className="balance-chip">
+     <small>{tr('जम्मा स्वीकृत कमाई','Total earned')}</small>
+     <strong>रु. {paymentBalance.totalEarnedNpr.toFixed(2)}</strong>
+    </div>
+    <div className="balance-chip balance-paid">
+     <small>{tr('भुक्तानी प्राप्त','Total paid')}</small>
+     <strong>रु. {paymentBalance.totalPaidNpr.toFixed(2)}</strong>
+    </div>
+   </div>
+  </section>}
  </>
 }

@@ -1,7 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {upcomingFollowUps} from '../src/lib/followUps.ts'
-import {calculateTechnicianPayouts,createPaymentBatch,markBatchPaid,monthDateRange} from '../src/lib/payments.ts'
+import {
+ calculateSingleTechnicianBalance,
+ calculateTechnicianPaymentBalances,
+ calculateTechnicianPayouts,
+ createPaymentBatch,
+ markBatchPaid,
+ monthDateRange,
+ recordDirectPayment
+} from '../src/lib/payments.ts'
 import {buildMunicipalReport,buildTechnicianReportCsv,buildWardReportCsv} from '../src/lib/reports.ts'
 import {changes,withVisit} from '../src/lib/workspaceChanges.ts'
 
@@ -46,8 +54,35 @@ test('payment calculations break down by service type, exclude historical and pe
   assert.equal(created.batch.totalAmountNpr,250)
   const overlap=createPaymentBatch({technicianId:'t1',periodLabel:'Overlap',startDate:'2026-12-15',endDate:'2027-01-10',generatedBy:'a1',generatedAt:'2026-12-21T10:05:00Z'},logs,[created.batch],()=>'b2')
   assert.deepEqual(overlap,{ok:false,reason:'overlapping_batch'})
-  const paid=markBatchPaid(created.batch)
+  const paid=markBatchPaid(created.batch,'2026-12-25','Voucher #12')
   assert.equal(paid.status,'paid')
+  assert.equal(paid.paidDate,'2026-12-25')
+  assert.equal(paid.paymentNote,'Voucher #12')
+ }
+
+ // Payment remaining balance per technician + direct paid-date settlement
+ const unpaidBalances=calculateTechnicianPaymentBalances(users,logs,[])
+ assert.equal(unpaidBalances.grandEarnedNpr,250)
+ assert.equal(unpaidBalances.grandPaidNpr,0)
+ assert.equal(unpaidBalances.grandRemainingNpr,250)
+ assert.equal(unpaidBalances.rows[0].user.id,'t1')
+ assert.equal(unpaidBalances.rows[0].remainingNpr,250)
+
+ // Direct payment requires valid payment date & positive amount
+ const badDate=recordDirectPayment({technicianId:'t1',amountNpr:150,paidDate:'',approvedCount:2,startDate:'2026-12-01',endDate:'2026-12-05',generatedBy:'a1',generatedAt:'2026-12-25T05:00:00Z'},()=>'pay-bad')
+ assert.deepEqual(badDate,{ok:false,reason:'invalid_paid_date'})
+
+ const partialPaid=recordDirectPayment({technicianId:'t1',amountNpr:150,paidDate:'2026-12-25',paymentNote:'Cheque #104',approvedCount:2,startDate:'2026-12-01',endDate:'2026-12-05',generatedBy:'a1',generatedAt:'2026-12-25T05:00:00Z'},()=>'pay-1')
+ assert.equal(partialPaid.ok,true)
+ if(partialPaid.ok){
+  assert.equal(partialPaid.batch.status,'paid')
+  assert.equal(partialPaid.batch.paidDate,'2026-12-25')
+  assert.equal(partialPaid.batch.paymentNote,'Cheque #104')
+  const afterPartial=calculateSingleTechnicianBalance(users[1],logs,[partialPaid.batch])
+  assert.equal(afterPartial.totalEarnedNpr,250)
+  assert.equal(afterPartial.totalPaidNpr,150)
+  assert.equal(afterPartial.remainingNpr,100)
+  assert.equal(afterPartial.lastPaidDate,'2026-12-25')
  }
 })
 

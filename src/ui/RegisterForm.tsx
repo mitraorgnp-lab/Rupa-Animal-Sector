@@ -21,6 +21,7 @@ interface RegisterFormProps {
  busy:boolean
  serverError?:string
  serverFieldErrors?:RegistrationFieldErrors
+ usernameSuggestions?:string[]
  onClearServerFieldError?:(field:keyof RegistrationFormValues)=>void
  onSubmit:(values:RegistrationFormValues)=>Promise<void>|void
  onSwitchToLogin:()=>void
@@ -43,6 +44,7 @@ export function RegisterForm({
  busy,
  serverError='',
  serverFieldErrors,
+ usernameSuggestions=[],
  onClearServerFieldError,
  onSubmit,
  onSwitchToLogin
@@ -122,6 +124,7 @@ export function RegisterForm({
  const strength=checkPasswordStrength(values.password)
  const isTechnician=values.role==='technician'
  const fieldError=(field:keyof RegistrationFormValues)=>errors[field]??serverFieldErrors?.[field]
+ const emailError=fieldError('email')
  const phoneError=fieldError('phone')
  const passwordError=fieldError('password')
 
@@ -157,26 +160,41 @@ export function RegisterForm({
     {errors.fullName&&<small id="reg-full-name-error" className="field-error" role="alert">{errors.fullName}</small>}
    </div>
 
-   {/* 2. Email / Username */}
-   <div className={'portal-field '+(errors.email?'has-error':'')}>
-    <label htmlFor="reg-email">{tr('Email / Username','इमेल / प्रयोगकर्ता नाम')}</label>
+   {/* 2. Username or Email */}
+   <div className={'portal-field '+(emailError?'has-error':'')}>
+    <label htmlFor="reg-email">
+     {isTechnician?tr('Email','इमेल'):tr('Username or Email','प्रयोगकर्ता नाम वा इमेल')}
+    </label>
     <input
      id="reg-email"
      name="identifier"
-     type="email"
-     autoComplete="email"
+     type={isTechnician?'email':'text'}
+     autoComplete={isTechnician?'email':'username'}
      autoCapitalize="none"
      maxLength={254}
      required
      disabled={busy}
-     placeholder={tr('name@example.com','name@example.com')}
+     placeholder={isTechnician
+      ?tr('name@example.com','name@example.com')
+      :tr('e.g. ram_gurung or ram@gmail.com','जस्तै: ram_gurung वा ram@gmail.com')}
      value={values.email}
-     aria-invalid={Boolean(errors.email)}
-     aria-describedby={errors.email?'reg-email-error':undefined}
+     aria-invalid={Boolean(emailError)}
+     aria-describedby={emailError?'reg-email-error':undefined}
      onChange={e=>updateField('email',e.target.value)}
      onBlur={()=>validateSingleField('email')}
     />
-    {errors.email&&<small id="reg-email-error" className="field-error" role="alert">{errors.email}</small>}
+    {emailError&&<small id="reg-email-error" className="field-error" role="alert">{emailError}</small>}
+    {usernameSuggestions.length>0&&!isTechnician&&<div className="username-suggestions" role="region" aria-label={tr('Available username suggestions','उपलब्ध प्रयोगकर्ता नाम सुझाव')}>
+     <small>{tr('Available suggestions (tap to use):','उपलब्ध सुझावहरू (छान्न थिच्नुहोस्):')}</small>
+     <div className="chips">
+      {usernameSuggestions.map(suggestion=><button
+       type="button"
+       key={suggestion}
+       className="chip"
+       onClick={()=>updateField('email',suggestion)}
+      >{suggestion}</button>)}
+     </div>
+    </div>}
    </div>
 
    {/* 3. Phone Number */}

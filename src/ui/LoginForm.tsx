@@ -60,7 +60,7 @@ export function LoginForm({
 
   <form className="portal-form" noValidate onSubmit={handleSubmit}>
    <div className={'portal-field '+(fieldErrors.identifier?'has-error':'')}>
-    <label htmlFor="login-identifier">{tr('Email / Username','इमेल / प्रयोगकर्ता नाम')}</label>
+    <label htmlFor="login-identifier">{admin?tr('Email','इमेल'):tr('Username or Email','प्रयोगकर्ता नाम वा इमेल')}</label>
     <input
      id="login-identifier"
      name="identifier"
@@ -70,7 +70,7 @@ export function LoginForm({
      maxLength={254}
      required
      disabled={busy}
-     placeholder={tr('Enter your email or registered ID','इमेल वा दर्ता आईडी लेख्नुहोस्')}
+     placeholder={admin?tr('Enter your administrator email','प्रशासक इमेल लेख्नुहोस्'):tr('Enter your username or email','प्रयोगकर्ता नाम वा इमेल लेख्नुहोस्')}
      value={identifier}
      aria-invalid={Boolean(fieldErrors.identifier)}
      aria-describedby={fieldErrors.identifier?'login-identifier-error':undefined}

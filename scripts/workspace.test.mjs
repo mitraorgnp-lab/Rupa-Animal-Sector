@@ -291,4 +291,18 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  assert.equal(deactFarmer.active,false)
  await login(farmer)
  await assert.rejects(snapshot())
+
+ // Admin records direct paid settlement with required paidDate -> persisted and visible to Technician
+ await login(admin)
+ const payId=id()
+ await assert.rejects(send(admin,[cmd('payment_batch',{id:payId,technicianId:tech1,periodLabel:'No date',startDate:'2026-12-01',endDate:'2026-12-25',totalApprovedCount:1,totalAmountNpr:200,status:'paid',generatedAt:new Date().toISOString()})]),/Payment date/)
+ await send(admin,[cmd('payment_batch',{id:payId,technicianId:tech1,periodLabel:'Paid Dec 25',startDate:'2026-12-01',endDate:'2026-12-25',totalApprovedCount:1,totalAmountNpr:200,status:'paid',paidDate:'2026-12-25',paymentNote:'Voucher 88',generatedAt:new Date().toISOString()})])
+ await login(tech1)
+ const tech1PaySnap=await snapshot()
+ const savedPay=tech1PaySnap.paymentBatches.find(b=>b.id===payId)
+ assert.ok(savedPay)
+ assert.equal(savedPay.status,'paid')
+ assert.equal(savedPay.paidDate,'2026-12-25')
+ assert.equal(savedPay.paymentNote,'Voucher 88')
+ assert.equal(Number(savedPay.totalAmountNpr),200)
 })
