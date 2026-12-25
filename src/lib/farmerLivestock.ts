@@ -288,7 +288,7 @@ export function buildFarmerAnimalHistory(
   return fallbackName||''
  }
 
- const farmerLogs=logs.filter(l=>l.farmerId===farmer.id)
+ const farmerLogs=logs.filter(l=>l.farmerId===farmer.id&&l.status==='approved')
  const logIds=new Set(farmerLogs.map(l=>l.id))
  const linkedRequestIds=new Set(farmerLogs.map(l=>l.requestId).filter(Boolean) as string[])
 
@@ -328,12 +328,11 @@ export function buildFarmerAnimalHistory(
  }
 
  for(const r of technicianRequests){
-  if(r.farmerId!==farmer.id||r.status!=='completed')continue
+  if(r.farmerId!==farmer.id||r.status!=='completed'||!isApprovedRequest(r))continue
   if(linkedRequestIds.has(r.id))continue
   if(r.linkedLogId&&logIds.has(r.linkedLogId))continue
   const cleanTag=r.animalTag?.trim()||undefined
-  const approved=isApprovedRequest(r)
-  const status:AnimalHistoryEntry['status']=approved?'approved':r.approvalStatus==='rejected'?'rejected':'pending'
+  const status:AnimalHistoryEntry['status']='approved'
   const date=(r.completedAt?r.completedAt.slice(0,10):r.requestedDate)||''
   const techId=r.completedByUserId||r.acceptedByUserId
   const notes=[r.notes,r.completionProblemNote].map(s=>s?.trim()).filter(Boolean).join(' · ')

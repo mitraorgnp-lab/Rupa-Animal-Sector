@@ -187,18 +187,23 @@ test('buildFarmerAnimalHistory deduplicates logs & completed requests, matches t
  const logs=[
   {id:'l-1',farmerId:'f-hist',userId:'t-1',type:'ai',date:'2026-12-20',species:'cow',breed:'Jersey',bull:'J-7',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'AI done',animalTag:'c-101',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:300,requestId:'r-linked'},
   {id:'l-2',farmerId:'f-hist',userId:'t-1',type:'treatment',date:'2026-12-10',species:'cow',breed:'',bull:'',symptoms:'Fever',medicine:'Meloxicam',vaccine:'',dose:'5ml',notes:'Recovered',animalTag:'C-101',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:200},
+  {id:'l-pending',farmerId:'f-hist',userId:'t-1',type:'treatment',date:'2026-12-21',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'Pending visit',animalTag:'C-101',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'pending',reason:'',rate:150},
+  {id:'l-rejected',farmerId:'f-hist',userId:'t-1',type:'vaccination',date:'2026-12-22',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'Rejected visit',animalTag:'C-101',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'rejected',reason:'Bad note',rate:100},
   {id:'l-untagged',farmerId:'f-hist',userId:'t-1',type:'vaccination',date:'2026-12-05',species:'',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'FMD',dose:'2ml',notes:'Herd camp',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:100},
   {id:'l-other',farmerId:'someone-else',userId:'t-1',type:'ai',date:'2026-12-25',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'',animalTag:'X-9',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:250}
  ]
  const requests=[
   {id:'r-linked',farmerId:'f-hist',requestedByUserId:'u-1',serviceType:'ai',animalTag:'C-101',notes:'Dup',requestedDate:'2026-12-20',requestedAt:'2026-12-20T08:00:00Z',applicantLocation:{lat:28.1,lng:84.1,accuracy:5},permittedRadiusMeters:100,status:'completed',completedByUserId:'t-1',completedAt:'2026-12-20T09:00:00Z',approvalStatus:'approved',linkedLogId:'l-1'},
   {id:'r-standalone',farmerId:'f-hist',requestedByUserId:'u-1',serviceType:'pd',animalSpecies:'buffalo',animalTag:'B-202',notes:'Check pregnancy',completionProblemNote:'Positive',requestedDate:'2026-12-24',requestedAt:'2026-12-24T08:00:00Z',applicantLocation:{lat:28.1,lng:84.1,accuracy:5},permittedRadiusMeters:100,status:'completed',completedByUserId:'t-1',completedAt:'2026-12-24T09:00:00Z',approvalStatus:'approved',earnedAmountNpr:400},
+  {id:'r-completed-pending',farmerId:'f-hist',requestedByUserId:'u-1',serviceType:'treatment',animalTag:'C-101',notes:'Awaiting review',completionProblemNote:'Pending',requestedDate:'2026-12-23',requestedAt:'2026-12-23T08:00:00Z',applicantLocation:{lat:28.1,lng:84.1,accuracy:5},permittedRadiusMeters:100,status:'completed',completedByUserId:'t-1',completedAt:'2026-12-23T09:00:00Z',approvalStatus:'pending'},
+  {id:'r-completed-rejected',farmerId:'f-hist',requestedByUserId:'u-1',serviceType:'treatment',animalTag:'B-202',notes:'Rejected call',completionProblemNote:'Rejected',requestedDate:'2026-12-23',requestedAt:'2026-12-23T07:00:00Z',applicantLocation:{lat:28.1,lng:84.1,accuracy:5},permittedRadiusMeters:100,status:'completed',completedByUserId:'t-1',completedAt:'2026-12-23T07:30:00Z',approvalStatus:'rejected'},
   {id:'r-pending',farmerId:'f-hist',requestedByUserId:'u-1',serviceType:'treatment',animalTag:'C-101',notes:'Open call',requestedDate:'2026-12-25',requestedAt:'2026-12-25T08:00:00Z',applicantLocation:{lat:28.1,lng:84.1,accuracy:5},permittedRadiusMeters:100,status:'pending'}
  ]
 
  const history=buildFarmerAnimalHistory(farmer,logs,requests,users)
- // 4 total: r-standalone (2026-12-24), l-1 (2026-12-20), l-2 (2026-12-10), l-untagged (2026-12-05)
+ // 4 approved total (pending/rejected logs and requests excluded): r-standalone (2026-12-24), l-1 (2026-12-20), l-2 (2026-12-10), l-untagged (2026-12-05)
  assert.deepEqual(history.allEntries.map(e=>e.id),['req-r-standalone','l-1','l-2','l-untagged'])
+ assert.ok(history.allEntries.every(e=>e.status==='approved'))
  assert.equal(history.untaggedEntries.length,1)
  assert.equal(history.untaggedEntries[0].id,'l-untagged')
 

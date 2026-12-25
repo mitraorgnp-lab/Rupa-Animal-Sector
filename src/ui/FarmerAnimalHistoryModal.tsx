@@ -4,7 +4,7 @@ import {wardLabel,type Farmer} from '../data/records'
 import {animalDisplayLabel,buildFarmerAnimalHistory,livestockDisplayEntries} from '../lib/farmerLivestock'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {buildTelHref} from '../lib/technicianRequests'
-import {Empty,Modal,Status} from './common'
+import {Empty,Modal} from './common'
 import {displayName,useApp} from './store'
 
 export function FarmerAnimalHistoryModal({
@@ -173,7 +173,6 @@ export function FarmerAnimalHistoryModal({
         <span className="eyebrow">{t(entry.serviceType)}</span>
         {entry.isHistorical&&<span className="os-badge os-web">{tr('ऐतिहासिक','Historical')}</span>}
        </div>
-       <Status status={entry.status}/>
       </div>
       <div className="history-event-meta">
        <span><CalendarDays size={13}/> {entry.date?formatBilingualDate(entry.date,lang):'—'}</span>
