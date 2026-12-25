@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
  addCustomAnimalToLivestockCounts,
  animalDisplayLabel,
+ buildFarmerAnimalHistory,
  extractCustomAnimalTypes,
  getWardFarmersForTechnician,
  getWardTechniciansForFarmer,
@@ -169,4 +170,49 @@ test('addCustomAnimalToLivestockCounts persists custom animal types and avoids d
  assert.equal(addedPig.name,'Pig')
  assert.deepEqual(addedPig.livestockCounts,{cow:1,buffalo:1,goat:0,other:2,otherNote:'Dog, Pig'})
  assert.deepEqual(extractCustomAnimalTypes({...withDog,livestockCounts:addedPig.livestockCounts}),['Dog','Pig'])
+})
+
+test('buildFarmerAnimalHistory deduplicates logs & completed requests, matches tags case-insensitively, and orders newest-first',()=>{
+ const farmer={
+  id:'f-hist',
+  name:'Sita',
+  nameNe:'सीता',
+  phone:'9846000001',
+  ward:1,
+  tole:'Simpani',
+  animals:['C-101','B-202'],
+  animalDetails:[{tag:'C-101',species:'cow',breed:'Jersey',ageMonths:36}]
+ }
+ const users=[{id:'t-1',name:'Bikash',nameNe:'विकास',phone:'9800000001',email:'',role:'technician',wards:[1],active:true}]
+ const logs=[
+  {id:'l-1',farmerId:'f-hist',userId:'t-1',type:'ai',date:'2026-12-20',species:'cow',breed:'Jersey',bull:'J-7',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'AI done',animalTag:'c-101',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:300,requestId:'r-linked'},
+  {id:'l-2',farmerId:'f-hist',userId:'t-1',type:'treatment',date:'2026-12-10',species:'cow',breed:'',bull:'',symptoms:'Fever',medicine:'Meloxicam',vaccine:'',dose:'5ml',notes:'Recovered',animalTag:'C-101',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:200},
+  {id:'l-untagged',farmerId:'f-hist',userId:'t-1',type:'vaccination',date:'2026-12-05',species:'',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'FMD',dose:'2ml',notes:'Herd camp',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:100},
+  {id:'l-other',farmerId:'someone-else',userId:'t-1',type:'ai',date:'2026-12-25',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'',animalTag:'X-9',feedback:'completed',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:250}
+ ]
+ const requests=[
+  {id:'r-linked',farmerId:'f-hist',requestedByUserId:'u-1',serviceType:'ai',animalTag:'C-101',notes:'Dup',requestedDate:'2026-12-20',requestedAt:'2026-12-20T08:00:00Z',applicantLocation:{lat:28.1,lng:84.1,accuracy:5},permittedRadiusMeters:100,status:'completed',completedByUserId:'t-1',completedAt:'2026-12-20T09:00:00Z',approvalStatus:'approved',linkedLogId:'l-1'},
+  {id:'r-standalone',farmerId:'f-hist',requestedByUserId:'u-1',serviceType:'pd',animalSpecies:'buffalo',animalTag:'B-202',notes:'Check pregnancy',completionProblemNote:'Positive',requestedDate:'2026-12-24',requestedAt:'2026-12-24T08:00:00Z',applicantLocation:{lat:28.1,lng:84.1,accuracy:5},permittedRadiusMeters:100,status:'completed',completedByUserId:'t-1',completedAt:'2026-12-24T09:00:00Z',approvalStatus:'approved',earnedAmountNpr:400},
+  {id:'r-pending',farmerId:'f-hist',requestedByUserId:'u-1',serviceType:'treatment',animalTag:'C-101',notes:'Open call',requestedDate:'2026-12-25',requestedAt:'2026-12-25T08:00:00Z',applicantLocation:{lat:28.1,lng:84.1,accuracy:5},permittedRadiusMeters:100,status:'pending'}
+ ]
+
+ const history=buildFarmerAnimalHistory(farmer,logs,requests,users)
+ // 4 total: r-standalone (2026-12-24), l-1 (2026-12-20), l-2 (2026-12-10), l-untagged (2026-12-05)
+ assert.deepEqual(history.allEntries.map(e=>e.id),['req-r-standalone','l-1','l-2','l-untagged'])
+ assert.equal(history.untaggedEntries.length,1)
+ assert.equal(history.untaggedEntries[0].id,'l-untagged')
+
+ const cow=history.animals.find(a=>a.tag==='C-101')
+ assert.ok(cow)
+ assert.equal(cow.serviceCount,2)
+ assert.equal(cow.breed,'Jersey')
+ assert.equal(cow.ageMonths,36)
+ assert.equal(cow.lastServiceDate,'2026-12-20')
+ assert.equal(cow.lastServiceType,'ai')
+
+ const buff=history.animals.find(a=>a.tag==='B-202')
+ assert.ok(buff)
+ assert.equal(buff.serviceCount,1)
+ assert.equal(buff.species,'buffalo')
+ assert.equal(buff.entries[0].earnedAmountNpr,400)
 })

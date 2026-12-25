@@ -116,7 +116,7 @@ export function TechnicianOverview({
    key:'assigned',
    tone:'warn',
    icon:<Clock size={14}/>,
-   text:tr(`${stats.calls.assignedToMeToday} तपाईंले लिएका काम बाँकी`,`${stats.calls.assignedToMeToday} assigned call${stats.calls.assignedToMeToday>1?'s':''} to complete`),
+   text:tr(`${stats.calls.assignedToMeToday} बाँकी काम`,`${stats.calls.assignedToMeToday} pending work item${stats.calls.assignedToMeToday>1?'s':''}`),
    onClick:()=>scrollTo('tech-ward-calls')
   },
   stats.probable.inWindowCount>0&&{

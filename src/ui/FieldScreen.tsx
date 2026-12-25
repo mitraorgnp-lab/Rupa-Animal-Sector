@@ -1,10 +1,11 @@
 import {useMemo,useState} from 'react'
-import {CalendarDays,Clock,Download,FileSpreadsheet,LogOut,MapPin,PhoneCall,RotateCcw,Search,UserPlus,Users,Wallet,X} from 'lucide-react'
+import {CalendarDays,Clock,Download,FileSpreadsheet,History,LogOut,MapPin,PhoneCall,RotateCcw,Search,UserPlus,Users,Wallet,X} from 'lucide-react'
 import {useApp,displayName} from './store'
 import {Heading,Status,Empty} from './common'
-import {shortWardLabel,wardLabel,type AnimalSpecies,type ServiceType} from '../data/records'
+import {shortWardLabel,wardLabel,type Farmer,type ServiceType} from '../data/records'
 import {rowsToCsvLines} from '../lib/bsExport'
-import {getWardFarmersForTechnician,livestockSpeciesBreakdown,totalLivestockHeadcount} from '../lib/farmerLivestock'
+import {animalDisplayLabel,buildFarmerAnimalHistory,getWardFarmersForTechnician,livestockDisplayEntries,totalLivestockHeadcount} from '../lib/farmerLivestock'
+import {FarmerAnimalHistoryModal} from './FarmerAnimalHistoryModal'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {calculateSingleTechnicianBalance} from '../lib/payments'
 import {sanitizeSheetRows} from '../lib/spreadsheetSafe'
@@ -43,6 +44,8 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
  const [exporting,setExporting]=useState(false)
  const [farmerSearch,setFarmerSearch]=useState('')
  const [farmerWardFilter,setFarmerWardFilter]=useState<'all'|number>('all')
+ const [logSearch,setLogSearch]=useState('')
+ const [historyModal,setHistoryModal]=useState<{farmer:Farmer;tag?:string}|null>(null)
  const [resubmitId,setResubmitId]=useState<string|null>(null)
  const [resubmitNote,setResubmitNote]=useState('')
  const [resubmitPoint,setResubmitPoint]=useState<VerifiedGeoPoint|null>(null)
@@ -199,11 +202,16 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
    approved:approvedCount,
    rejected:rejectedCount
   }
-  const filtered=own.filter(l=>
-   (filter==='all'||l.status===filter)&&
-   (!logDateFilter||l.date===logDateFilter)&&
-   (logTypeFilter==='all'||l.type===logTypeFilter)
-  )
+  const lq=logSearch.trim().toLowerCase()
+  const filtered=own.filter(l=>{
+   if(filter!=='all'&&l.status!==filter)return false
+   if(logDateFilter&&l.date!==logDateFilter)return false
+   if(logTypeFilter!=='all'&&l.type!==logTypeFilter)return false
+   if(!lq)return true
+   const f=state.farmers.find(x=>x.id===l.farmerId)
+   return [f?.name,f?.nameNe,l.animalTag,t(l.type),l.notes,l.symptoms,l.medicine,l.vaccine]
+    .some(v=>String(v||'').toLowerCase().includes(lq))
+  })
   const flushDateText=lang==='ne'?toNepaliDigits(retention.nextFlushBs):retention.nextFlushBs
 
   return <>
@@ -269,6 +277,15 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
    <div className="chips">
     {(['all','pending','approved','rejected'] as const).map(k=><button key={k} className={filter===k?'chip chosen':'chip'} onClick={()=>setFilter(k)}>{t(k)} ({counts[k]})</button>)}
    </div>
+   <label className="ward-farmer-search" style={{marginBottom:'.65rem'}}>
+    <Search size={16}/>
+    <input
+     type="search"
+     value={logSearch}
+     onChange={e=>setLogSearch(e.target.value)}
+     placeholder={tr('किसान, पशु ट्याग, सेवा वा टिपोट खोज्नुहोस्','Search farmer, animal tag, service or notes')}
+    />
+   </label>
    {(logDateFilter||logTypeFilter!=='all')&&<div className="tech-filter-banner" role="status">
     <span>
      {tr('फिल्टर सक्रिय: ','Active filter: ')}
@@ -288,6 +305,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
      </div>
      <h3>{farmerName(l.farmerId)}</h3>
      <p><CalendarDays size={16}/> {formatBilingualDate(l.date,lang)}{l.animalTag?` · ${l.animalTag}`:''}</p>
+     {l.status==='approved'&&!l.historical&&typeof l.rate==='number'&&Number.isFinite(l.rate)&&<span className="log-earning-badge">{tr('कमाई','Earning')}: रु. {l.rate.toFixed(2)}</span>}
      {l.notes&&<p>{l.notes}</p>}
      <AiDateSummary log={l} lang={lang}/>
      {l.status==='rejected'&&<>
@@ -337,10 +355,12 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
   const filteredWardFarmers=wardFarmers.filter(f=>{
    if(farmerWardFilter!=='all'&&f.ward!==farmerWardFilter)return false
    if(!q)return true
-   return [f.name,f.nameNe,f.phone,f.tole,`ward ${f.ward}`,String(f.ward)]
-    .some(v=>String(v||'').toLowerCase().includes(q))
+   return [
+    f.name,f.nameNe,f.phone,f.tole,`ward ${f.ward}`,String(f.ward),
+    ...(f.animals||[]),
+    ...((f.animalDetails||[]).flatMap(a=>[a.tag,a.species,a.breed||'']))
+   ].some(v=>String(v||'').toLowerCase().includes(q))
   })
-  const spLabel=(sp:AnimalSpecies)=>sp==='cow'?tr('गाई','Cow'):sp==='buffalo'?tr('भैंसी','Buffalo'):sp==='goat'?tr('बाख्रा','Goat'):tr('अन्य','Other')
 
   return <div className="farmer-dashboard-stack">
    <Heading title="register"/>
@@ -396,15 +416,16 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
       type="search"
       value={farmerSearch}
       onChange={e=>setFarmerSearch(e.target.value)}
-      placeholder={tr('किसानको नाम, फोन वा टोल खोज्नुहोस्','Search farmer name, phone or tole')}
+      placeholder={tr('किसानको नाम, फोन, टोल वा पशु ट्याग खोज्नुहोस्','Search farmer, phone, tole or animal tag')}
      />
     </label>}
 
     {filteredWardFarmers.length>0?<div className="ward-farmer-list">
      {filteredWardFarmers.map(f=>{
       const tel=buildTelHref(f.phone)
-      const breakdown=livestockSpeciesBreakdown(f)
+      const displayLivestock=livestockDisplayEntries(f)
       const headcount=totalLivestockHeadcount(f)
+      const history=buildFarmerAnimalHistory(f,state.logs,state.technicianRequests||[],state.users)
       return <article className="ward-farmer-card" key={f.id}>
        <div className="req-compact-head">
         <div className="req-farmer-identity">
@@ -416,17 +437,42 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
         </a>}
        </div>
        <div className="ward-farmer-livestock">
-        {breakdown.length>0?breakdown.map(item=><span className="livestock-mini-pill" key={item.species}>
+        {displayLivestock.length>0?displayLivestock.map(item=><span className="livestock-mini-pill" key={item.key}>
          <img src={'/animals/'+item.species+'.svg'} alt="" aria-hidden="true"/>
-         <span>{spLabel(item.species)}: <b>{lang==='ne'?toNepaliDigits(String(item.count)):item.count}</b></span>
+         <span>{item.customName||animalDisplayLabel({species:item.species},lang)}: <b>{lang==='ne'?toNepaliDigits(String(item.count)):item.count}</b></span>
         </span>):<small className="chart-caption">
          {headcount>0
           ?tr(`${toNepaliDigits(String(headcount))} पशु दर्ता`,`${headcount} animal${headcount===1?'':'s'} recorded`)
           :tr('पशु संख्या थपिएको छैन','No livestock counts added yet')}
         </small>}
-        {f.livestockCounts?.otherNote&&f.livestockCounts.other>0&&<small className="ward-farmer-other-note">({f.livestockCounts.otherNote})</small>}
        </div>
-       {f.animals.length>0&&<small className="ward-farmer-tags">{tr('ट्याग','Tags')}: {f.animals.join(', ')}</small>}
+       {history.animals.length>0&&<div className="ward-farmer-tag-list">
+        {history.animals.map(animal=><button
+         type="button"
+         key={animal.tag}
+         className="animal-tag-chip"
+         onClick={()=>setHistoryModal({farmer:f,tag:animal.tag})}
+        >
+         {animal.tag}{animal.serviceCount>0?` (${lang==='ne'?toNepaliDigits(String(animal.serviceCount)):animal.serviceCount})`:''}
+        </button>)}
+       </div>}
+       <div className="ward-farmer-footer">
+        <small className="chart-caption" style={{margin:0}}>
+         {history.allEntries.length>0
+          ?tr(
+            `${toNepaliDigits(String(history.allEntries.length))} अघिल्ला सेवा अभिलेख`,
+            `${history.allEntries.length} past visit${history.allEntries.length===1?'':'s'} recorded`
+           )
+          :tr('अहिलेसम्म सेवा इतिहास छैन','No service history yet')}
+        </small>
+        <button
+         type="button"
+         className="secondary compact"
+         onClick={()=>setHistoryModal({farmer:f})}
+        >
+         <History size={14}/> {tr('पशु र इतिहास','Animals & history')}
+        </button>
+       </div>
       </article>
      })}
     </div>:<Empty/>}
@@ -442,6 +488,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
     </p>
     <RegisterAccountForm role="farmer"/>
    </section>
+   {historyModal&&<FarmerAnimalHistoryModal farmer={historyModal.farmer} initialTag={historyModal.tag} onClose={()=>setHistoryModal(null)}/>}
   </div>
  }
 

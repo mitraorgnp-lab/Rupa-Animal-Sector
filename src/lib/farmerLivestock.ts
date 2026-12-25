@@ -1,4 +1,5 @@
-import type {AnimalSpecies,Farmer,LivestockCounts,User} from '../data/records.ts'
+import type {AnimalSpecies,Farmer,LivestockCounts,Log,ServiceType,User} from '../data/records.ts'
+import {isApprovedRequest,type TechnicianRequest} from './technicianRequests.ts'
 
 export const MAX_LIVESTOCK_PER_SPECIES=9999
 
@@ -229,4 +230,197 @@ export function getWardTechniciansForFarmer(
   .filter(u=>u.role==='technician'&&u.active&&Array.isArray(u.wards)&&u.wards.includes(farmer.ward))
   .slice()
   .sort((a,b)=>a.name.localeCompare(b.name))
+}
+
+export interface AnimalHistoryEntry {
+ id:string
+ date:string
+ serviceType:ServiceType
+ status:'pending'|'approved'|'rejected'
+ animalTag?:string
+ species?:AnimalSpecies|''
+ breed?:string
+ bull?:string
+ symptoms?:string
+ medicine?:string
+ vaccine?:string
+ dose?:string
+ notes?:string
+ technicianId?:string
+ technicianName?:string
+ isHistorical:boolean
+ historicalOutcome?:string
+ nonReturnCheckDate?:string|null
+ expectedCalvingDate?:string|null
+ earnedAmountNpr?:number
+}
+
+export interface AnimalProfileSummary {
+ tag:string
+ species?:AnimalSpecies
+ breed?:string
+ ageMonths?:number|null
+ serviceCount:number
+ lastServiceDate:string|null
+ lastServiceType:ServiceType|null
+ entries:AnimalHistoryEntry[]
+}
+
+export interface FarmerAnimalHistory {
+ animals:AnimalProfileSummary[]
+ untaggedEntries:AnimalHistoryEntry[]
+ allEntries:AnimalHistoryEntry[]
+}
+
+export function buildFarmerAnimalHistory(
+ farmer:Pick<Farmer,'id'|'animals'|'animalDetails'>|undefined|null,
+ logs:Log[],
+ technicianRequests:TechnicianRequest[]=[],
+ users:User[]=[]
+):FarmerAnimalHistory{
+ if(!farmer)return {animals:[],untaggedEntries:[],allEntries:[]}
+ const userMap=new Map(users.map(u=>[u.id,u]))
+ const resolveTechName=(techId?:string,fallbackName?:string)=>{
+  if(techId){
+   const u=userMap.get(techId)
+   if(u&&(u.name||u.nameNe))return u.name||u.nameNe
+  }
+  return fallbackName||''
+ }
+
+ const farmerLogs=logs.filter(l=>l.farmerId===farmer.id)
+ const logIds=new Set(farmerLogs.map(l=>l.id))
+ const linkedRequestIds=new Set(farmerLogs.map(l=>l.requestId).filter(Boolean) as string[])
+
+ type SortableEntry={entry:AnimalHistoryEntry;sortTime:string}
+ const combined:SortableEntry[]=[]
+
+ for(const l of farmerLogs){
+  const cleanTag=l.animalTag?.trim()||undefined
+  const cleanSpecies:AnimalSpecies|undefined=l.species==='cow'||l.species==='buffalo'||l.species==='goat'||l.species==='other'?l.species:undefined
+  const noteParts=[l.notes,l.locationVerification?.problemNote].map(s=>s?.trim()).filter(Boolean)
+  const dedupedNotes=Array.from(new Set(noteParts)).join(' · ')
+  combined.push({
+   sortTime:l.checkedOutAt||`${l.date}T00:00:00`,
+   entry:{
+    id:l.id,
+    date:l.date,
+    serviceType:l.type,
+    status:l.status,
+    ...(cleanTag?{animalTag:cleanTag}:{}),
+    ...(cleanSpecies?{species:cleanSpecies}:{}),
+    ...(l.breed?{breed:l.breed}:{}),
+    ...(l.bull?{bull:l.bull}:{}),
+    ...(l.symptoms?{symptoms:l.symptoms}:{}),
+    ...(l.medicine?{medicine:l.medicine}:{}),
+    ...(l.vaccine?{vaccine:l.vaccine}:{}),
+    ...(l.dose?{dose:l.dose}:{}),
+    ...(dedupedNotes?{notes:dedupedNotes}:{}),
+    ...(l.userId?{technicianId:l.userId}:{}),
+    technicianName:resolveTechName(l.userId),
+    isHistorical:Boolean(l.historical),
+    ...(l.historical?.outcome?{historicalOutcome:l.historical.outcome}:{}),
+    nonReturnCheckDate:l.nonReturnCheckDate??null,
+    expectedCalvingDate:l.expectedCalvingDate??null,
+    ...(!l.historical&&typeof l.rate==='number'&&Number.isFinite(l.rate)&&l.rate>=0?{earnedAmountNpr:l.rate}:{})
+   }
+  })
+ }
+
+ for(const r of technicianRequests){
+  if(r.farmerId!==farmer.id||r.status!=='completed')continue
+  if(linkedRequestIds.has(r.id))continue
+  if(r.linkedLogId&&logIds.has(r.linkedLogId))continue
+  const cleanTag=r.animalTag?.trim()||undefined
+  const approved=isApprovedRequest(r)
+  const status:AnimalHistoryEntry['status']=approved?'approved':r.approvalStatus==='rejected'?'rejected':'pending'
+  const date=(r.completedAt?r.completedAt.slice(0,10):r.requestedDate)||''
+  const techId=r.completedByUserId||r.acceptedByUserId
+  const notes=[r.notes,r.completionProblemNote].map(s=>s?.trim()).filter(Boolean).join(' · ')
+  combined.push({
+   sortTime:r.completedAt||r.requestedAt||`${date}T00:00:00`,
+   entry:{
+    id:`req-${r.id}`,
+    date,
+    serviceType:r.serviceType,
+    status,
+    ...(cleanTag?{animalTag:cleanTag}:{}),
+    ...(r.animalSpecies?{species:r.animalSpecies}:{}),
+    ...(notes?{notes}:{}),
+    ...(techId?{technicianId:techId}:{}),
+    technicianName:resolveTechName(techId,r.completedByName||r.acceptedByName),
+    isHistorical:false,
+    ...(typeof r.earnedAmountNpr==='number'&&Number.isFinite(r.earnedAmountNpr)&&r.earnedAmountNpr>=0?{earnedAmountNpr:r.earnedAmountNpr}:{})
+   }
+  })
+ }
+
+ combined.sort((a,b)=>{
+  const dateDiff=b.entry.date.localeCompare(a.entry.date)
+  if(dateDiff!==0)return dateDiff
+  return b.sortTime.localeCompare(a.sortTime)
+ })
+ const allEntries=combined.map(x=>x.entry)
+
+ const profiles=new Map<string,AnimalProfileSummary>()
+ const upsertProfile=(tag:string,patch?:{species?:AnimalSpecies;breed?:string;ageMonths?:number|null})=>{
+  const cleanTag=tag.trim()
+  if(!cleanTag)return
+  const key=cleanTag.toLowerCase()
+  const existing=profiles.get(key)
+  if(existing){
+   if(!existing.species&&patch?.species)existing.species=patch.species
+   if(!existing.breed&&patch?.breed)existing.breed=patch.breed
+   if(existing.ageMonths==null&&patch?.ageMonths!=null)existing.ageMonths=patch.ageMonths
+   return
+  }
+  profiles.set(key,{
+   tag:cleanTag,
+   ...(patch?.species?{species:patch.species}:{}),
+   ...(patch?.breed?{breed:patch.breed}:{}),
+   ...(patch?.ageMonths!==undefined?{ageMonths:patch.ageMonths}:{}),
+   serviceCount:0,
+   lastServiceDate:null,
+   lastServiceType:null,
+   entries:[]
+  })
+ }
+
+ for(const detail of farmer.animalDetails||[]){
+  if(detail?.tag)upsertProfile(detail.tag,{species:detail.species,breed:detail.breed||undefined,ageMonths:detail.ageMonths??null})
+ }
+ for(const tag of farmer.animals||[]){
+  if(tag)upsertProfile(tag)
+ }
+
+ const untaggedEntries:AnimalHistoryEntry[]=[]
+ for(const entry of allEntries){
+  if(!entry.animalTag){
+   untaggedEntries.push(entry)
+   continue
+  }
+  const key=entry.animalTag.toLowerCase()
+  if(!profiles.has(key)){
+   upsertProfile(entry.animalTag,{
+    species:entry.species?entry.species as AnimalSpecies:undefined,
+    breed:entry.breed||undefined
+   })
+  }
+  const profile=profiles.get(key)!
+  if(!profile.species&&entry.species)profile.species=entry.species as AnimalSpecies
+  if(!profile.breed&&entry.breed)profile.breed=entry.breed
+  profile.entries.push(entry)
+  profile.serviceCount=profile.entries.length
+  if(!profile.lastServiceDate){
+   profile.lastServiceDate=entry.date
+   profile.lastServiceType=entry.serviceType
+  }
+ }
+
+ const animals=Array.from(profiles.values()).sort((a,b)=>{
+  if(b.serviceCount!==a.serviceCount)return b.serviceCount-a.serviceCount
+  return a.tag.localeCompare(b.tag)
+ })
+
+ return {animals,untaggedEntries,allEntries}
 }

@@ -1,8 +1,9 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {BellRing,Check,CircleCheck,CircleX,Lock,MapPin,PhoneCall,RotateCcw,ShieldAlert,ShieldBan,PawPrint,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
-import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Log,type ServiceType} from '../data/records'
+import {BellRing,Check,CircleCheck,CircleX,History,Lock,MapPin,PhoneCall,RotateCcw,ShieldAlert,ShieldBan,PawPrint,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
+import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Farmer,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {animalDisplayLabel,normalizeCustomAnimalName} from '../lib/farmerLivestock'
+import {FarmerAnimalHistoryModal} from './FarmerAnimalHistoryModal'
 import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 import {
@@ -369,6 +370,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
  const [completionNotes,setCompletionNotes]=useState<Record<string,string>>({})
  const [adminNotes,setAdminNotes]=useState<Record<string,string>>({})
  const [mapOverrides,setMapOverrides]=useState<Record<string,boolean>>({})
+ const [historyTarget,setHistoryTarget]=useState<{farmer:Farmer;tag?:string}|null>(null)
  const [resubmitReqId,setResubmitReqId]=useState<string|null>(null)
  const [resubmitNote,setResubmitNote]=useState('')
  const [resubmitPoint,setResubmitPoint]=useState<VerifiedGeoPoint|null>(null)
@@ -759,7 +761,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
     {tr('वडा अनुरोध','Ward requests')} ({wardQueue.length})
    </button>
    <button type="button" className={techTab==='completed_tab'?'chip chosen':'chip'} onClick={()=>setTechTab('completed_tab')}>
-    {tr('सम्पन्न गर्नुहोस्','Completed')} ({myAccepted.length})
+    {tr('बाँकी काम','Pending work')} ({myAccepted.length})
    </button>
    <button type="button" className={techTab==='history'?'chip chosen':'chip'} onClick={()=>setTechTab('history')}>
     {tr('इतिहास','History')} ({myHistory.length})
@@ -987,7 +989,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    return <>
     {!visible.length&&<p>
      {techTab==='completed_tab'
-      ?tr('आज स्वीकार गरिएको चालु अनुरोध छैन।','No accepted requests for today.')
+      ?tr('अहिले कुनै बाँकी काम छैन।','No pending work right now.')
       :techTab==='history'
       ?tr('अहिलेसम्म सम्पन्न अनुरोध छैन।','No completed requests yet.')
       :tr('आज तपाईंको वडामा कुनै सेवा अनुरोध छैन। (हरेक रात १२:०० बजे स्वतः खाली हुन्छ।)','No service requests in your ward today. (Resets daily at 12:00 AM.)')}
@@ -1063,6 +1065,9 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
         <button type="button" className="primary compact" disabled={acceptingId===req.id} onClick={()=>void handleAccept(req)}>
          <Check size={16}/> {acceptingId===req.id?tr('स्वीकार हुँदैछ…','Accepting…'):tr('स्वीकार गर्नुहोस्','Accept')}
         </button>
+        {farmer&&<button type="button" className="text-button" onClick={()=>setHistoryTarget({farmer,tag:req.animalTag})}>
+         <History size={14}/> {tr('पशु इतिहास','History')}
+        </button>}
         <button type="button" className="text-button" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
          <MapPin size={14}/> {showTechMap?tr('नक्सा लुकाउनुहोस्','Hide map'):tr('नक्सा','Map')}
         </button>
@@ -1101,8 +1106,11 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
           onClick={()=>void handleComplete(req)}
          >
           <SquareCheck size={18}/>
-          <span>{checkingId===req.id?tr('प्रक्रिया हुँदैछ…','Submitting…'):tr('सम्पन्न भयो','Completed')}</span>
+          <span>{checkingId===req.id?tr('प्रक्रिया हुँदैछ…','Submitting…'):tr('काम सम्पन्न भयो','Mark completed')}</span>
          </button>
+         {farmer&&<button type="button" className="secondary compact" onClick={()=>setHistoryTarget({farmer,tag:req.animalTag})}>
+          <History size={14}/> {tr('इतिहास','History')}
+         </button>}
          <button type="button" className="secondary compact" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
           <MapPin size={14}/> {showTechMap?tr('लुकाउनुहोस्','Hide'):tr('नक्सा','Map')}
          </button>
@@ -1126,6 +1134,13 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
           <MapPin size={13}/> {showTechMap?tr('लुकाउनुहोस्','Hide'):tr('नक्सा','Map')}
          </button>
         </div>
+        {approved&&(()=>{
+         const linked=req.linkedLogId?state.logs.find(l=>l.id===req.linkedLogId):state.logs.find(l=>l.requestId===req.id)
+         const earning=typeof req.earnedAmountNpr==='number'&&Number.isFinite(req.earnedAmountNpr)
+          ?req.earnedAmountNpr
+          :(linked&&!linked.historical&&typeof linked.rate==='number'&&Number.isFinite(linked.rate)?linked.rate:null)
+         return earning!==null?<span className="log-earning-badge">{tr('कमाई','Earning')}: रु. {earning.toFixed(2)}</span>:null
+        })()}
         {req.completionProblemNote&&<p className="problem-note-line"><b>{tr('टिपोट','Note')}:</b> {req.completionProblemNote}</p>}
         {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
         {rejected&&!req.adminReviewNote&&<p className="problem-note-line">{tr('कारण बिना अस्वीकृत — विवरण सुधार गरी पुनः पठाउनुहोस्।','Rejected without reason — update the details and re-request.')}</p>}
@@ -1171,6 +1186,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       </article>
      })}
     </div>
+    {historyTarget&&<FarmerAnimalHistoryModal farmer={historyTarget.farmer} initialTag={historyTarget.tag} onClose={()=>setHistoryTarget(null)}/>}
    </>
   })()}
  </section>

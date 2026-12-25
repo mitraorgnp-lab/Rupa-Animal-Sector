@@ -281,3 +281,29 @@
 .farmer-custom-animal-box{display:grid;gap:.65rem;padding:.8rem;border:1px solid var(--line,#dce8df);border-radius:12px;background:var(--surface-soft,#f5f8f5)}
 .farmer-custom-animal-box label{display:grid;gap:.32rem;font-weight:650;font-size:.9rem;color:#1e2f27}
 .farmer-explorer-result,.farmer-tree-panel,.call-panel{scroll-margin-top:72px}
+
+/* Technician animal details, medical history drawer & ward farmer cards */
+.ward-farmer-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;border-top:1px solid var(--line,#e3e8e5);padding-top:.5rem;margin-top:.1rem}
+.ward-farmer-tag-list{display:flex;align-items:center;flex-wrap:wrap;gap:.32rem}
+.animal-tag-chip{display:inline-flex;align-items:center;gap:.24rem;min-height:28px;height:28px;padding:0 .58rem;border-radius:99px;border:1px solid #b8d8c5;background:#f2f8f4;color:#12442c;font-size:.78rem;font-weight:700;cursor:pointer;transition:background-color .14s,border-color .14s}
+.animal-tag-chip:hover{background:#e1f1e7;border-color:#8cc0a2}
+.animal-profile-banner{display:grid;gap:.72rem;background:var(--surface-soft,#f7f9f8);border:1px solid var(--line,#e3e8e5);border-left:3px solid #146c43;border-radius:12px;padding:.85rem .95rem}
+.animal-profile-head{display:flex;align-items:center;gap:.7rem}
+.animal-profile-icon{width:44px;height:44px;border-radius:10px;background:#ffffff;border:1px solid var(--line,#e3e8e5);padding:4px;object-fit:contain;flex-shrink:0}
+.animal-profile-head h3{margin:0;font-size:1.05rem;color:#12241c}
+.animal-profile-head small{color:#4e6058;font-size:.82rem}
+.history-section-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-top:.2rem}
+.history-section-head h3{display:inline-flex;align-items:center;gap:.4rem;margin:0;font-size:.98rem;color:#12241c}
+.history-section-head small{color:#56665f;font-size:.8rem;font-weight:600}
+.history-timeline{display:grid;gap:.65rem}
+.history-event-card{display:grid;gap:.48rem;background:#ffffff;border:1px solid var(--line,#e3e8e5);border-left:3px solid #16794b;border-radius:12px;padding:.78rem .9rem;box-shadow:var(--shadow-xs,0 1px 2px rgba(17,29,24,.04))}
+.history-event-title{display:inline-flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.history-event-meta{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;font-size:.82rem;color:#4a5d54}
+.history-event-meta>span:first-child{display:inline-flex;align-items:center;gap:.3rem}
+.history-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:.48rem .65rem;margin:0;padding:.55rem .65rem;background:var(--surface-soft,#f7f9f8);border:1px solid var(--line,#e3e8e5);border-radius:9px}
+.history-detail-grid dt,.history-detail-grid small{display:block;font-size:.72rem;font-weight:700;color:#56665f;text-transform:uppercase;letter-spacing:.02em}
+.history-detail-grid dd,.history-detail-grid strong{margin:.12rem 0 0;font-size:.86rem;font-weight:650;color:#18241f}
+.history-event-note{display:flex;align-items:flex-start;gap:.36rem;margin:0;font-size:.86rem;line-height:1.45;color:#273b32}
+.history-event-note svg{flex-shrink:0;margin-top:.18rem;color:#56665f}
+.history-event-tech{font-size:.78rem;color:#56665f}
+.log-earning-badge{display:inline-flex;align-items:center;gap:.25rem;padding:.14rem .54rem;border-radius:99px;background:#e8f5ee;border:1px solid #b8e0c8;color:#115e38;font-size:.78rem;font-weight:700;width:fit-content}
