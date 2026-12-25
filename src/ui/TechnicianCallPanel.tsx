@@ -53,80 +53,76 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
  const [serviceType,setServiceType]=useState<ServiceType>(initialServiceType||'treatment')
  const [animalSpecies,setAnimalSpecies]=useState<AnimalSpecies>(initialAnimalSpecies||'cow')
  const [animalTag,setAnimalTag]=useState('')
+ const [animalSource,setAnimalSource]=useState<'registered'|'temporary'>('temporary')
+ const [selectedIssue,setSelectedIssue]=useState('')
  const [submitting,setSubmitting]=useState(false)
  const [error,setError]=useState('')
 
+ const issueOptions:Record<ServiceType,{ne:string;en:string}[]>={
+  ai:[{ne:'कृत्रिम गर्भाधान गराउनु छ',en:'Artificial insemination needed'},{ne:'गर्भाधानबारे सल्लाह चाहियो',en:'Need breeding advice'}],
+  pd:[{ne:'गर्भ जाँच गराउनु छ',en:'Pregnancy check needed'},{ne:'गर्भ अवस्था थाहा छैन',en:'Unsure about pregnancy'}],
+  vaccination:[{ne:'नियमित खोप',en:'Routine vaccination'},{ne:'खोप छुटेको छ',en:'Missed vaccination'},{ne:'खोप तालिका चाहियो',en:'Need a vaccination schedule'}],
+  treatment:[{ne:'ज्वरो / शरीर तातो',en:'Fever / feels hot'},{ne:'घाँस-दाना खान छोड्यो',en:'Not eating feed'},{ne:'पखाला / पेट समस्या',en:'Diarrhoea / stomach issue'},{ne:'घाउ / चोटपटक',en:'Wound / injury'},{ne:'कमजोरी / उठ्न नसक्ने',en:'Weakness / unable to stand'},{ne:'सास फेर्न गाह्रो',en:'Breathing difficulty'},{ne:'अन्य समस्या',en:'Other problem'}],
+  other:[{ne:'पशु दर्ता / पहिचान',en:'Animal registration / identification'},{ne:'आहार तथा पोषण',en:'Feed and nutrition'},{ne:'पालनपोषण सल्लाह',en:'Animal care advice'},{ne:'अन्य जानकारी',en:'Other information'}]
+ }
+ const chosenIssue=selectedIssue||issueOptions[serviceType][0].ne
+ function speciesLabel(sp?:AnimalSpecies){
+  const found=SPECIES_OPTIONS.find(([k])=>k===sp)
+  return found?(lang==='ne'?found[1]:found[2]):''
+ }
+ function makeRequestNotes(){
+  const issue=issueOptions[serviceType].find(item=>item.ne===chosenIssue)
+  const issueLabel=issue?(lang==='ne'?issue.ne:issue.en):chosenIssue
+  return `${tr('पशु','Animal')}: ${speciesLabel(animalSpecies)} · ${animalSource==='registered'?tr('दर्ता भएको पशु','Registered animal'):tr('नयाँ / अस्थायी पशु','New / temporary animal')} | ${tr('आवश्यकता','Need')}: ${issueLabel}`
+ }
  function selectService(next:ServiceType){setServiceType(next);setSelectedIssue('');setError('')}
-
  const myRequests=(state.technicianRequests||[])
   .filter(r=>r.farmerId===farmerId)
   .slice()
   .sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))
-
  function pickAnimal(tag:string){
-  if(animalTag===tag){setAnimalTag('');return}
-  setAnimalTag(tag)
+  setAnimalSource('registered');setAnimalTag(tag)
   const detail=farmer?.animalDetails?.find(a=>a.tag===tag)
   if(detail?.species)setAnimalSpecies(detail.species)
  }
-
  async function submitRequest(e:FormEvent){
   e.preventDefault()
   if(submitting)return
+  const notes=makeRequestNotes()
   const formCheck=validateFarmerCallForm({
-   serviceType,
-   animalSpecies,
-   animalTag,
+   serviceType,animalSpecies,animalTag,
+   allowTemporaryAnimal:true,
    notes,
-   extraServiceLabels:[t(serviceType),...allServiceLabels]
+   extraServiceLabels:[t(serviceType)]
   })
   if(!formCheck.ok){
-   setError(formCheck.reason==='missing_call_description'
-    ?tr('अन्य पशु सेवाको लागि अनुरोध विवरण अनिवार्य लेख्नुहोस्।','Please enter a call description for Other livestock service.')
-    :tr('अन्य छान्दा पशुको नाम अनिवार्य लेख्नुहोस्।','Please enter the animal name when selecting Other.'))
+   setError(tr('कृपया पशुको प्रकार र आवश्यक सेवा छान्नुहोस्।','Please choose the animal type and service needed.'))
    return
   }
-  setSubmitting(true)
-  setError('')
+  setSubmitting(true);setError('')
   try{
    const res=await captureCurrentLocation()
-   if(!res.ok){
-    setError(geolocationErrorMessage(res.reason,lang))
-    return
-   }
+   if(!res.ok){setError(geolocationErrorMessage(res.reason,lang));return}
    const point=res.point
    const created=createTechnicianRequest({
-    farmerId,
-    requestedByUserId:activeUserId,
-    serviceType,
-    animalSpecies,
-    animalTag:formCheck.cleanedTag,
+    farmerId,requestedByUserId:activeUserId,serviceType,animalSpecies,
+    animalTag:animalSource==='registered'?formCheck.cleanedTag:'',
     notes:formCheck.cleanedNotes,
-    requestedDate:localDate(),
-    requestedAt:new Date().toISOString(),
-    applicantLocation:point,
-    permittedRadiusMeters:DEFAULT_HOUSE_AREA_RADIUS_METERS
+    requestedDate:localDate(),requestedAt:new Date().toISOString(),
+    applicantLocation:point,permittedRadiusMeters:DEFAULT_HOUSE_AREA_RADIUS_METERS
    },id)
-   if(!created.ok){
-    setError(tr('कृपया स्थान अनुमति खोलेर पुनः प्रयास गर्नुहोस्।','Please allow location access and try again.'))
-    return
-   }
+   if(!created.ok){setError(tr('कृपया स्थान अनुमति खोलेर पुनः प्रयास गर्नुहोस्।','Please allow location access and try again.'));return}
    setState(s=>({
     ...s,
     farmers:s.farmers.map(f=>f.id===farmerId?{...f,gpsLat:point.lat,gpsLng:point.lng}:f),
     technicianRequests:[created.request,...(s.technicianRequests||[])]
    }))
    broadcastWorkspaceUpdate('new_request',{requestId:created.request.id,ward:farmer?.ward})
-   setAnimalTag('')
-   notify(tr(
-    `${farmer?wardLabel(farmer.ward,lang):''} का प्राविधिकलाई अनुरोध पठाइयो।`,
-    `Request sent to technicians in ${farmer?wardLabel(farmer.ward,lang):'your ward'}.`
-   ))
-  }finally{
-   setSubmitting(false)
-  }
+   setAnimalTag('');setAnimalSource('temporary');setSelectedIssue('')
+   notify(tr(`${farmer?wardLabel(farmer.ward,lang):''} का प्राविधिकलाई अनुरोध पठाइयो।`,
+    `Request sent to technicians in ${farmer?wardLabel(farmer.ward,lang):'your ward'}.`))
+  }finally{setSubmitting(false)}
  }
-
  function cancelRequest(requestId:string){
   setState(s=>({
    ...s,
@@ -135,10 +131,6 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
   notify(tr('अनुरोध रद्द गरियो।','Request cancelled.'))
  }
 
- const speciesLabel=(sp?:AnimalSpecies)=>{
-  const found=SPECIES_OPTIONS.find(([k])=>k===sp)
-  return found?(lang==='ne'?found[1]:found[2]):''
- }
 
  return <section className="panel call-panel">
   <div className="row-between">
@@ -180,47 +172,31 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
      </button>)}
     </div>
    </div>}
-   {serviceType!=='other'&&animalSpecies!=='other'&&farmer?.animals.length?<div>
-    <label className="field-label">{tr('दर्ता पशु छान्नुहोस् (ऐच्छिक)','Choose registered animal (optional)')}</label>
-    <div className="chips">
-     {farmer.animals.map(tag=><button
-      type="button"
-      key={tag}
-      className={animalTag===tag?'chip chosen':'chip'}
-      aria-pressed={animalTag===tag}
-      onClick={()=>pickAnimal(tag)}
-     >{tag}</button>)}
+   <section className="farmer-animal-source">
+    <label className="field-label">{tr('पशु छान्नुहोस्','Choose an animal')}</label>
+    <div className="farmer-tree-grid">
+     <button type="button" className={'farmer-tree-choice '+(animalSource==='registered'?'selected':'')} disabled={!farmer?.animals.length} onClick={()=>{const first=farmer?.animals[0]||'';setAnimalSource('registered');setAnimalTag(first);const detail=farmer?.animalDetails?.find(a=>a.tag===first);if(detail?.species)setAnimalSpecies(detail.species)}}>
+      <Check size={22}/><strong>{tr('दर्ता भएको पशु','Registered animal')}</strong><small>{tr('आफ्नो सूचीबाट छान्नुहोस्','Choose from your list')}</small>
+     </button>
+     <button type="button" className={'farmer-tree-choice '+(animalSource==='temporary'?'selected':'')} onClick={()=>{setAnimalSource('temporary');setAnimalTag('')}}>
+      <PawPrint size={22}/><strong>{tr('नयाँ / अस्थायी पशु','New / temporary animal')}</strong><small>{tr('अहिले दर्ता नगरी सेवा लिनुहोस्','Request service without registering')}</small>
+     </button>
     </div>
-   </div>:null}
-   {serviceType!=='other'&&<label>
-    {animalSpecies==='other'
-     ?tr('पशुको नाम (अनिवार्य)','Animal name (required)')
-     :tr('पशु ट्याग नम्बर (ऐच्छिक)','Animal tag (optional)')}
-    <input
-     required={animalSpecies==='other'}
-     value={animalTag}
-     onChange={e=>{setAnimalTag(e.target.value);if(error)setError('')}}
-     placeholder={animalSpecies==='other'
-      ?tr('जस्तै: बङ्गुर, कुखुरा, कुकुर, भेडा','e.g. Pig, Poultry, Dog, Sheep')
-      :tr('जस्तै: C-01','e.g. C-01')}
-    />
-   </label>}
-   <label>
-    <span className="row-between call-note-label-row">
-     <span>{serviceType==='other'
-      ?tr('अनुरोध विवरण (अनिवार्य)','Call description (required)')
-      :tr('समस्या र सेवा विवरण','Symptoms / details')}</span>
-     <small className="selected-service-chip">{t(serviceType)}</small>
-    </span>
-    <textarea
-     required={serviceType==='other'}
-     value={notes}
-     onChange={e=>{setNotes(e.target.value);if(error)setError('')}}
-     placeholder={serviceType==='other'
-      ?tr('तपाईंलाई आवश्यक पशु सेवाको विवरण अनिवार्य लेख्नुहोस्','Describe the livestock service you need (required)')
-      :tr('माथि सेवा थिच्नुहोस् वा पशुको लक्षण, समस्या र विवरण लेख्नुहोस्','Tap a service above or describe symptoms and details')}
-    />
-   </label>
+    {animalSource==='registered'&&farmer?.animals.length?<div className="farmer-tree-grid">
+     {farmer.animals.map(tag=><button type="button" key={tag} className={'farmer-tree-choice '+(animalTag===tag?'selected':'')} onClick={()=>pickAnimal(tag)}>
+      <PawPrint size={20}/><strong>{tag}</strong><small>{speciesLabel(farmer.animalDetails?.find(a=>a.tag===tag)?.species)}</small>
+     </button>)}
+    </div>:null}
+   </section>
+   <section className="farmer-tree-panel">
+    <label className="field-label">{tr('समस्या वा आवश्यक सेवा छान्नुहोस्','Choose the issue or service needed')}</label>
+    <div className="farmer-tree-grid">
+     {issueOptions[serviceType].map(item=><button type="button" key={item.en} className={'farmer-tree-choice '+(chosenIssue===item.ne?'selected':'')} onClick={()=>setSelectedIssue(item.ne)}>
+      <Check size={18}/><strong>{lang==='ne'?item.ne:item.en}</strong>
+     </button>)}
+    </div>
+   </section>
+   <p className="chart-caption">{tr('थप केही लेख्नुपर्दैन। तपाईंले छानेका विवरण प्राविधिकलाई पठाइनेछ।','No typing needed. Your selections will be sent to the technician.')}</p>
    {error&&<p className="reason" role="alert"><ShieldAlert size={17}/> {error}</p>}
    <button className="primary full" type="submit" disabled={submitting}>
     <PhoneCall size={19}/> {submitting?tr('अनुरोध पठाउँदैछ…','Sending request…'):tr('विवरणसहित प्राविधिक बोलाउनुहोस्','Call technicians with details')}
