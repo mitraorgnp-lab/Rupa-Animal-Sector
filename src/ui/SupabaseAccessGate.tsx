@@ -114,21 +114,15 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
 
  return <main className="portal-page">
   <div className="portal-container">
-   {/* Left Section: Large rectangular panel with rounded corners for branding, illustration & welcome message */}
+   {/* Left Section: Dark green municipal branding card with transparent Rupa Gaupalika Wards 1–7 map */}
    <section className="portal-left-panel" aria-label={text('Project branding and welcome','परियोजना परिचय र स्वागत')}>
+    <img className="portal-map-backdrop" src="/rupa-map.png" alt="" aria-hidden="true"/>
     <div className="portal-brand-top">
      <img className="portal-logo" src="/rupa-logo.png" alt={text('Rupa Rural Municipality logo','रूपा गाउँपालिकाको लोगो')}/>
      <div>
       <span className="portal-kicker">{text('Rupa Rural Municipality · Kaski','रूपा गाउँपालिका · कास्की')}</span>
       <strong className="portal-brand-title">{text('Rupa Livestock Services','रूपा पशु सेवा व्यवस्थापन')}</strong>
      </div>
-    </div>
-
-    <div className="portal-illustration-box">
-     <img
-      src="/rupa-landscape.svg"
-      alt={text('Illustration of terraced hills and livestock farming in Rupa','रूपाका पहाड र पशुपालन फार्मको चित्र')}
-     />
     </div>
 
     <div className="portal-welcome-copy">
