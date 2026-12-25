@@ -1,8 +1,8 @@
 import {useMemo,useState} from 'react'
-import {Award,CalendarDays,CheckCircle,Clock,Download,FileSpreadsheet,LogOut,MapPin,Wallet} from 'lucide-react'
+import {CalendarDays,Clock,Download,FileSpreadsheet,LogOut,Wallet,X} from 'lucide-react'
 import {useApp,displayName} from './store'
 import {Heading,Status,Empty} from './common'
-import {wardLabel} from '../data/records'
+import {wardLabel,type ServiceType} from '../data/records'
 import {rowsToCsvLines} from '../lib/bsExport'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {calculateSingleTechnicianBalance} from '../lib/payments'
@@ -13,12 +13,10 @@ import {
  getTechnicianLogRetentionWindow,
  isWithinTechnicianLogRetention
 } from '../lib/technicianRetention'
-import {AnimatedNumber} from './AnimatedNumber'
 import {ProfileAvatar} from './ProfileAvatar'
 import {AiDateSummary} from './AiDateSummary'
-import {ProbableHistoryPanel} from './ProbableHistoryPanel'
-import {TechnicianCallsQueue} from './TechnicianCallPanel'
 import {RegisterAccountForm} from './RegisterAccountForm'
+import {TechnicianOverview} from './TechnicianOverview'
 import {useLocalToday} from './useLocalToday'
 
 type Page='home'|'logs'|'register'|'profile'
@@ -28,13 +26,22 @@ function downloadCsv(filename:string,lines:string[]){
  const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 
-export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void;install:()=>Promise<void>}){
+export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogout:()=>void;install:()=>Promise<void>;onNavigate?:(p:Page)=>void}){
  const {state,t,lang,activeUserId,notify}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const today=useLocalToday()
  const [filter,setFilter]=useState<'all'|'pending'|'approved'|'rejected'>('all')
+ const [logDateFilter,setLogDateFilter]=useState('')
+ const [logTypeFilter,setLogTypeFilter]=useState<'all'|ServiceType>('all')
  const [selectedMonthSlug,setSelectedMonthSlug]=useState<string>('')
  const [exporting,setExporting]=useState(false)
+
+ const openLogsWith=(nextStatus?:'all'|'pending'|'approved'|'rejected',dateFilter?:string,typeFilter?:'all'|ServiceType)=>{
+  setFilter(nextStatus??'all')
+  setLogDateFilter(dateFilter??'')
+  setLogTypeFilter(typeFilter??'all')
+  onNavigate?.('logs')
+ }
 
  const user=state.users.find(u=>u.id===activeUserId)
  const retention=useMemo(()=>getTechnicianLogRetentionWindow(today),[today])
@@ -112,7 +119,11 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
    approved:approvedCount,
    rejected:rejectedCount
   }
-  const filtered=own.filter(l=>filter==='all'||l.status===filter)
+  const filtered=own.filter(l=>
+   (filter==='all'||l.status===filter)&&
+   (!logDateFilter||l.date===logDateFilter)&&
+   (logTypeFilter==='all'||l.type===logTypeFilter)
+  )
   const flushDateText=lang==='ne'?toNepaliDigits(retention.nextFlushBs):retention.nextFlushBs
 
   return <>
@@ -178,6 +189,17 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
    <div className="chips">
     {(['all','pending','approved','rejected'] as const).map(k=><button key={k} className={filter===k?'chip chosen':'chip'} onClick={()=>setFilter(k)}>{t(k)} ({counts[k]})</button>)}
    </div>
+   {(logDateFilter||logTypeFilter!=='all')&&<div className="tech-filter-banner" role="status">
+    <span>
+     {tr('फिल्टर सक्रिय: ','Active filter: ')}
+     {logDateFilter?<strong>{formatBilingualDate(logDateFilter,lang)}</strong>:null}
+     {logDateFilter&&logTypeFilter!=='all'?' · ':''}
+     {logTypeFilter!=='all'?<strong>{t(logTypeFilter)}</strong>:null}
+    </span>
+    <button type="button" className="secondary compact" onClick={()=>{setLogDateFilter('');setLogTypeFilter('all')}}>
+     <X size={14}/> {tr('फिल्टर हटाउनुहोस्','Clear filter')}
+    </button>
+   </div>}
    <div className="log-list">
     {filtered.map(l=><article className="log-card" key={l.id}>
      <div className="row-between">
@@ -261,50 +283,11 @@ export function FieldScreen({page,onLogout,install}:{page:Page;onLogout:()=>void
   </>
  }
 
- const kpis=[
-  {label:t('visits'),value:own.filter(l=>l.date===today).length,Icon:CalendarDays,tone:'kpi-sky'},
-  {label:t('pending'),value:own.filter(l=>l.status==='pending').length,Icon:Clock,tone:'kpi-amber'},
-  {label:t('approved'),value:own.filter(l=>l.status==='approved').length,Icon:CheckCircle,tone:'kpi-meadow'},
-  {label:tr('भुक्तानी बाँकी','Payment remaining'),value:'रु. '+(paymentBalance?paymentBalance.remainingNpr.toFixed(2):'0.00'),Icon:Wallet,tone:'kpi-gold'}
- ] as const
-
- return <>
-  <section className="role-banner tech-banner admin-strap">
-   <div className="strap-row">
-    <div>
-     <h1>{t('welcome')} · {displayName(user,lang)}</h1>
-     <p className="strap-sub">{tr('मैदानी प्राविधिक कार्यक्षेत्र · स्वीकार र सम्पन्न','Field Technician Workspace · Accept & Completed')}</p>
-    </div>
-    <div className="role-meta-pills">
-     <span><CalendarDays size={14}/> {formatBilingualDate(today,lang)}</span>
-     {user?.wards?.length?<span><MapPin size={14}/> {user.wards.map(w=>wardLabel(w,lang)).join(' · ')}</span>:null}
-     {user?.licenseNumber&&<span><Award size={14}/> {user.licenseNumber}</span>}
-    </div>
-   </div>
-  </section>
-
-  <TechnicianCallsQueue mode="technician"/>
-  <ProbableHistoryPanel mode="technician"/>
-  <div className="kpi-grid">{kpis.map(({label,value,Icon,tone})=><article className={'kpi '+tone} key={label}><Icon size={22}/><small>{label}</small><strong>{typeof value==='number'?<AnimatedNumber value={value}/>:value}</strong></article>)}</div>
-  {paymentBalance&&<section className="panel">
-   <div className="row-between">
-    <h2><Wallet size={19}/> {tr('भुक्तानी बाँकी सारांश','Payment remaining summary')}</h2>
-    {paymentBalance.lastPaidDate&&<small>{tr('पछिल्लो भुक्तानी','Last paid')}: <b>{formatBilingualDate(paymentBalance.lastPaidDate,lang)}</b></small>}
-   </div>
-   <div className="payment-balance-bar">
-    <div className="balance-chip balance-remaining">
-     <small>{tr('भुक्तानी बाँकी','Payment remaining')}</small>
-     <strong>रु. {paymentBalance.remainingNpr.toFixed(2)}</strong>
-    </div>
-    <div className="balance-chip">
-     <small>{tr('जम्मा स्वीकृत कमाई','Total earned')}</small>
-     <strong>रु. {paymentBalance.totalEarnedNpr.toFixed(2)}</strong>
-    </div>
-    <div className="balance-chip balance-paid">
-     <small>{tr('भुक्तानी प्राप्त','Total paid')}</small>
-     <strong>रु. {paymentBalance.totalPaidNpr.toFixed(2)}</strong>
-    </div>
-   </div>
-  </section>}
- </>
+ return <TechnicianOverview
+  user={user}
+  ownLogs={own}
+  paymentBalance={paymentBalance}
+  onOpenLogs={openLogsWith}
+  onNavigate={onNavigate}
+ />
 }

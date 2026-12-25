@@ -1,5 +1,5 @@
-import React,{useEffect,useState,lazy,Suspense} from 'react'
-import {ArrowUpRight,Users,ClipboardList,Clock,UserCheck,Wallet,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,CalendarDays,PhoneCall,CalendarClock,UserX} from 'lucide-react'
+import React,{useState,lazy,Suspense} from 'react'
+import {Users,UserCheck,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,UserX,Wallet} from 'lucide-react'
 import {useApp,displayName,id} from './store'
 import {Heading,Status,Modal,Empty} from './common'
 import {FarmerModal} from './FarmerModal'
@@ -22,15 +22,11 @@ import {TechnicianApplications} from './TechnicianApplications'
 import {ServicePhoto} from './ServicePhoto'
 import {LocalCheckouts} from './CheckoutList'
 import {checkoutTime} from '../lib/checkout'
-import {AgriHero} from './AgriHero'
-import {AnimatedNumber} from './AnimatedNumber'
-import {WardChart} from './WardChart'
+import {AdminOverview,type QueueOpenOptions} from './AdminOverview'
 import {LoadRates} from './LoadRates'
-import {LiveVisits} from './LiveVisits'
 import {ServiceAnalytics} from './ServiceAnalytics'
 import {ReasonChoices} from './ReasonChoices'
 import {ProfileAvatar} from './ProfileAvatar'
-import {RecordReviewPanel} from './RecordReviewPanel'
 import {AiDateSummary} from './AiDateSummary'
 import {LocationSecurityAlertsPanel,TechnicianCallsQueue} from './TechnicianCallPanel'
 import {ProbableHistoryPanel} from './ProbableHistoryPanel'
@@ -112,7 +108,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    :tr('सेवा अस्वीकृत गरियो।','Service rejected.'))
  }
  const pendingTechnicians=state.users.filter(u=>u.role==='technician'&&!u.active)
- const approvedTechnicians=state.users.filter(u=>u.role==='technician'&&u.active)
  const techniciansList=state.users.filter(u=>u.role==='technician')
  const filteredTechnicians=techniciansList.filter(u=>[u.name,u.nameNe,u.email,u.phone,u.licenseNumber].join(' ').toLowerCase().includes(techSearch.trim().toLowerCase()))
  const farmerLinkedUserMap=new Map<string,User>()
@@ -157,7 +152,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   (ward==='all'||f.ward===Number(ward))&&
   (!tole.trim()||f.tole.toLowerCase().includes(tole.toLowerCase()))
  )
- const openRequestsCount=(state.technicianRequests||[]).filter(r=>r.status==='pending'||r.status==='accepted'||isPendingAdminApproval(r)).length
  const probableDueCount=buildProbableHistoryEntries({
   logs:state.logs,
   technicianRequests:state.technicianRequests,
@@ -234,8 +228,15 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   setApprovalWards(prev=>{const next={...prev};delete next[techUser.id];return next})
   notify(tr(`${displayName(techUser,lang)} प्राविधिक (वडा ${assigned.length===7?'सबै १–७':assigned.join(', ')}) स्वीकृत भयो।`,`Technician ${displayName(techUser,lang)} approved for ${assigned.length===7?'All wards (1–7)':'Ward '+assigned.join(', ')}.`))
  }
- const openQueueWithStatus=(nextStatus:'all'|'pending')=>{
-  setStatus(nextStatus)
+ const openQueueWithOptions=(opts:QueueOpenOptions)=>{
+  setStatus(opts.status??'all')
+  setWard(opts.ward??'all')
+  setProofFilter(opts.proof??'all')
+  setQueueSearch('')
+  setTech('all')
+  setType(opts.type??'all')
+  setFrom(opts.from??'')
+  setTo(opts.to??'')
   onNavigate?.('queue')
  }
  const show=(l:Log)=>{setReview(l);setReason(l.reason)}
@@ -287,8 +288,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    }
   })
  const allVerificationLogs=[...state.logs,...requestLogs].sort((a,b)=>(b.checkedOutAt||b.date).localeCompare(a.checkedOutAt||a.date))
- const current=allVerificationLogs.filter(l=>l.date.startsWith(localDate().slice(0,7)))
- const approved=allVerificationLogs.filter(l=>l.status==='approved')
  const pendingVerificationLogs=allVerificationLogs.filter(l=>l.status==='pending')
  const rows=allVerificationLogs.filter(l=>{
   const f=state.farmers.find(x=>x.id===l.farmerId)
@@ -431,75 +430,19 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   setPayModal(null)
  }
  return <>{page!=='overview'&&<Heading title={page}/>}
- {page==='overview'&&<>
-  <section className="role-banner admin-banner admin-strap">
-   <div className="strap-row">
-    <div className="strap-title-group">
-     <h1>{t('overview')} · {tr('वडा १–७','Wards 1–7')}</h1>
-     <p className="strap-sub">{tr('रूपा गाउँपालिका · पशु सेवा व्यवस्थापन अनुगमन कक्ष','Rupa Rural Municipality · Livestock Service Management')}</p>
-    </div>
-    <div className="strap-meta-group">
-     <div className="role-meta-pills">
-      <span><CalendarDays size={13}/> {formatBilingualDate(localDate(),lang)}</span>
-      <span><ShieldCheck size={13}/> {tr('स्वीकृति दायरा ±१०० मि.','Acceptance range ±100 m')}</span>
-     </div>
-     {onNavigate&&(openRequestsCount>0||pendingTechnicians.length>0||probableDueCount>0)&&<div className="strap-alerts">
-      {openRequestsCount>0&&<button type="button" className="strap-alert-link" onClick={()=>onNavigate('requests')}>
-       <PhoneCall size={13}/> {tr(`${openRequestsCount} प्राविधिक अनुरोध`,`${openRequestsCount} live requests`)} <ArrowUpRight size={13}/>
-      </button>}
-      {probableDueCount>0&&<button type="button" className="strap-alert-link" onClick={()=>onNavigate('probable')}>
-       <CalendarClock size={13}/> {tr(`${probableDueCount} सम्भावित जाँच`,`${probableDueCount} probable checks`)} <ArrowUpRight size={13}/>
-      </button>}
-      {pendingTechnicians.length>0&&<button type="button" className="strap-alert-link strap-alert-warn" onClick={()=>onNavigate('technicians')}>
-       <UserCheck size={13}/> {tr(`${pendingTechnicians.length} प्राविधिक स्वीकृति बाँकी`,`${pendingTechnicians.length} technician review`)} <ArrowUpRight size={13}/>
-      </button>}
-     </div>}
-    </div>
-   </div>
-  </section>
-
-  <div className="kpi-grid admin-kpis">
-   <button type="button" className="kpi kpi-link kpi-meadow" onClick={()=>onNavigate?.('users')}>
-    <div className="kpi-link-head"><Users size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
-    <small>{t('totalFarmers')}</small>
-    <strong><AnimatedNumber value={combinedFarmers.length}/></strong>
-    <span className="kpi-link-foot">{tr('प्रयोगकर्ता व्यवस्थापन (किसान)','Open user management')}</span>
-   </button>
-   <button type="button" className="kpi kpi-link kpi-sky" onClick={()=>openQueueWithStatus('all')}>
-    <div className="kpi-link-head"><ClipboardList size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
-    <small>{t('monthServices')}</small>
-    <strong><AnimatedNumber value={current.length}/></strong>
-    <span className="kpi-link-foot">{tr('सबै सेवा अभिलेख हेर्नुहोस्','View service records')}</span>
-   </button>
-   <button type="button" className="kpi kpi-link kpi-amber" onClick={()=>openQueueWithStatus('pending')}>
-    <div className="kpi-link-head"><Clock size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
-    <small>{t('pending')}</small>
-    <strong><AnimatedNumber value={pendingVerificationLogs.length}/></strong>
-    <span className="kpi-link-foot">{tr('प्रमाणीकरण कक्ष खोल्नुहोस्','Review pending queue')}</span>
-   </button>
-   <button type="button" className="kpi kpi-link kpi-clay" onClick={()=>onNavigate?.('technicians')}>
-    <div className="kpi-link-head"><UserCheck size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
-    <small>{t('activeTech')}</small>
-    <strong>{approvedTechnicians.length} / {techniciansList.length}</strong>
-    <span className="kpi-link-foot">
-     {pendingTechnicians.length>0
-      ?tr(`${pendingTechnicians.length} समीक्षा बाँकी · प्राविधिक`,`${pendingTechnicians.length} pending · Open technician`)
-      :tr('प्राविधिक प्यानल खोल्नुहोस्','Open technician panel')}
-    </span>
-   </button>
-   <button type="button" className="kpi kpi-link kpi-gold" onClick={()=>onNavigate?.('reports')}>
-    <div className="kpi-link-head"><Wallet size={20}/><ArrowUpRight size={16} className="kpi-arrow"/></div>
-    <small>{tr('भुक्तानी बाँकी','Payment remaining')}</small>
-    <strong>रु. {paymentBalances.grandRemainingNpr.toFixed(2)}</strong>
-    <span className="kpi-link-foot">{tr('प्राविधिकअनुसार भुक्तानी र रिपोर्ट','Technician payouts & reports')}</span>
-   </button>
-  </div>
-
-  <div className="chart-grid"><WardChart counts={[1,2,3,4,5,6,7].map(w=>current.filter(l=>wardOf(l)===w).length)}/><section className="panel"><h2>{t('breakdown')}</h2>{serviceTypes.map(k=><div className="summary-row" key={k}><span>{t(k)}</span><b>{current.filter(l=>l.type===k).length}</b></div>)}</section></div>
-  <section className="panel"><h2>{t('queue')}</h2>{table(pendingVerificationLogs)}</section>
-  <LocalCheckouts/>
-  <details className="easy-secondary"><summary>{lang==='ne'?'प्राविधिक लाइसेन्स समीक्षा र चालु भ्रमण':'Technician license reviews & live visits'}</summary>{!shared&&<LiveVisits/>}<RecordReviewPanel kind="technician_license"/></details>
-  <details className="easy-secondary"><summary>{lang==='ne'?'रूपा वडा १–७ दृश्य र ३D नमुना':'Rupa Ward 1–7 landscape & 3D view'}</summary><AgriHero compact/></details></>}
+ {page==='overview'&&<AdminOverview
+  allVerificationLogs={allVerificationLogs}
+  pendingVerificationLogs={pendingVerificationLogs}
+  combinedFarmersCount={combinedFarmers.length}
+  probableDueCount={probableDueCount}
+  paymentRemainingNpr={paymentBalances.grandRemainingNpr}
+  onNavigate={onNavigate}
+  onOpenQueue={openQueueWithOptions}
+  onQuickAddFarmer={()=>{setShowAddFarmer(true);onNavigate?.('users')}}
+  onQuickAddTech={()=>{setShowAddTech(true);onNavigate?.('technicians')}}
+  onReviewLog={show}
+  proofBadge={proofBadge}
+ />}
  {page==='requests'&&<>
   <LocationSecurityAlertsPanel/>
   <TechnicianCallsQueue mode="admin"/>

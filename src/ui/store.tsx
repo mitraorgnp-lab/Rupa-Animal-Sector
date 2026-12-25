@@ -1,5 +1,7 @@
 import React,{createContext,useContext,useState,useEffect} from 'react'
-import {type User,type Farmer,type Log,type PaymentBatchRecord,type ServiceType} from '../data/records'
+import {localDate,type User,type Farmer,type Log,type PaymentBatchRecord,type ServiceType} from '../data/records'
+import {buildDemoSeedState} from '../lib/demoSeed'
+import {localDemo} from '../lib/supabaseConfig'
 import {words,type Word} from './strings'
 import type {FollowUpResponse} from '../lib/followUps'
 import type {RecordReview} from '../lib/recordReviews'
@@ -13,7 +15,20 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 export type Language='ne'|'en'
 export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean;aiProbableRange?:AiProbableRange}
 const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[],paymentBatches:[]})
-function load():State{try{const raw=localStorage.getItem('rupa-workspace-v3');return raw?JSON.parse(raw):initial()}catch{return initial()}}
+function load():State{
+ try{
+  const raw=localStorage.getItem('rupa-workspace-v3')
+  if(raw){
+   const parsed=JSON.parse(raw) as State
+   const empty=!parsed?.farmers?.length&&!parsed?.logs?.length&&!(parsed?.technicianRequests?.length)
+   if(localDemo&&empty)return buildDemoSeedState(localDate(),0)
+   return parsed
+  }
+  return localDemo?buildDemoSeedState(localDate(),0):initial()
+ }catch{
+  return localDemo?buildDemoSeedState(localDate(),0):initial()
+ }
+}
 function useStoreValue(){
  const [state,setState]=useState<State>(load)
  const latest=React.useRef(state)

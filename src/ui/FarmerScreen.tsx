@@ -19,7 +19,7 @@ export function FarmerScreen(){
  const animalList=farmer?.animalDetails?.length
   ?farmer.animalDetails
   :(farmer?.animals||[]).map(tag=>({tag,species:'other' as const,breed:'',ageMonths:null}))
- return <>
+ return <div className="farmer-dashboard-stack">
   <section className="role-banner farmer-banner">
    <div className="role-banner-top">
     <div>
@@ -63,5 +63,5 @@ export function FarmerScreen(){
   <details className="easy-secondary" id="farmer-history" open={logs.length>0&&logs.length<=5}><summary><ClipboardList size={19}/> {tr('सेवा इतिहास र प्रजनन मिति','Service history & breeding dates')} ({logs.length})</summary><div className="log-list">{logs.map(l=><article className="log-card" key={l.id}><div className="row-between"><b>{t(l.type)}</b><Status status={l.status}/></div><p>{formatBilingualDate(l.date,lang)} · {l.animalTag||'—'}</p><AiDateSummary log={l} lang={lang}/>{l.reason&&<p>{l.reason}</p>}</article>)}{!logs.length&&<Empty/>}</div></details>
   <details className="easy-secondary"><summary><UserRound size={19}/> {tr('मेरो घरधुरी विवरण','My household details')}</summary><div className="detail-list"><p><b>{t('farmer')}:</b> {displayName(farmer,lang)}</p><p><b>{t('phone')}:</b> {farmer?.phone||'—'}</p><p><b>{t('ward')}:</b> {farmer?wardLabel(farmer.ward,lang):'—'}{farmer?.tole?` · ${farmer.tole}`:''}</p></div></details>
   {!shared&&<p className="chart-caption">{tr('यो स्थानीय प्रदर्शन कार्यक्षेत्र हो।','This view uses local browser demonstration records.')}</p>}
- </>
+ </div>
 }
