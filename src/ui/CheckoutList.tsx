@@ -61,13 +61,35 @@ export function LocalCheckouts(){
  const {state,lang,t}=useApp()
  const users=new Map(state.users.map(u=>[u.id,u]))
  const farmers=new Map(state.farmers.map(f=>[f.id,f]))
- const rows=state.logs.flatMap((log:Log):CheckoutRow[]=>{
+ const logIds=new Set(state.logs.map(l=>l.id))
+ const linkedRequestIds=new Set(state.logs.map(l=>l.requestId).filter(Boolean))
+ const logRows=state.logs.flatMap((log:Log):CheckoutRow[]=>{
   const {id,userId,lat,lng,accuracy,checkedOutAt,type}=log
   if(log.historical||!checkedOutAt||lat==null||lng==null||accuracy==null)return []
   const farmer=farmers.get(log.farmerId)
   return [{id,userId,lat,lng,accuracy,checkedOutAt,type,ward:farmer?.ward??0,
    technician:users.has(userId)?displayName(users.get(userId),lang):userId,
    detail:[displayName(farmer,lang),farmer?.tole,t(log.status)].filter(Boolean).join(' · ')}]
- }).sort((a,b)=>b.checkedOutAt.localeCompare(a.checkedOutAt))
+ })
+ const requestRows=(state.technicianRequests||[]).flatMap((req):CheckoutRow[]=>{
+  if(req.status!=='completed'||!req.completedAt||!req.completionLocation)return []
+  if(linkedRequestIds.has(req.id)||(req.linkedLogId&&logIds.has(req.linkedLogId)))return []
+  const userId=req.completedByUserId||req.acceptedByUserId||''
+  const farmer=farmers.get(req.farmerId)
+  const reqStatus=req.approvalStatus==='approved'?'approved':req.approvalStatus==='rejected'?'rejected':'pending'
+  return [{
+   id:'req-co-'+req.id,
+   userId,
+   lat:req.completionLocation.lat,
+   lng:req.completionLocation.lng,
+   accuracy:req.completionLocation.accuracy??0,
+   checkedOutAt:req.completedAt,
+   type:req.serviceType,
+   ward:farmer?.ward??0,
+   technician:users.has(userId)?displayName(users.get(userId),lang):(userId||'—'),
+   detail:[displayName(farmer,lang),farmer?.tole,t(reqStatus)].filter(Boolean).join(' · ')
+  }]
+ })
+ const rows=[...logRows,...requestRows].sort((a,b)=>b.checkedOutAt.localeCompare(a.checkedOutAt))
  return <CheckoutList rows={rows} lang={lang}/>
 }
