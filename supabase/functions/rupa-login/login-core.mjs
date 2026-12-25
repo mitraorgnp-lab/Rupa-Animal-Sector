@@ -194,7 +194,7 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
    if(taken)return fail('duplicate_phone')
    const meta={
     full_name:name.trim(),
-    ...(hasValidWard&&!isTechReg?{ward}:{}),
+    ...(hasValidWard&&!isTechReg?{ward,pending_farmer_approval:true}:{}),
     phone:cleanPhone,
     ...(cleanTole?{tole:cleanTole}:{}),
     ...(cleanUsername?{username:cleanUsername}:{}),
@@ -228,8 +228,21 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
     }catch(err){
      if(!isMissingFunctionError(err))throw err
     }
+   }else if(!isTechReg&&data?.user?.id){
+    try{
+     await rpc('record_signup_farmer_application',{
+      applicant_id:data.user.id,
+      full_name:name.trim(),
+      phone:cleanPhone,
+      requested_ward:ward,
+      tole:cleanTole||null,
+      username:cleanUsername||null
+     })
+    }catch(err){
+     if(!isMissingFunctionError(err))throw err
+    }
    }
-   return {registered:true,...(cleanUsername?{username:cleanUsername}:{})}
+   return {registered:true,pendingApproval:true,...(cleanUsername?{username:cleanUsername}:{})}
   }
   const rawLoginId=toAsciiDigits(id).trim()
   let email=rawLoginId.includes('@')?rawLoginId.toLowerCase():await rpc('login_address',{identifier:rawLoginId})
@@ -365,8 +378,7 @@ export async function adminRegister(body,caller,rpc,options={}){
   user_metadata:meta,
   app_metadata:{
    provisioned_by:caller.id,
-   provisioned_role:role,
-   ...(role==='farmer'?{farmer_self_registration:true}:{})
+   provisioned_role:role
   }
  })
  if(error||!data?.user?.id){

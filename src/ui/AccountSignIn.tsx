@@ -38,6 +38,8 @@ export function AccountSignIn({
 
  const errors:Record<string,string>={
   credentials:tr('Check your email or registered ID and password.','इमेल वा दर्ता आईडी र पासवर्ड जाँच्नुहोस्।'),
+  pending_approval:tr('Your registration is awaiting approval. Farmer accounts are approved by any technician assigned to your ward; technician accounts are approved by Administration.','तपाईंको खाता स्वीकृतिको प्रतीक्षामा छ। किसान खाता तपाईंको वडाको कुनै पनि प्राविधिकले र प्राविधिक खाता प्रशासनले स्वीकृत गरेपछि लगइन गर्न मिल्छ।'),
+  rejected_approval:tr('Your registration request was declined. Please contact your ward technician or the Livestock Section.','तपाईंको दर्ता अनुरोध अस्वीकृत भयो। कृपया आफ्नो वडा प्राविधिक वा पशु सेवा शाखामा सम्पर्क गर्नुहोस्।'),
   confirmation:tr('This account still needs email confirmation. Open the confirmation email and then return here to sign in.','यो खाताको इमेल पुष्टि गर्न बाँकी छ। इमेलबाट पुष्टि गरेर यहाँ फर्की लगइन गर्नुहोस्।'),
   registration:tr('Could not complete registration. Check your details, email, and password.','दर्ता पूरा हुन सकेन। आफ्नो विवरण, इमेल र पासवर्ड जाँच्नुहोस्।'),
   duplicate_phone:tr('This phone number is already registered to another account. Each phone number can register only one account.','यो मोबाइल नम्बरबाट पहिले नै अर्को खाता दर्ता भइसकेको छ। एउटा फोन नम्बरबाट एउटा मात्र खाता दर्ता गर्न मिल्छ।'),
@@ -109,7 +111,12 @@ export function AccountSignIn({
     setMode('login')
     setMessage(techSubmitted
      ?tr('Technician application sent to Administration for review! You can log in once an administrator approves your account.','तपाईंको प्राविधिक आवेदन प्रशासनमा समीक्षाका लागि पठाइयो! प्रशासकले स्वीकृत गरेपछि लगइन गर्न सक्नुहुनेछ।')
-     :tr('Your farmer account is ready. Enter your password to sign in.','किसान खाता तयार भयो। लगइन गर्न पासवर्ड राख्नुहोस्।'))
+     :result.pendingApproval===false
+     ?tr('Your farmer account is ready. Enter your password to sign in.','किसान खाता तयार भयो। लगइन गर्न पासवर्ड राख्नुहोस्।')
+     :tr(
+      `Farmer registration submitted for Ward ${payload.ward||''}! Any technician assigned to your ward can approve your account, after which you can log in with your password.`,
+      `वडा ${payload.ward||''} को किसान दर्ता अनुरोध पठाइयो! तपाईंको वडामा तोकिएको कुनै पनि प्राविधिकले स्वीकृत गरेपछि पासवर्डले लगइन गर्न सक्नुहुनेछ।`
+     ))
    }else if(result.sent){
     setMode('verify')
     setOtpCode('')

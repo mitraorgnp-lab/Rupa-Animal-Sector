@@ -101,7 +101,7 @@ test('technician registers without ward while farmer still requires ward',async(
   confirmPassword:'rupa2083',
   licenseNumber:'LIC-101'
  },false,undefined,auth,rpc)
- assert.deepEqual(res,{registered:true})
+ assert.deepEqual(res,{registered:true,pendingApproval:true})
  assert.equal(savedMeta.ward,undefined)
  assert.equal(savedMeta.requested_role,'technician')
 })

@@ -15,6 +15,7 @@ function changeLabel(kind:Change['kind'],lang:'ne'|'en'):string{
  const map:Record<Change['kind'],[string,string]>={
   farmer:['नयाँ किसान दर्ता','New farmer registration'],
   farmer_update:['किसान र पशु अद्यावधिक','Farmer & animal update'],
+  farmer_livestock:['पशु संख्या अद्यावधिक','Livestock counts update'],
   rate:['सेवा दर अद्यावधिक','Service rate update'],
   service:['सेवा अभिलेख','Service visit'],
   decision:['स्वीकृति निर्णय','Approval decision'],

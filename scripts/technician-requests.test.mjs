@@ -15,6 +15,7 @@ import {
  isFlaggedCompletion,
  isPendingAdminApproval,
  reviewCompletedRequest,
+ validateFarmerCallForm,
  verifyCompletionLocation
 } from '../src/lib/technicianRequests.ts'
 
@@ -183,4 +184,30 @@ test('cleanRequestDisplayNote removes repeated service prefixes and buildTelHref
  assert.equal(cleanRequestDisplayNote('High fever and low feed'),'High fever and low feed')
  assert.equal(buildTelHref('98560-22001'),'tel:9856022001')
  assert.equal(buildTelHref(''),'')
+})
+
+test('validateFarmerCallForm requires animal name for Other species and call description for Other livestock service',()=>{
+ // Standard species: tag and notes are optional
+ assert.deepEqual(
+  validateFarmerCallForm({serviceType:'ai',animalSpecies:'cow',animalTag:'',notes:'Artificial insemination: '}),
+  {ok:true,cleanedNotes:'',cleanedTag:''}
+ )
+ // Choosing Other species (non-other service) requires Animal name
+ assert.deepEqual(
+  validateFarmerCallForm({serviceType:'treatment',animalSpecies:'other',animalTag:'  ',notes:'Fever'}),
+  {ok:false,reason:'missing_animal_name'}
+ )
+ assert.deepEqual(
+  validateFarmerCallForm({serviceType:'treatment',animalSpecies:'other',animalTag:'Pig',notes:'Treatment / deworming: High fever'}),
+  {ok:true,cleanedNotes:'High fever',cleanedTag:'Pig'}
+ )
+ // Choosing Other livestock service requires Call description instead of animal name
+ assert.deepEqual(
+  validateFarmerCallForm({serviceType:'other',animalSpecies:'other',animalTag:'',notes:'Other livestock service: '}),
+  {ok:false,reason:'missing_call_description'}
+ )
+ assert.deepEqual(
+  validateFarmerCallForm({serviceType:'other',animalSpecies:'other',animalTag:'',notes:'Need hoof trimming and shed advice'}),
+  {ok:true,cleanedNotes:'Need hoof trimming and shed advice',cleanedTag:''}
+ )
 })

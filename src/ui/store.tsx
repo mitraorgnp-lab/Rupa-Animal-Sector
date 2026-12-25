@@ -1,5 +1,5 @@
 import React,{createContext,useContext,useState,useEffect} from 'react'
-import {localDate,type User,type Farmer,type Log,type PaymentBatchRecord,type ServiceType} from '../data/records'
+import {localDate,type User,type Farmer,type FarmerApplication,type Log,type PaymentBatchRecord,type ServiceType} from '../data/records'
 import {buildDemoSeedState} from '../lib/demoSeed'
 import {localDemo} from '../lib/supabaseConfig'
 import {words,type Word} from './strings'
@@ -13,8 +13,8 @@ import {LIVE_CHANNEL_NAME} from '../lib/liveSync'
 import {initPwaInstallCapture,triggerNativeInstallPrompt} from '../lib/pwaInstall'
 import type {SupabaseClient} from '@supabase/supabase-js'
 export type Language='ne'|'en'
-export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean;aiProbableRange?:AiProbableRange}
-const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[],paymentBatches:[]})
+export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];farmerApplications?:FarmerApplication[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean;aiProbableRange?:AiProbableRange}
+const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[],paymentBatches:[],farmerApplications:[]})
 function load():State{
  try{
   const raw=localStorage.getItem('rupa-workspace-v3')

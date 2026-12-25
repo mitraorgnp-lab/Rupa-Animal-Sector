@@ -1,5 +1,5 @@
 import type {State} from '../ui/store'
-import type {Log,Farmer,PaymentBatchRecord,ServiceType} from '../data/records'
+import type {Log,Farmer,LivestockCounts,PaymentBatchRecord,ServiceType} from '../data/records'
 import type {TechnicianRequest} from './technicianRequests'
 import type {FollowUpResponse} from './followUps'
 import type {RecordReview} from './recordReviews'
@@ -10,6 +10,7 @@ export type Versioned<T>=T&{revision?:string}
 export type Change=
  |{kind:'farmer';data:Farmer}
  |{kind:'farmer_update';data:Farmer}
+ |{kind:'farmer_livestock';data:{id:string;livestockCounts:LivestockCounts}}
  |{kind:'rate';data:{type:ServiceType;amount:number|null}}
  |{kind:'service';data:Versioned<Log>}
  |{kind:'decision';data:Pick<Versioned<Log>,'id'|'status'|'reason'|'revision'>}
@@ -39,6 +40,10 @@ function farmerEditedDirectly(before:Farmer,after:Farmer,serviceFarmers:Set<stri
  return false
 }
 
+function farmerLivestockChanged(before:Farmer,after:Farmer):boolean{
+ return JSON.stringify(before.livestockCounts||null)!==JSON.stringify(after.livestockCounts||null)
+}
+
 export function changes(prev:State,next:State):Change[]{
  const result:Change[]=[]
  if(prev.users!==next.users)throw new Error('Manage identities through Supabase')
@@ -56,6 +61,9 @@ export function changes(prev:State,next:State):Change[]{
    const before=byId.get(data.id)
    if(!before)result.push({kind:'farmer',data})
    else if(data!==before&&farmerEditedDirectly(before,data,serviceFarmers))result.push({kind:'farmer_update',data})
+   else if(data!==before&&farmerLivestockChanged(before,data)&&data.livestockCounts){
+    result.push({kind:'farmer_livestock',data:{id:data.id,livestockCounts:data.livestockCounts}})
+   }
   }
  }
  for(const type of Object.keys(next.rates) as ServiceType[]){

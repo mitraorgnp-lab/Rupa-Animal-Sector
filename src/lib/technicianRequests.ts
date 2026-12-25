@@ -140,6 +140,31 @@ export function buildTelHref(phone:string|undefined|null):string{
  return digits?`tel:${digits}`:''
 }
 
+export type FarmerCallFormValidationResult=
+ |{ok:true;cleanedNotes:string;cleanedTag:string}
+ |{ok:false;reason:'missing_animal_name'|'missing_call_description'}
+
+export function validateFarmerCallForm(input:{
+ serviceType:ServiceType
+ animalSpecies?:AnimalSpecies
+ animalTag?:string
+ notes?:string
+ extraServiceLabels?:string[]
+}):FarmerCallFormValidationResult{
+ const cleanedNotes=cleanRequestDisplayNote(input.notes,input.extraServiceLabels||[])
+ const cleanedTag=(input.animalTag||'').trim()
+ if(input.serviceType==='other'){
+  if(!cleanedNotes){
+   return {ok:false,reason:'missing_call_description'}
+  }
+  return {ok:true,cleanedNotes,cleanedTag:''}
+ }
+ if(input.animalSpecies==='other'&&!cleanedTag){
+  return {ok:false,reason:'missing_animal_name'}
+ }
+ return {ok:true,cleanedNotes,cleanedTag}
+}
+
 export function verifyCompletionLocation(
  applicantLocation:{lat:number;lng:number}|null|undefined,
  technicianLocation:{lat:number;lng:number}|null|undefined,

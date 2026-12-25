@@ -19,6 +19,8 @@ import {DEFAULT_HOUSE_AREA_RADIUS_METERS,formatDistance,isApprovedRequest,isPend
 import {MapPreview} from '../components/MapPreview'
 import {SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
 import {TechnicianApplications} from './TechnicianApplications'
+import {FarmerApplications} from './FarmerApplications'
+import {livestockSpeciesBreakdown} from '../lib/farmerLivestock'
 import {ServicePhoto} from './ServicePhoto'
 import {LocalCheckouts} from './CheckoutList'
 import {checkoutTime} from '../lib/checkout'
@@ -572,6 +574,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    {showAddFarmer&&<RegisterAccountForm role="farmer" onCreated={()=>setShowAddFarmer(false)}/>}
   </section>
 
+  <FarmerApplications mode="admin"/>
+
   <section className="panel">
    <div className="row-between">
     <h2><Users size={20}/> {tr('सबै दर्ता भएका किसानहरू','All registered farmers')} ({filteredFarmers.length})</h2>
@@ -600,7 +604,13 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        <td>{f.ward??'—'}</td>
        <td>{f.tole||'—'}</td>
        <td>{f.phone||'—'}</td>
-       <td>{f.animals.join(', ')||'—'}</td>
+       <td>{(()=>{
+        const breakdown=livestockSpeciesBreakdown(f.farmerRecord)
+        const countStr=breakdown.map(b=>`${b.species==='cow'?tr('गाई','Cow'):b.species==='buffalo'?tr('भैंसी','Buffalo'):b.species==='goat'?tr('बाख्रा','Goat'):tr('अन्य','Other')} ${b.count}`).join(', ')
+        const tagStr=f.animals.join(', ')
+        if(countStr&&tagStr)return `${countStr} (${tagStr})`
+        return countStr||tagStr||'—'
+       })()}</td>
        <td><span className={'status '+(f.active?'approved':'rejected')}>{t(f.active?'active':'inactive')}</span></td>
        <td>
         <div className="inline-actions">

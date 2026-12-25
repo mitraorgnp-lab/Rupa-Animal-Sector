@@ -16,7 +16,9 @@ export function feedbackLabel(value:string,lang:'ne'|'en'){
 export interface User {id:string;name:string;nameNe:string;phone:string;email:string;username?:string;role:'admin'|'technician'|'farmer';wards:number[];active:boolean;farmerId?:string;licenseNumber?:string}
 export type AnimalSpecies='cow'|'buffalo'|'goat'|'other'
 export interface AnimalRecord {id?:string;tag:string;species:AnimalSpecies;breed?:string;ageMonths?:number|null}
-export interface Farmer {id:string;name:string;nameNe:string;phone:string;ward:number;tole:string;animals:string[];animalDetails?:AnimalRecord[];gpsLat?:number|null;gpsLng?:number|null}
+export interface LivestockCounts {cow:number;buffalo:number;goat:number;other:number;otherNote?:string}
+export interface Farmer {id:string;name:string;nameNe:string;phone:string;ward:number;tole:string;animals:string[];animalDetails?:AnimalRecord[];livestockCounts?:LivestockCounts;gpsLat?:number|null;gpsLng?:number|null}
+export interface FarmerApplication {id:string;applicantId:string;fullName:string;email:string;username?:string;phone:string;ward:number;tole:string;status:'pending'|'approved'|'rejected';submittedAt:string;reviewedBy?:string;reviewedAt?:string}
 export type PaymentBatchStatus='draft'|'paid'
 export interface PaymentBatchRecord {id:string;technicianId:string;periodLabel:string;startDate:string;endDate:string;totalApprovedCount:number;totalAmountNpr:number;status:PaymentBatchStatus;paidDate?:string|null;paymentNote?:string|null;generatedBy?:string|null;generatedAt:string;revision?:string}
 export type HistoricalOutcome='unknown'|'pregnant'|'not_pregnant'|'calved'

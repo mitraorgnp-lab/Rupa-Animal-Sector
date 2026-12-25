@@ -33,7 +33,12 @@
 .quick-profiles{margin:1rem 0}.quick-profiles h2{font-size:1.15rem;margin:.5rem 0}
 .call-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.78rem;margin-top:.65rem}
 .call-form>*{min-width:0}
-.selected-service-chip{display:inline-flex;align-items:center;background:#e8f5ee;color:#115e38;border:1px solid #b2e4c7;border-radius:99px;padding:.1rem .55rem;font-size:.74rem;font-weight:700}
+.selected-service-chip{display:inline-flex;align-items:center;background:#e8f5ee;color:#115e38;border:1px solid #b2e4c7;border-radius:99px;padding:.08rem .42rem;font-size:.69rem;font-weight:700;white-space:nowrap;flex-shrink:0}
+.call-note-label-row{display:flex;align-items:center;justify-content:space-between;gap:.25rem;flex-wrap:nowrap!important;min-height:24px}
+.call-note-label-row>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.86rem}
+.species-logo-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.46rem}
+.species-chip-btn{width:100%;display:inline-flex;align-items:center;justify-content:flex-start;gap:.42rem;height:40px;min-height:40px;max-height:40px;padding:0 .65rem 0 .38rem!important;border-radius:11px!important;white-space:nowrap}
+.species-chip-icon{width:24px;height:24px;border-radius:50%;object-fit:contain;background:#ffffff;flex-shrink:0;box-shadow:0 1px 2px rgba(17,29,24,.12)}
 .field-label{display:block;font-weight:650;font-size:.92rem;height:22px;line-height:22px;margin-bottom:.32rem;color:#1e2f27;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .location-capture-box{border:1px solid #cce3d4;border-left:3px solid #146c43;background:#f2f8f4;border-radius:12px;padding:.78rem .88rem;display:grid;gap:.55rem}
 .location-capture-box .row-between{flex-wrap:wrap;gap:.5rem}
@@ -43,7 +48,7 @@
 .call-panel .row-between{flex-wrap:wrap;gap:.45rem}
 .call-panel h2{display:inline-flex;align-items:center;gap:.42rem;margin:0;height:26px;line-height:26px;white-space:nowrap}
 .location-meta{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;font-size:.84rem;color:#1d4a36;margin:.2rem 0}
-.range-pill{display:inline-flex;align-items:center;gap:.28rem;background:#fff8e6;color:#8c4a06;border:1px solid #f2d68a;border-radius:99px;padding:.18rem .62rem;font-size:.78rem;font-weight:700}
+.range-pill{display:inline-flex;align-items:center;gap:.28rem;background:#fff8e6;color:#8c4a06;border:1px solid #f2d68a;border-radius:99px;padding:.18rem .62rem;font-size:.78rem;font-weight:700;white-space:nowrap;flex-shrink:0}
 .request-history{margin-top:.72rem;padding-top:.65rem;border-top:1px solid var(--line,#e3e8e5)}
 .request-history h3{margin:0 0 .45rem;font-size:.9rem}
 .request-list-compact{display:grid;gap:.45rem}
@@ -166,7 +171,42 @@
 .balance-remaining strong{color:#854d0e}
 .balance-paid{background:#f2f8f4;border-color:#b7dec6}
 .balance-paid strong{color:#14532d}
+/* Farmer livestock headcount editor, ward technicians directory, & technician ward farmers */
+.stat-btn{border:1px solid transparent;cursor:pointer;text-align:center;transition:transform .12s ease,border-color .14s ease}
+.stat-btn:hover{border-color:#9fcbb1}
+.stat-btn:active{transform:scale(.98)}
+.livestock-count-form{display:grid;gap:.82rem;margin-top:.65rem}
+.livestock-counter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.livestock-species-card{background:var(--surface-soft,#f7f9f8);border:1px solid var(--line,#e3e8e5);border-radius:13px;padding:.72rem .75rem;display:grid;gap:.58rem}
+.livestock-species-head{display:flex;align-items:center;gap:.5rem}
+.livestock-species-head strong{font-size:.96rem;color:#14281f}
+.livestock-species-icon{width:34px;height:34px;border-radius:50%;object-fit:contain;background:#ffffff;flex-shrink:0;box-shadow:0 1px 3px rgba(17,29,24,.12)}
+.livestock-stepper{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:.38rem;align-items:center}
+.livestock-stepper .stepper-btn{min-height:40px;height:40px;padding:0;border-radius:10px}
+.livestock-stepper input{min-height:40px;height:40px;text-align:center;font-size:1.05rem;font-weight:750;padding:.2rem .3rem}
+.livestock-other-note{display:grid;gap:.32rem;font-weight:650;font-size:.9rem;color:#1e2f27}
+.livestock-summary-pills{display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem;margin:.35rem 0}
+.livestock-mini-pill{display:inline-flex;align-items:center;gap:.3rem;background:#f2f8f4;border:1px solid #cce3d4;border-radius:99px;padding:.18rem .56rem .18rem .26rem;font-size:.82rem;color:#143e2b;white-space:nowrap}
+.livestock-mini-pill img{width:19px;height:19px;border-radius:50%;object-fit:contain;background:#ffffff}
+.ward-tech-list,.ward-farmer-list{display:grid;gap:.62rem;margin-top:.65rem}
+.ward-tech-card,.ward-farmer-card{display:grid;gap:.5rem;background:var(--surface,#ffffff);border:1px solid var(--line,#e3e8e5);border-radius:12px;padding:.8rem .9rem;box-shadow:var(--shadow-xs,0 1px 2px rgba(17,29,24,.04))}
+.ward-tech-main{display:flex;align-items:center;gap:.72rem;min-width:0}
+.ward-tech-info{display:grid;gap:.28rem;min-width:0;flex:1}
+.ward-tech-name{font-size:1.04rem;color:#12241c;line-height:1.25}
+.ward-tech-meta{display:flex;flex-wrap:wrap;gap:.32rem}
+.ward-tech-badge{display:inline-flex;align-items:center;gap:.26rem;background:#e8f5ee;color:#115e38;border:1px solid #b8e0c8;border-radius:99px;padding:.14rem .54rem;font-size:.78rem;font-weight:650;white-space:nowrap;max-width:100%}
+.ward-badge-soft{background:#fff8e6;color:#8c4a06;border-color:#f2d68a}
+.ward-tech-actions{display:flex;align-items:center;justify-content:flex-start}
+.ward-tech-call{padding:.34rem .82rem;font-size:.92rem}
+.ward-farmer-search{display:flex;align-items:center;gap:.48rem;border:1.5px solid var(--line-strong,#d2dbd6);border-radius:10px;background:#ffffff;padding:0 .72rem;margin-top:.55rem}
+.ward-farmer-search svg{color:#56665f;flex-shrink:0}
+.ward-farmer-search input{border:0;background:transparent;min-height:42px;padding:.35rem 0}
+.ward-farmer-search input:focus{outline:none}
+.ward-farmer-livestock{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem}
+.ward-farmer-other-note{font-size:.82rem;color:#4a5d54}
+.ward-farmer-tags{font-size:.82rem;color:#4e6058}
+.farmer-app-actions{margin:.2rem 0 0;gap:.45rem}
 @keyframes wardAlertPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(217,119,6,.42)}50%{transform:scale(1.05);box-shadow:0 0 0 7px rgba(217,119,6,0)}}
 @media(max-width:720px){.admin-req-split,.probable-range-grid{grid-template-columns:1fr}}
-@media(max-width:520px){.easy-wizard button,.follow-up-card button,.workspace-start button,.farmer-quick-actions button,.verify-tick-btn,.warning-btn,.assigned-locked-badge,.ward-8-options .chip{min-height:42px}.wizard-actions button{flex:1}.easy-choices,.service-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.service-choice-card{height:106px;min-height:106px;max-height:106px;padding:.52rem .34rem;font-size:.83rem}.service-choice-card .service-art{width:44px;height:44px}.service-choice-card span{height:34px}.easy-wizard .photo-input{display:grid}.farmer-quick-actions button{flex:1}.tick-complete-area button{width:100%}.location-capture-box .row-between button{width:100%}}
+@media(max-width:520px){.easy-wizard button,.follow-up-card button,.workspace-start button,.farmer-quick-actions button,.verify-tick-btn,.warning-btn,.assigned-locked-badge,.ward-8-options .chip{min-height:42px}.wizard-actions button{flex:1}.easy-choices,.service-picker-grid,.species-logo-chips{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.farmer-animal-grid{grid-template-columns:1fr}.service-choice-card{height:106px;min-height:106px;max-height:106px;padding:.52rem .34rem;font-size:.83rem}.service-choice-card .service-art{width:44px;height:44px}.service-choice-card span{height:34px}.easy-wizard .photo-input{display:grid}.farmer-quick-actions button{flex:1}.tick-complete-area button{width:100%}.location-capture-box .row-between button{width:100%}}
 @media(prefers-reduced-motion:reduce){.easy-wizard *,.easy-secondary *,.follow-up-card *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

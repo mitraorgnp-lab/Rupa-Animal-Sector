@@ -274,10 +274,12 @@ export function RegisterForm({
      aria-invalid={Boolean(errors.role)}
      onChange={e=>updateField('role',e.target.value as RegistrationRole)}
     >
-     <option value="farmer">{tr('Farmer','किसान (Farmer)')}</option>
-     <option value="technician">{tr('Technician (approval required)','प्राविधिक (स्वीकृति आवश्यक)')}</option>
+     <option value="farmer">{tr('Farmer (ward technician approval required)','किसान (वडा प्राविधिक स्वीकृति आवश्यक)')}</option>
+     <option value="technician">{tr('Technician (admin approval required)','प्राविधिक (प्रशासन स्वीकृति आवश्यक)')}</option>
     </select>
-    {isTechnician&&<small>{tr('Confirm your email so an administrator can review your license. You can sign in as a farmer while you wait.','लाइसेन्स समीक्षाका लागि इमेल पुष्टि गर्नुहोस्। स्वीकृति नहुँदासम्म किसानको रूपमा प्रवेश गर्न सक्नुहुन्छ।')}</small>}
+    {isTechnician
+     ?<small>{tr('Your license will be reviewed by Administration and your wards will be assigned upon approval.','तपाईंको लाइसेन्स प्रशासनले समीक्षा गरी स्वीकृतिसँगै वडा तोक्नेछ।')}</small>
+     :<small>{tr('Any technician assigned to your selected ward will review and approve your registration before login.','लगइन अघि तपाईंले छानेको वडामा तोकिएको कुनै पनि प्राविधिकले तपाईंको दर्ता स्वीकृत गर्नेछन्।')}</small>}
     {errors.role&&<small className="field-error" role="alert">{errors.role}</small>}
    </div>
 

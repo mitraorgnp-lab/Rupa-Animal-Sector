@@ -20,7 +20,9 @@ test('Login and Registration portal views, field order, conditional license, and
    assert.doesNotMatch(html,/<select|name="code"|name="requestedRole"|name="licenseNumber"|name="captcha"/)
    assert.equal(html.includes('Register'),!admin)
    assert.equal(html.includes('Administrator Login'),admin)
-   assert.ok(html.includes('href="'+(admin?'/admin/reset-password':'/reset-password')+'"'))
+   assert.equal(html.includes('href="/admin/reset-password"'),admin)
+   assert.equal(html.includes('href="/reset-password"'),false)
+   assert.equal(html.includes('Forgot password?'),admin)
   }
  })
 
@@ -52,7 +54,7 @@ test('Login and Registration portal views, field order, conditional license, and
    assert.ok(idx>lastIdx,`Expected ${marker} after index ${lastIdx}`)
    lastIdx=idx
   }
-  assert.match(html,/<option value="farmer" selected="">Farmer<\/option>/)
+  assert.match(html,/<option value="farmer" selected="">Farmer \(ward technician approval required\)<\/option>/)
   assert.doesNotMatch(html,/name="licenseNumber"/)
   assert.doesNotMatch(html,/name="captcha"/)
   assert.match(html,/Already have an account\?/)
@@ -174,7 +176,7 @@ test('Login and Registration portal views, field order, conditional license, and
    confirmPassword:'Strong12',
    licenseNumber:'LIC-409'
   },false,undefined,mockAuth,mockRpc)
-  assert.deepEqual(validTech,{registered:true})
+  assert.deepEqual(validTech,{registered:true,pendingApproval:true})
   assert.deepEqual(lastMeta,{
    full_name:'Bikash Thapa',
    phone:'9812345678',

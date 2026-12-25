@@ -1,11 +1,12 @@
 import React,{lazy,Suspense,useEffect,useState} from 'react'
-import {Home,FileText,UserPlus,UserRound,LayoutDashboard,ClipboardCheck,Users,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck,CalendarClock,Download} from 'lucide-react'
+import {Home,FileText,Users,UserRound,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck,CalendarClock,Download,PawPrint,Stethoscope} from 'lucide-react'
 import {StoreProvider,useApp,displayName,id as newId} from './ui/store'
 import {HeaderSyncControl,LanguageSwitch,Modal,SyncBar} from './ui/common'
 import {FieldScreen} from './ui/FieldScreen'
 import {AdminScreen} from './ui/AdminScreen'
-import {FarmerScreen} from './ui/FarmerScreen'
+import {FarmerScreen,type FarmerPage} from './ui/FarmerScreen'
 import {WorkspaceStart} from './ui/WorkspaceStart'
+import {usePendingFarmerApplicationsCount} from './ui/FarmerApplications'
 import {usePendingTechApplicationsCount} from './ui/TechnicianApplications'
 import {localDemo} from './lib/supabaseConfig'
 import {buildProbableHistoryEntries} from './lib/probableHistory'
@@ -19,7 +20,8 @@ import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'logs'|'register'|'profile'
 type AdminPage='overview'|'requests'|'probable'|'technicians'|'queue'|'users'|'reports'
 const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=>({default:module.SupabaseAccessGate})))
-const fieldNav=[['home',Home],['logs',FileText],['register',UserPlus],['profile',UserRound]] as const
+const fieldNav=[['home',Home],['logs',FileText],['register',Users],['profile',UserRound]] as const
+const farmerNav=[['home',Home,'home'],['animals',PawPrint,'myHerd'],['technicians',Stethoscope,'wardTechs'],['profile',UserRound,'profile']] as const
 const adminNav=[['overview',LayoutDashboard],['requests',PhoneCall],['probable',CalendarClock],['technicians',UserCheck],['queue',ClipboardCheck],['users',Users],['reports',ChartNoAxesCombined]] as const
 function Shell(){
  const {state,setState,t,lang,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
@@ -65,6 +67,10 @@ function Shell(){
  const admin=shared?profile?.role==='admin':path.startsWith('/admin')
  const farmer=shared?profile?.role==='farmer':path.startsWith('/farmer')
  const pendingTechApps=usePendingTechApplicationsCount(Boolean(shared&&admin))
+ const pendingFarmerApps=usePendingFarmerApplicationsCount(
+  Boolean(admin||(!admin&&!farmer&&profile?.role==='technician')),
+  !admin&&!farmer?profile?.wards:undefined
+ )
  const root=admin?'/admin':farmer?'/farmer':'/field'
  useEffect(()=>{
   if(shared&&profile&&path!==root&&!path.startsWith(root+'/')){
@@ -74,6 +80,7 @@ function Shell(){
  const segment=path.startsWith(root+'/')?path.split('/')[2]||'':''
  const resolvedAdminSegment=segment==='approvals'?'technicians':segment==='directory'?'users':segment
  const fieldPage:FieldPage=fieldNav.some(([k])=>k===segment)?segment as FieldPage:'home'
+ const farmerPage:FarmerPage=farmerNav.some(([k])=>k===segment)?segment as FarmerPage:'home'
  const adminPage:AdminPage=adminNav.some(([k])=>k===resolvedAdminSegment)?resolvedAdminSegment as AdminPage:'overview'
  const navigate=(p:string)=>{history.pushState({},'',p);setPath(p);setDrawer(false);window.scrollTo(0,0)}
  const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');sessionStorage.removeItem('rupa-request-id');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
@@ -135,12 +142,13 @@ function Shell(){
   </div>
  </header>
  <SyncBar/>
- {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='probable'&&probableDueCount>0&&<em className="nav-badge">{probableDueCount}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}{!standalone&&<button type="button" title={t('install')} onClick={()=>void handleInstallClick()}><Download size={21}/><span>{t('install')}</span></button>}</aside></>}
+ {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='requests'&&activeTechRequests>0&&<em className="nav-badge">{activeTechRequests}</em>}{key==='probable'&&probableDueCount>0&&<em className="nav-badge">{probableDueCount}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='users'&&pendingFarmerApps>0&&<em className="nav-badge">{pendingFarmerApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}{!standalone&&<button type="button" title={t('install')} onClick={()=>void handleInstallClick()}><Download size={21}/><span>{t('install')}</span></button>}</aside></>}
  {!admin&&!farmer&&<TechnicianWardAlerts onOpenRequests={()=>navigate('/field')} showOpenButton={fieldPage!=='home'}/>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
- {farmer?<FarmerScreen/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} onLogout={shared?shared.signOut:()=>navigate('/start')} install={handleInstallClick} onNavigate={p=>navigate(p==='home'?'/field':'/field/'+p)}/>}
+ {farmer?<FarmerScreen page={farmerPage} onNavigate={p=>navigate(p==='home'?'/farmer':'/farmer/'+p)} onLogout={shared?shared.signOut:()=>navigate('/start')} install={handleInstallClick}/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} onLogout={shared?shared.signOut:()=>navigate('/start')} install={handleInstallClick} onNavigate={p=>navigate(p==='home'?'/field':'/field/'+p)}/>}
  </motion.main></AnimatePresence>
- {!admin&&!farmer&&<nav className="bottom-nav">{fieldNav.map(([key,Icon])=><button key={key} className={fieldPage===key?'nav-active':''} onClick={()=>navigate(key==='home'?'/field':'/field/'+key)}>{fieldPage===key&&<motion.i className="nav-indicator" layoutId="field-active" transition={{type:'spring',stiffness:420,damping:34}}/>}<Icon size={22}/><span>{t(key)}</span>{key==='logs'&&ownAttention>0&&<em className="nav-dot-badge">{ownAttention}</em>}</button>)}</nav>}
+ {farmer&&<nav className="bottom-nav" aria-label={tr('किसान नेभिगेसन','Farmer navigation')}>{farmerNav.map(([key,Icon,labelKey])=><button key={key} className={farmerPage===key?'nav-active':''} onClick={()=>navigate(key==='home'?'/farmer':'/farmer/'+key)}>{farmerPage===key&&<motion.i className="nav-indicator" layoutId="farmer-active" transition={{type:'spring',stiffness:420,damping:34}}/>}<Icon size={22}/><span>{t(labelKey)}</span></button>)}</nav>}
+ {!admin&&!farmer&&<nav className="bottom-nav" aria-label={tr('प्राविधिक नेभिगेसन','Technician navigation')}>{fieldNav.map(([key,Icon])=><button key={key} className={fieldPage===key?'nav-active':''} onClick={()=>navigate(key==='home'?'/field':'/field/'+key)}>{fieldPage===key&&<motion.i className="nav-indicator" layoutId="field-active" transition={{type:'spring',stiffness:420,damping:34}}/>}<Icon size={22}/><span>{t(key)}</span>{key==='logs'&&ownAttention>0&&<em className="nav-dot-badge">{ownAttention}</em>}{key==='register'&&pendingFarmerApps>0&&<em className="nav-dot-badge">{pendingFarmerApps}</em>}</button>)}</nav>}
  {installGuideOpen&&(()=>{
   const platform=detectInstallPlatform()
   return <Modal title={tr('एप इन्स्टल गर्नुहोस् (Windows / मोबाइल)','Install App (Windows / Mobile)')} onClose={()=>setInstallGuideOpen(false)}>

@@ -150,7 +150,7 @@ test('server login-core enforces single 10-digit phone, 8+ password, and duplica
   return {data:{user:{id:'u1'}}}
  }}
  const okRes=await login({...payload,phone:'९८०६६५२५२८'},false,undefined,auth,makeRpc(false),{accounts})
- assert.deepEqual(okRes,{registered:true})
+ assert.deepEqual(okRes,{registered:true,pendingApproval:true})
  assert.equal(signedUpMeta.phone,'9806652528')
 })
 
@@ -219,7 +219,7 @@ test('farmer username registration works without @gmail.com, blocks repeats, and
   action:'register',name:'Ram Gurung',identifier:'ram',phone:'9806652528',ward:1,tole:'Khume',
   requestedRole:'farmer',password:'rupa2083',confirmPassword:'rupa2083'
  },false,undefined,auth,makeRpc(),{accounts,isIdentifierTaken})
- assert.deepEqual(first,{registered:true,username:'ram'})
+ assert.deepEqual(first,{registered:true,pendingApproval:true,username:'ram'})
  assert.ok(createdEmails.has('ram@id.rupa.app'))
 
  // 2. Repeating username "Ram" is blocked and returns numbered suggestions
@@ -235,7 +235,7 @@ test('farmer username registration works without @gmail.com, blocks repeats, and
   action:'register',name:'Ram Two',identifier:repeatUsername.suggestions[0],phone:'9806652529',ward:2,tole:'Thumki',
   requestedRole:'farmer',password:'rupa2083',confirmPassword:'rupa2083'
  },false,undefined,auth,makeRpc(),{accounts,isIdentifierTaken})
- assert.deepEqual(withSuggested,{registered:true,username:'ram1'})
+ assert.deepEqual(withSuggested,{registered:true,pendingApproval:true,username:'ram1'})
 
  // 4. Login with plain username "ram" resolves to ram@id.rupa.app and signs in
  const loggedIn=await login({action:'login',identifier:'ram',password:'rupa2083'},false,undefined,auth,async name=>name==='login_step'?{role:'farmer'}:null,{accounts})

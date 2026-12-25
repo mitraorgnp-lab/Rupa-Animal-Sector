@@ -134,15 +134,17 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
  for(const role of roles){
   const identifier=role+'@example.org'
   const extra=role==='technician'?{requestedRole:'technician',licenseNumber:'LICENSE-1'}:{}
-  assert.deepEqual(await run({action:'register',identifier,password,name:role,phone:phones[role],ward:3,role:'admin',...extra}),{registered:true})
+  assert.deepEqual(await run({action:'register',identifier,password,name:role,phone:phones[role],ward:3,role:'admin',...extra}),{registered:true,pendingApproval:true})
  }
  assert.equal((await run({action:'register',identifier:'dup@example.org',password:'rupa2083',phone:phones.farmer,name:'Dup',ward:3})).error,'duplicate_phone')
  assert.equal((await run({action:'register',identifier:'badphone@example.org',password:'rupa2083',phone:'98066585897',name:'Bad',ward:3})).error,'invalid_phone')
  assert.equal((await run({action:'register',identifier:'weak@example.org',password:'rupakask',phone:'9800000009',name:'Weak',ward:3})).error,'weak_password')
  await query("insert into auth.users(id,email,raw_user_meta_data) values($1,'extra@example.org',$2)",[id(),'{"role":"admin","is_super_admin":true}'])
  assert.equal((await query("select * from profiles where role<>'farmer' or is_super_admin")).length,0)
- await db.exec("update profiles set role='admin' where full_name='admin'")
- const admin=users['admin@example.org'],tech=users['technician@example.org']
+ await db.exec("update profiles set role='admin',is_active=true where full_name='admin'")
+ const admin=users['admin@example.org'],tech=users['technician@example.org'],pendingFarmer=users['farmer@example.org']
+ // Self-registered farmer starts pending approval by any assigned ward technician
+ assert.equal((await start(pendingFarmer.email)).error,'pending_approval')
  await t.test('invalid password, wrong portal and unverified API requests',async()=>{
   assert.equal((await run({action:'login',identifier:admin.email,password:'bad'},true)).error,'credentials')
   assert.equal((await start(admin.email)).error,'credentials')
@@ -218,9 +220,33 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
    await assert.rejects(query("select review_technician_application($1,true,'{3}')",[apps[0].id]),/unavailable/)
    assert.deepEqual(await query('select * from technician_applications()'),[])
   }else{
-   assert.equal(snapshot.users.length,1)
+   if(role==='technician'){
+    assert.equal(snapshot.users.length,1)
+    // Ward 3 technician sees pending Ward 3 farmer registration and approves it!
+    const fApps=await query('select * from farmer_applications()')
+    const ward3App=fApps.find(a=>a.email===pendingFarmer.email)
+    assert.ok(ward3App,'Expected Ward 3 technician to see pending Ward 3 farmer application')
+    assert.equal(ward3App.ward,3)
+    const reviewRes=(await query('select review_farmer_application($1,true) as res',[ward3App.id]))[0].res
+    assert.equal(reviewRes.ok,true)
+    assert.equal(reviewRes.status,'approved')
+    await assert.rejects(query('select review_farmer_application($1,true)',[ward3App.id]),/Already reviewed/)
+   }
    if(role==='farmer'){
+    // Farmer sees themselves + active technician(s) assigned to their ward (Ward 3), never admins
+    assert.equal(snapshot.users.length,2)
+    assert.ok(snapshot.users.some(u=>u.id===tech.id&&u.role==='technician'&&u.wards.includes(3)))
+    assert.ok(!snapshot.users.some(u=>u.role==='admin'))
     assert.equal(snapshot.farmers.length,1)
+    const myFarmerId=snapshot.farmers[0].id
+    // Farmer can update their own livestock headcounts (cows, buffaloes, goats, others)
+    await query('select apply_workspace_change($1,$2,$3::jsonb,false)',[
+     user.id,
+     id(),
+     JSON.stringify([{kind:'farmer_livestock',data:{id:myFarmerId,livestockCounts:{cow:3,buffalo:2,goat:5,other:1,otherNote:'Pig'}}}])
+    ])
+    const afterCounts=(await query('select workspace_snapshot() s'))[0].s
+    assert.deepEqual(afterCounts.farmers[0].livestockCounts,{cow:3,buffalo:2,goat:5,other:1,otherNote:'Pig'})
     await query("select request_technician_access('LICENSE-2',2)")
     const [app]=await query('select * from technician_applications()')
     assert.equal(app.status,'pending')
@@ -311,6 +337,31 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
   const {session,nonce}=await start('VET-901')
   assert.equal(nonce,undefined)
   assert.ok(session)
+
+  // Ward-scoped farmer approval: Ward 2/4 technician (Kiran) cannot see/approve a Ward 7 farmer,
+  // while Ward 2/4 technician CAN see and approve a Ward 4 farmer!
+  const w7Res=await run({action:'register',identifier:'ward7_farmer',password,name:'Ward7 Farmer',phone:'9800000077',ward:7,tole:'Ramkot'})
+  assert.equal(w7Res.registered,true)
+  assert.equal(w7Res.pendingApproval,true)
+  const w4Res=await run({action:'register',identifier:'ward4_farmer',password,name:'Ward4 Farmer',phone:'9800000048',ward:4,tole:'Bhadaure'})
+  assert.equal(w4Res.registered,true)
+  assert.equal(w4Res.pendingApproval,true)
+  assert.equal((await start('ward4_farmer')).error,'pending_approval')
+
+  const {session_id:kiranSid}=JSON.parse(Buffer.from(session.access_token.split('.')[1],'base64url'))
+  await actor(kiranApp.applicant||unconfirmedId,kiranSid)
+  const kiranFarmerApps=await query('select * from farmer_applications()')
+  assert.ok(kiranFarmerApps.some(a=>a.username==='ward4_farmer'&&a.ward===4))
+  assert.ok(!kiranFarmerApps.some(a=>a.username==='ward7_farmer'))
+  const w4App=kiranFarmerApps.find(a=>a.username==='ward4_farmer')
+  await reset()
+  const [w7Row]=await query("select id from rupa_private.farmer_applications where username='ward7_farmer'")
+  await actor(unconfirmedId,kiranSid)
+  await assert.rejects(query('select review_farmer_application($1,true)',[w7Row.id]),/Ward outside technician assignment/)
+  await query('select review_farmer_application($1,true)',[w4App.id])
+  await reset()
+  const w4Login=await start('ward4_farmer')
+  assert.ok(w4Login.session,'Approved Ward 4 farmer should now log in immediately with username')
  })
 })
 

@@ -98,9 +98,9 @@ export function LoginForm({
     <span>{busy?tr('Signing in…','लगइन हुँदैछ…'):tr('Login','लगइन')}</span>
    </button>
 
-   <p className="portal-switch-row">
-    <a className="portal-switch-link" href={admin?'/admin/reset-password':'/reset-password'}>{tr('Forgot password?','पासवर्ड बिर्सनुभयो?')}</a>
-   </p>
+   {admin&&<p className="portal-switch-row">
+    <a className="portal-switch-link" href="/admin/reset-password">{tr('Forgot password?','पासवर्ड बिर्सनुभयो?')}</a>
+   </p>}
    {!admin&&onSwitchToRegister&&<p className="portal-switch-row">
     <span>{tr("Don’t have an account?",'खाता छैन?')}</span>{' '}
     <button type="button" className="portal-switch-link" disabled={busy} onClick={onSwitchToRegister}>

@@ -23,6 +23,7 @@ import {
  reviewCompletedRequest,
  sortRequestsFifo,
  tryAcceptRequestAtomic,
+ validateFarmerCallForm,
  type TechnicianRequest
 } from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
@@ -64,6 +65,11 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
 
  function selectService(next:ServiceType){
   setServiceType(next)
+  setError('')
+  if(next==='other'){
+   setNotes(prev=>cleanRequestDisplayNote(prev,allServiceLabels))
+   return
+  }
   const label=t(next)
   setNotes(prev=>{
    const trimmed=prev.trim()
@@ -97,6 +103,19 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
  async function submitRequest(e:FormEvent){
   e.preventDefault()
   if(submitting)return
+  const formCheck=validateFarmerCallForm({
+   serviceType,
+   animalSpecies,
+   animalTag,
+   notes,
+   extraServiceLabels:[t(serviceType),...allServiceLabels]
+  })
+  if(!formCheck.ok){
+   setError(formCheck.reason==='missing_call_description'
+    ?tr('अन्य पशु सेवाको लागि अनुरोध विवरण अनिवार्य लेख्नुहोस्।','Please enter a call description for Other livestock service.')
+    :tr('अन्य छान्दा पशुको नाम अनिवार्य लेख्नुहोस्।','Please enter the animal name when selecting Other.'))
+   return
+  }
   setSubmitting(true)
   setError('')
   try{
@@ -106,14 +125,13 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
     return
    }
    const point=res.point
-   const cleanedNotes=cleanRequestDisplayNote(notes,[t(serviceType)])
    const created=createTechnicianRequest({
     farmerId,
     requestedByUserId:activeUserId,
     serviceType,
     animalSpecies,
-    animalTag,
-    notes:cleanedNotes,
+    animalTag:formCheck.cleanedTag,
+    notes:formCheck.cleanedNotes,
     requestedDate:localDate(),
     requestedAt:new Date().toISOString(),
     applicantLocation:point,
@@ -180,17 +198,20 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
    </div>
    <div>
     <label className="field-label">{tr('पशुको प्रकार','Animal species')}</label>
-    <div className="chips">
+    <div className="chips species-logo-chips">
      {SPECIES_OPTIONS.map(([code,ne,en])=><button
       type="button"
       key={code}
-      className={animalSpecies===code?'chip chosen':'chip'}
+      className={animalSpecies===code?'chip species-chip-btn chosen':'chip species-chip-btn'}
       aria-pressed={animalSpecies===code}
-      onClick={()=>setAnimalSpecies(code)}
-     >{lang==='ne'?ne:en}</button>)}
+      onClick={()=>{setAnimalSpecies(code);setError('')}}
+     >
+      <img className="species-chip-icon" src={'/animals/'+code+'.svg'} alt="" aria-hidden="true"/>
+      <span>{lang==='ne'?ne:en}</span>
+     </button>)}
     </div>
    </div>
-   {farmer?.animals.length?<div>
+   {serviceType!=='other'&&animalSpecies!=='other'&&farmer?.animals.length?<div>
     <label className="field-label">{tr('दर्ता पशु छान्नुहोस् (ऐच्छिक)','Choose registered animal (optional)')}</label>
     <div className="chips">
      {farmer.animals.map(tag=><button
@@ -202,16 +223,34 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
      >{tag}</button>)}
     </div>
    </div>:null}
+   {serviceType!=='other'&&<label>
+    {animalSpecies==='other'
+     ?tr('पशुको नाम (अनिवार्य)','Animal name (required)')
+     :tr('पशु ट्याग नम्बर (ऐच्छिक)','Animal tag (optional)')}
+    <input
+     required={animalSpecies==='other'}
+     value={animalTag}
+     onChange={e=>{setAnimalTag(e.target.value);if(error)setError('')}}
+     placeholder={animalSpecies==='other'
+      ?tr('जस्तै: बङ्गुर, कुखुरा, कुकुर, भेडा','e.g. Pig, Poultry, Dog, Sheep')
+      :tr('जस्तै: C-01','e.g. C-01')}
+    />
+   </label>}
    <label>
-    {tr('पशु ट्याग नम्बर (छ भने)','Animal tag (optional)')}
-    <input value={animalTag} onChange={e=>setAnimalTag(e.target.value)} placeholder={tr('जस्तै: C-01','e.g. C-01')}/>
-   </label>
-   <label>
-    <span className="row-between">
-     <span>{tr('समस्या र सेवा विवरण','Symptoms / details')}</span>
+    <span className="row-between call-note-label-row">
+     <span>{serviceType==='other'
+      ?tr('अनुरोध विवरण (अनिवार्य)','Call description (required)')
+      :tr('समस्या र सेवा विवरण','Symptoms / details')}</span>
      <small className="selected-service-chip">{t(serviceType)}</small>
     </span>
-    <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder={tr('माथि सेवा थिच्नुहोस् वा पशुको लक्षण, समस्या र विवरण लेख्नुहोस्','Tap a service above or describe symptoms and details')}/>
+    <textarea
+     required={serviceType==='other'}
+     value={notes}
+     onChange={e=>{setNotes(e.target.value);if(error)setError('')}}
+     placeholder={serviceType==='other'
+      ?tr('तपाईंलाई आवश्यक पशु सेवाको विवरण अनिवार्य लेख्नुहोस्','Describe the livestock service you need (required)')
+      :tr('माथि सेवा थिच्नुहोस् वा पशुको लक्षण, समस्या र विवरण लेख्नुहोस्','Tap a service above or describe symptoms and details')}
+    />
    </label>
    {error&&<p className="reason" role="alert"><ShieldAlert size={17}/> {error}</p>}
    <button className="primary full" type="submit" disabled={submitting}>

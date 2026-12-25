@@ -13,15 +13,19 @@ import {
  MapPin,
  PhoneCall,
  RefreshCw,
+ UserCheck,
+ Users,
  Wallet
 } from 'lucide-react'
 import {type Log,type ServiceType,type User} from '../data/records'
 import {buildDemoSeedState} from '../lib/demoSeed'
+import {getWardFarmersForTechnician,totalLivestockHeadcount} from '../lib/farmerLivestock'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import type {TechnicianPaymentBalance} from '../lib/payments'
 import {buildTechnicianDashboardStats,type TechDashboardPeriod} from '../lib/technicianDashboard'
 import {ActivityTrendChart,ServiceDonutChart} from './AdminCharts'
 import {AnimatedNumber} from './AnimatedNumber'
+import {usePendingFarmerApplicationsCount} from './FarmerApplications'
 import {ProbableHistoryPanel} from './ProbableHistoryPanel'
 import {displayName,useApp} from './store'
 import {TechnicianCallsQueue} from './TechnicianCallPanel'
@@ -78,6 +82,15 @@ export function TechnicianOverview({
  ])
 
  const rejectedTotal=ownLogs.filter(l=>l.status==='rejected').length
+ const wardFarmers=useMemo(
+  ()=>getWardFarmersForTechnician(user,state.farmers,state.users),
+  [user,state.farmers,state.users]
+ )
+ const wardLivestockTotal=useMemo(
+  ()=>wardFarmers.reduce((sum,f)=>sum+totalLivestockHeadcount(f),0),
+  [wardFarmers]
+ )
+ const pendingFarmerApps=usePendingFarmerApplicationsCount(Boolean(user?.role==='technician'),user?.wards)
  const periodLabel=lang==='ne'
   ?`${stats.periodInfo.labelNe} · ${stats.periodInfo.rangeNe}`
   :`${stats.periodInfo.labelEn} · ${stats.periodInfo.rangeEn}`
@@ -98,6 +111,13 @@ export function TechnicianOverview({
  }
 
  const attentionItems=[
+  pendingFarmerApps>0&&{
+   key:'farmer-apps',
+   tone:'warn',
+   icon:<UserCheck size={14}/>,
+   text:tr(`${pendingFarmerApps} किसान दर्ता स्वीकृति बाँकी`,`${pendingFarmerApps} farmer signup${pendingFarmerApps>1?'s':''} to approve`),
+   onClick:()=>onNavigate?.('register')
+  },
   stats.calls.waitingInMyWardsToday>0&&{
    key:'waiting',
    tone:'info',
@@ -244,6 +264,26 @@ export function TechnicianOverview({
     <strong><AnimatedNumber value={stats.probable.inWindowCount}/></strong>
     <span className="kpi-link-foot">
      {tr(`${stats.probable.upcomingCount} आउँदै गरेका`,`${stats.probable.upcomingCount} upcoming`)}
+    </span>
+   </button>
+
+   <button type="button" className="kpi kpi-link kpi-meadow" onClick={()=>onNavigate?.('register')}>
+    <div className="kpi-link-head"><Users size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
+    <small>{tr('मेरा वडाका किसान','Farmers under me')}</small>
+    <strong><AnimatedNumber value={wardFarmers.length}/></strong>
+    <span className="kpi-link-foot">
+     {tr(`${wardLivestockTotal} पशु · किसान सूची`,`${wardLivestockTotal} livestock · View list`)}
+    </span>
+   </button>
+
+   <button type="button" className="kpi kpi-link kpi-amber" onClick={()=>onNavigate?.('register')}>
+    <div className="kpi-link-head"><UserCheck size={19}/><ArrowUpRight size={15} className="kpi-arrow"/></div>
+    <small>{tr('किसान स्वीकृति','Farmer approvals')}</small>
+    <strong><AnimatedNumber value={pendingFarmerApps}/></strong>
+    <span className="kpi-link-foot">
+     {pendingFarmerApps>0
+      ?tr('वडा दर्ता स्वीकृत गर्नुहोस्','Approve ward signups')
+      :tr('नयाँ किसान दर्ता थप्नुहोस्','Add new farmer')}
     </span>
    </button>
   </div>

@@ -777,8 +777,8 @@ tbody tr:hover{background:#f8fbf9}
 .meta-pill-date{background:#eff6ff;border:1px solid #cde0f7;color:#17528c;flex:0 1 auto}
 .meta-pill-phone{background:#edf7f1;border:1px solid #c6e4d2;color:#135a38;flex-shrink:0}
 .farmer-stat-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.42rem;border-top:1px solid #ede4c8;padding-top:.48rem;width:100%;min-width:0}
-.farmer-stat-strip div{background:#ffffff;border:1px solid var(--line);border-radius:9px;min-width:0;overflow:hidden}
-.farmer-stat-compact div{display:flex;align-items:center;justify-content:center;gap:.28rem;height:31px;padding:0 .32rem}
+.farmer-stat-strip div,.farmer-stat-strip button{background:#ffffff;border:1px solid var(--line);border-radius:9px;min-width:0;overflow:hidden;min-height:31px}
+.farmer-stat-compact div,.farmer-stat-compact button{display:flex;align-items:center;justify-content:center;gap:.28rem;height:31px;min-height:31px;padding:0 .32rem}
 .farmer-stat-strip .stat-meadow{background:#f2faf5;border-color:#c9e8d5}
 .farmer-stat-strip .stat-sky{background:#f2f8fd;border-color:#c9e1f6}
 .farmer-stat-strip .stat-amber{background:#fffaf0;border-color:#f2deb0}
@@ -883,7 +883,7 @@ tbody tr:hover{background:#f8fbf9}
  .role-banner-actions button{width:100%}
  .role-context-pill span,.role-context-pill small{display:none}
  .farmer-stat-strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:.32rem}
- .farmer-stat-compact div{height:32px;padding:0 .24rem;gap:.24rem}
+ .farmer-stat-compact div,.farmer-stat-compact button{height:32px;min-height:32px;padding:0 .24rem;gap:.24rem}
  .farmer-stat-compact strong{font-size:.98rem}
  .farmer-stat-compact small{font-size:.76rem}
  .role-banner{padding:.58rem .72rem;border-radius:12px}

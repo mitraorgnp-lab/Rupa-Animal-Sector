@@ -1,12 +1,14 @@
 import {useMemo,useState} from 'react'
-import {CalendarDays,Clock,Download,FileSpreadsheet,LogOut,Wallet,X} from 'lucide-react'
+import {CalendarDays,Clock,Download,FileSpreadsheet,LogOut,MapPin,PhoneCall,Search,UserPlus,Users,Wallet,X} from 'lucide-react'
 import {useApp,displayName} from './store'
 import {Heading,Status,Empty} from './common'
-import {wardLabel,type ServiceType} from '../data/records'
+import {shortWardLabel,wardLabel,type AnimalSpecies,type ServiceType} from '../data/records'
 import {rowsToCsvLines} from '../lib/bsExport'
+import {getWardFarmersForTechnician,livestockSpeciesBreakdown,totalLivestockHeadcount} from '../lib/farmerLivestock'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {calculateSingleTechnicianBalance} from '../lib/payments'
 import {sanitizeSheetRows} from '../lib/spreadsheetSafe'
+import {buildTelHref} from '../lib/technicianRequests'
 import {
  buildTechnicianApprovedExport,
  collectTechnicianLogs,
@@ -15,6 +17,7 @@ import {
 } from '../lib/technicianRetention'
 import {ProfileAvatar} from './ProfileAvatar'
 import {AiDateSummary} from './AiDateSummary'
+import {FarmerApplications} from './FarmerApplications'
 import {RegisterAccountForm} from './RegisterAccountForm'
 import {TechnicianOverview} from './TechnicianOverview'
 import {useLocalToday} from './useLocalToday'
@@ -35,6 +38,8 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
  const [logTypeFilter,setLogTypeFilter]=useState<'all'|ServiceType>('all')
  const [selectedMonthSlug,setSelectedMonthSlug]=useState<string>('')
  const [exporting,setExporting]=useState(false)
+ const [farmerSearch,setFarmerSearch]=useState('')
+ const [farmerWardFilter,setFarmerWardFilter]=useState<'all'|number>('all')
 
  const openLogsWith=(nextStatus?:'all'|'pending'|'approved'|'rejected',dateFilter?:string,typeFilter?:'all'|ServiceType)=>{
   setFilter(nextStatus??'all')
@@ -218,10 +223,110 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
  }
 
  if(page==='register'){
-  return <>
+  const assignedWards=(user?.wards||[]).filter(w=>w>=1&&w<=7).slice().sort((a,b)=>a-b)
+  const wardFarmers=getWardFarmersForTechnician(user,state.farmers,state.users)
+  const totalWardLivestock=wardFarmers.reduce((sum,f)=>sum+totalLivestockHeadcount(f),0)
+  const q=farmerSearch.trim().toLowerCase()
+  const filteredWardFarmers=wardFarmers.filter(f=>{
+   if(farmerWardFilter!=='all'&&f.ward!==farmerWardFilter)return false
+   if(!q)return true
+   return [f.name,f.nameNe,f.phone,f.tole,`ward ${f.ward}`,String(f.ward)]
+    .some(v=>String(v||'').toLowerCase().includes(q))
+  })
+  const spLabel=(sp:AnimalSpecies)=>sp==='cow'?tr('गाई','Cow'):sp==='buffalo'?tr('भैंसी','Buffalo'):sp==='goat'?tr('बाख्रा','Goat'):tr('अन्य','Other')
+
+  return <div className="farmer-dashboard-stack">
    <Heading title="register"/>
-   <section className="panel">
-    <h2>{tr('नयाँ किसान खाता दर्ता गर्नुहोस् (वडा १–७)','Register a farmer account (any ward 1–7)')}</h2>
+
+   <FarmerApplications mode="technician"/>
+
+   <section className="panel" id="tech-ward-farmers">
+    <div className="row-between">
+     <div>
+      <h2><Users size={20}/> {tr('मेरा तोकिएका वडाका किसानहरू','Farmers under my assigned wards')} ({wardFarmers.length})</h2>
+      <p className="chart-caption">
+       {assignedWards.length
+        ?tr(
+          `वडा ${assignedWards.map(w=>toNepaliDigits(String(w))).join(', ')} का कुल ${toNepaliDigits(String(wardFarmers.length))} किसान (${toNepaliDigits(String(totalWardLivestock))} पशु)।`,
+          `${wardFarmers.length} farmer${wardFarmers.length===1?'':'s'} across Ward ${assignedWards.join(', ')} (${totalWardLivestock} total livestock).`
+        )
+        :tr('अहिले कुनै वडा तोकिएको छैन।','No wards assigned yet.')}
+      </p>
+     </div>
+     <button
+      type="button"
+      className="primary compact"
+      onClick={()=>document.getElementById('tech-add-farmer-form')?.scrollIntoView({behavior:'smooth',block:'start'})}
+     >
+      <UserPlus size={15}/> {t('addFarmer')}
+     </button>
+    </div>
+
+    {assignedWards.length>1&&<div className="chips" role="group" aria-label={tr('वडा फिल्टर','Filter by ward')}>
+     <button
+      type="button"
+      className={farmerWardFilter==='all'?'chip chosen':'chip'}
+      onClick={()=>setFarmerWardFilter('all')}
+     >
+      {t('all')} ({wardFarmers.length})
+     </button>
+     {assignedWards.map(w=>{
+      const cnt=wardFarmers.filter(f=>f.ward===w).length
+      return <button
+       type="button"
+       key={w}
+       className={farmerWardFilter===w?'chip chosen':'chip'}
+       onClick={()=>setFarmerWardFilter(w)}
+      >
+       {shortWardLabel(w,lang)} ({cnt})
+      </button>
+     })}
+    </div>}
+
+    {wardFarmers.length>0&&<label className="ward-farmer-search">
+     <Search size={16}/>
+     <input
+      type="search"
+      value={farmerSearch}
+      onChange={e=>setFarmerSearch(e.target.value)}
+      placeholder={tr('किसानको नाम, फोन वा टोल खोज्नुहोस्','Search farmer name, phone or tole')}
+     />
+    </label>}
+
+    {filteredWardFarmers.length>0?<div className="ward-farmer-list">
+     {filteredWardFarmers.map(f=>{
+      const tel=buildTelHref(f.phone)
+      const breakdown=livestockSpeciesBreakdown(f)
+      const headcount=totalLivestockHeadcount(f)
+      return <article className="ward-farmer-card" key={f.id}>
+       <div className="req-compact-head">
+        <div className="req-farmer-identity">
+         <b>{displayName(f,lang)}</b>
+         <span className="ward-tech-badge ward-badge-soft"><MapPin size={11}/> {shortWardLabel(f.ward,lang)}{f.tole?` · ${f.tole}`:''}</span>
+        </div>
+        {tel&&<a className="call-action-pill" href={tel} aria-label={tr(`${displayName(f,lang)} लाई फोन गर्नुहोस्`,`Call ${displayName(f,lang)}`)}>
+         <PhoneCall size={13}/> <span>{f.phone}</span>
+        </a>}
+       </div>
+       <div className="ward-farmer-livestock">
+        {breakdown.length>0?breakdown.map(item=><span className="livestock-mini-pill" key={item.species}>
+         <img src={'/animals/'+item.species+'.svg'} alt="" aria-hidden="true"/>
+         <span>{spLabel(item.species)}: <b>{lang==='ne'?toNepaliDigits(String(item.count)):item.count}</b></span>
+        </span>):<small className="chart-caption">
+         {headcount>0
+          ?tr(`${toNepaliDigits(String(headcount))} पशु दर्ता`,`${headcount} animal${headcount===1?'':'s'} recorded`)
+          :tr('पशु संख्या थपिएको छैन','No livestock counts added yet')}
+        </small>}
+        {f.livestockCounts?.otherNote&&f.livestockCounts.other>0&&<small className="ward-farmer-other-note">({f.livestockCounts.otherNote})</small>}
+       </div>
+       {f.animals.length>0&&<small className="ward-farmer-tags">{tr('ट्याग','Tags')}: {f.animals.join(', ')}</small>}
+      </article>
+     })}
+    </div>:<Empty/>}
+   </section>
+
+   <section className="panel" id="tech-add-farmer-form">
+    <h2><UserPlus size={20}/> {tr('नयाँ किसान खाता दर्ता गर्नुहोस् (वडा १–७)','Register a farmer account (any ward 1–7)')}</h2>
     <p className="chart-caption">
      {tr(
       'जुनसुकै वडाको किसानको पूरा विवरण, १० अङ्कको फोन नम्बर, ठेगाना, वडा र पासवर्डसहित खाता दर्ता गर्नुहोस्। किसानले तुरुन्त लगइन गर्न सक्नेछन्।',
@@ -230,7 +335,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
     </p>
     <RegisterAccountForm role="farmer"/>
    </section>
-  </>
+  </div>
  }
 
  if(page==='profile'){

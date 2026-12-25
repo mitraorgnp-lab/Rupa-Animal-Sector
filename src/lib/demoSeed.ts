@@ -1,4 +1,4 @@
-import type {Farmer,Log,PaymentBatchRecord,ServiceType,User} from '../data/records.ts'
+import type {Farmer,FarmerApplication,Log,PaymentBatchRecord,ServiceType,User} from '../data/records.ts'
 import type {State} from '../ui/store.tsx'
 import {estimateAiDates} from './aiDates.ts'
 import type {LocationSecurityAlert} from './locationIntegrity.ts'
@@ -31,18 +31,18 @@ export function buildDemoSeedState(todayAd:string,variant=0):State{
  }
 
  const farmers:Farmer[]=[
-  {id:'demo-f1',name:'Sita Adhikari',nameNe:'सीता अधिकारी',phone:'9846011001',ward:1,tole:'Phalyangkot',animals:['C-101','B-102'],animalDetails:[{tag:'C-101',species:'cow',breed:'Jersey',ageMonths:36},{tag:'B-102',species:'buffalo',breed:'Murrah',ageMonths:48}],gpsLat:28.1482,gpsLng:84.1114},
-  {id:'demo-f2',name:'Hari Bahadur Gurung',nameNe:'हरि बहादुर गुरुङ',phone:'9846011002',ward:1,tole:'Simpani',animals:['C-104','G-105'],animalDetails:[{tag:'C-104',species:'cow',breed:'HF Cross',ageMonths:30},{tag:'G-105',species:'goat',breed:'Boer',ageMonths:14}],gpsLat:28.1510,gpsLng:84.1142},
-  {id:'demo-f3',name:'Kamala Thapa',nameNe:'कमला थापा',phone:'9846011003',ward:2,tole:'Thumki Deurali',animals:['B-201','C-202'],animalDetails:[{tag:'B-201',species:'buffalo',breed:'Lime',ageMonths:42},{tag:'C-202',species:'cow',breed:'Local',ageMonths:28}],gpsLat:28.1465,gpsLng:84.1185},
-  {id:'demo-f4',name:'Bishnu Maya Poudel',nameNe:'विष्णुमाया पौडेल',phone:'9846011004',ward:2,tole:'Khume',animals:['B-204'],animalDetails:[{tag:'B-204',species:'buffalo',breed:'Murrah',ageMonths:54}],gpsLat:28.1438,gpsLng:84.1210},
-  {id:'demo-f5',name:'Narayan Subedi',nameNe:'नारायण सुवेदी',phone:'9846011005',ward:3,tole:'Deurali',animals:['C-301','C-302','G-303'],animalDetails:[{tag:'C-301',species:'cow',breed:'Jersey',ageMonths:32},{tag:'C-302',species:'cow',breed:'Jersey',ageMonths:22},{tag:'G-303',species:'goat',breed:'Khari',ageMonths:12}],gpsLat:28.1545,gpsLng:84.1072},
-  {id:'demo-f6',name:'Mina Kumari Rana',nameNe:'मीना कुमारी राना',phone:'9846011006',ward:3,tole:'Chisapani',animals:['B-305'],animalDetails:[{tag:'B-305',species:'buffalo',breed:'Parkote',ageMonths:39}],gpsLat:28.1562,gpsLng:84.1095},
-  {id:'demo-f7',name:'Prakash Ghimire',nameNe:'प्रकाश घिमिरे',phone:'9846011007',ward:4,tole:'Bhadaure',animals:['C-401','B-402'],animalDetails:[{tag:'C-401',species:'cow',breed:'HF Cross',ageMonths:40},{tag:'B-402',species:'buffalo',breed:'Murrah',ageMonths:60}],gpsLat:28.1415,gpsLng:84.1058},
-  {id:'demo-f8',name:'Sunita Magar',nameNe:'सुनिता मगर',phone:'9846011008',ward:4,tole:'Polechaur',animals:['G-403','G-404'],animalDetails:[{tag:'G-403',species:'goat',breed:'Jamunapari',ageMonths:18},{tag:'G-404',species:'goat',breed:'Boer',ageMonths:10}],gpsLat:28.1398,gpsLng:84.1032},
-  {id:'demo-f9',name:'Tek Bahadur Nepali',nameNe:'टेक बहादुर नेपाली',phone:'9846011009',ward:5,tole:'Majhthana',animals:['B-501','C-502'],animalDetails:[{tag:'B-501',species:'buffalo',breed:'Murrah',ageMonths:44},{tag:'C-502',species:'cow',breed:'Jersey',ageMonths:35}],gpsLat:28.1588,gpsLng:84.1225},
-  {id:'demo-f10',name:'Rina Sharma',nameNe:'रीना शर्मा',phone:'9846011010',ward:5,tole:'Tallo Tole',animals:['C-504'],animalDetails:[{tag:'C-504',species:'cow',breed:'Local',ageMonths:26}],gpsLat:28.1604,gpsLng:84.1251},
-  {id:'demo-f11',name:'Dipendra Chhetri',nameNe:'दिपेन्द्र क्षेत्री',phone:'9846011011',ward:6,tole:'Akilet',animals:['B-601','G-602'],animalDetails:[{tag:'B-601',species:'buffalo',breed:'Lime',ageMonths:50},{tag:'G-602',species:'goat',breed:'Khari',ageMonths:16}],gpsLat:28.1449,gpsLng:84.1274},
-  {id:'demo-f12',name:'Sarita Karki',nameNe:'सरिता कार्की',phone:'9846011012',ward:7,tole:'Ramkot',animals:['C-701','B-702'],animalDetails:[{tag:'C-701',species:'cow',breed:'Jersey',ageMonths:33},{tag:'B-702',species:'buffalo',breed:'Murrah',ageMonths:46}],gpsLat:28.1384,gpsLng:84.1159}
+  {id:'demo-f1',name:'Sita Adhikari',nameNe:'सीता अधिकारी',phone:'9846011001',ward:1,tole:'Phalyangkot',animals:['C-101','B-102'],animalDetails:[{tag:'C-101',species:'cow',breed:'Jersey',ageMonths:36},{tag:'B-102',species:'buffalo',breed:'Murrah',ageMonths:48}],livestockCounts:{cow:2,buffalo:1,goat:4,other:0},gpsLat:28.1482,gpsLng:84.1114},
+  {id:'demo-f2',name:'Hari Bahadur Gurung',nameNe:'हरि बहादुर गुरुङ',phone:'9846011002',ward:1,tole:'Simpani',animals:['C-104','G-105'],animalDetails:[{tag:'C-104',species:'cow',breed:'HF Cross',ageMonths:30},{tag:'G-105',species:'goat',breed:'Boer',ageMonths:14}],livestockCounts:{cow:1,buffalo:0,goat:6,other:2,otherNote:'Poultry'},gpsLat:28.1510,gpsLng:84.1142},
+  {id:'demo-f3',name:'Kamala Thapa',nameNe:'कमला थापा',phone:'9846011003',ward:2,tole:'Thumki Deurali',animals:['B-201','C-202'],animalDetails:[{tag:'B-201',species:'buffalo',breed:'Lime',ageMonths:42},{tag:'C-202',species:'cow',breed:'Local',ageMonths:28}],livestockCounts:{cow:1,buffalo:2,goat:3,other:0},gpsLat:28.1465,gpsLng:84.1185},
+  {id:'demo-f4',name:'Bishnu Maya Poudel',nameNe:'विष्णुमाया पौडेल',phone:'9846011004',ward:2,tole:'Khume',animals:['B-204'],animalDetails:[{tag:'B-204',species:'buffalo',breed:'Murrah',ageMonths:54}],livestockCounts:{cow:0,buffalo:2,goat:2,other:0},gpsLat:28.1438,gpsLng:84.1210},
+  {id:'demo-f5',name:'Narayan Subedi',nameNe:'नारायण सुवेदी',phone:'9846011005',ward:3,tole:'Deurali',animals:['C-301','C-302','G-303'],animalDetails:[{tag:'C-301',species:'cow',breed:'Jersey',ageMonths:32},{tag:'C-302',species:'cow',breed:'Jersey',ageMonths:22},{tag:'G-303',species:'goat',breed:'Khari',ageMonths:12}],livestockCounts:{cow:3,buffalo:1,goat:5,other:0},gpsLat:28.1545,gpsLng:84.1072},
+  {id:'demo-f6',name:'Mina Kumari Rana',nameNe:'मीना कुमारी राना',phone:'9846011006',ward:3,tole:'Chisapani',animals:['B-305'],animalDetails:[{tag:'B-305',species:'buffalo',breed:'Parkote',ageMonths:39}],livestockCounts:{cow:0,buffalo:2,goat:0,other:1,otherNote:'Pig'},gpsLat:28.1562,gpsLng:84.1095},
+  {id:'demo-f7',name:'Prakash Ghimire',nameNe:'प्रकाश घिमिरे',phone:'9846011007',ward:4,tole:'Bhadaure',animals:['C-401','B-402'],animalDetails:[{tag:'C-401',species:'cow',breed:'HF Cross',ageMonths:40},{tag:'B-402',species:'buffalo',breed:'Murrah',ageMonths:60}],livestockCounts:{cow:2,buffalo:2,goat:0,other:0},gpsLat:28.1415,gpsLng:84.1058},
+  {id:'demo-f8',name:'Sunita Magar',nameNe:'सुनिता मगर',phone:'9846011008',ward:4,tole:'Polechaur',animals:['G-403','G-404'],animalDetails:[{tag:'G-403',species:'goat',breed:'Jamunapari',ageMonths:18},{tag:'G-404',species:'goat',breed:'Boer',ageMonths:10}],livestockCounts:{cow:0,buffalo:0,goat:8,other:0},gpsLat:28.1398,gpsLng:84.1032},
+  {id:'demo-f9',name:'Tek Bahadur Nepali',nameNe:'टेक बहादुर नेपाली',phone:'9846011009',ward:5,tole:'Majhthana',animals:['B-501','C-502'],animalDetails:[{tag:'B-501',species:'buffalo',breed:'Murrah',ageMonths:44},{tag:'C-502',species:'cow',breed:'Jersey',ageMonths:35}],livestockCounts:{cow:1,buffalo:2,goat:2,other:0},gpsLat:28.1588,gpsLng:84.1225},
+  {id:'demo-f10',name:'Rina Sharma',nameNe:'रीना शर्मा',phone:'9846011010',ward:5,tole:'Tallo Tole',animals:['C-504'],animalDetails:[{tag:'C-504',species:'cow',breed:'Local',ageMonths:26}],livestockCounts:{cow:2,buffalo:0,goat:3,other:0},gpsLat:28.1604,gpsLng:84.1251},
+  {id:'demo-f11',name:'Dipendra Chhetri',nameNe:'दिपेन्द्र क्षेत्री',phone:'9846011011',ward:6,tole:'Akilet',animals:['B-601','G-602'],animalDetails:[{tag:'B-601',species:'buffalo',breed:'Lime',ageMonths:50},{tag:'G-602',species:'goat',breed:'Khari',ageMonths:16}],livestockCounts:{cow:0,buffalo:1,goat:5,other:0},gpsLat:28.1449,gpsLng:84.1274},
+  {id:'demo-f12',name:'Sarita Karki',nameNe:'सरिता कार्की',phone:'9846011012',ward:7,tole:'Ramkot',animals:['C-701','B-702'],animalDetails:[{tag:'C-701',species:'cow',breed:'Jersey',ageMonths:33},{tag:'B-702',species:'buffalo',breed:'Murrah',ageMonths:46}],livestockCounts:{cow:2,buffalo:1,goat:4,other:0},gpsLat:28.1384,gpsLng:84.1159}
  ]
 
  const users:User[]=[
@@ -254,6 +254,33 @@ export function buildDemoSeedState(todayAd:string,variant=0):State{
   }
  ]
 
+ const farmerApplications:FarmerApplication[]=[
+  {
+   id:`demo-fapp-${v}-1`,
+   applicantId:`demo-pending-f-${v}-1`,
+   fullName:'Dipak Gurung',
+   email:'dipak_g@id.rupa.app',
+   username:'dipak_g',
+   phone:'9846099001',
+   ward:1,
+   tole:'Phalyangkot',
+   status:'pending',
+   submittedAt:isoAt(todayAd,8,15)
+  },
+  {
+   id:`demo-fapp-${v}-2`,
+   applicantId:`demo-pending-f-${v}-2`,
+   fullName:'Laxmi Subedi',
+   email:'laxmi_s@id.rupa.app',
+   username:'laxmi_s',
+   phone:'9846099002',
+   ward:2,
+   tole:'Thumki',
+   status:'pending',
+   submittedAt:isoAt(todayAd,9,5)
+  }
+ ]
+
  return {
   users,
   farmers,
@@ -262,6 +289,7 @@ export function buildDemoSeedState(todayAd:string,variant=0):State{
   technicianRequests,
   locationAlerts,
   paymentBatches,
+  farmerApplications,
   followUpResponses:[],
   readFollowUps:[],
   recordReviews:[],

@@ -18,7 +18,7 @@ function isAccessRole(value:unknown):value is AccessProfile['role']{
 
 export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const client=supabase
- const resetting=/^\/(?:admin\/)?reset-password\/?$/.test(location.pathname)
+ const resetting=/^\/admin\/reset-password\/?$/.test(location.pathname)
  const [lang,setLang]=useState<'ne'|'en'>('en')
  const [status,setStatus]=useState<AccessStatus>(()=>client?'loading':'signed_out')
  const [profile,setProfile]=useState<AccessProfile|null>(null)
