@@ -17,6 +17,7 @@ import {
  partitionAdminRequests,
  resubmitRejectedRequest,
  reviewCompletedRequest,
+ updateApprovedRequestEarning,
  validateFarmerCallForm,
  verifyCompletionLocation
 } from '../src/lib/technicianRequests.ts'
@@ -291,4 +292,29 @@ test('partitionAdminRequests separates pending and completed requests accurately
   approved:1,
   rejected:1
  })
+})
+
+test('reviewCompletedRequest and updateApprovedRequestEarning persist custom earnedAmountNpr on approved requests',()=>{
+ const base={
+  id:'req-earn-1',farmerId:'f1',requestedByUserId:'u-farmer',serviceType:'treatment',notes:'',
+  requestedDate:'2026-12-20',requestedAt:'2026-12-20T08:00:00Z',
+  applicantLocation:farmerHouse,permittedRadiusMeters:100,
+  status:'completed',acceptedByUserId:'tech-1',completedByUserId:'tech-1',
+  completedAt:'2026-12-20T09:00:00Z',completionLocationStatus:'out_of_range_override',
+  completionProblemNote:'Visited shed offline',approvalStatus:'pending',autoApproved:false
+ }
+ const approved=reviewCompletedRequest(base,'admin-1','approved','Checked with farmer','2026-12-20T10:00:00Z',450.5)
+ assert.equal(approved.ok,true)
+ if(!approved.ok)return
+ assert.equal(approved.request.approvalStatus,'approved')
+ assert.equal(approved.request.earnedAmountNpr,450.5)
+
+ const updated=updateApprovedRequestEarning(approved.request,'admin-1',625.256,'2026-12-20T11:00:00Z')
+ assert.equal(updated.ok,true)
+ if(updated.ok){
+  assert.equal(updated.request.earnedAmountNpr,625.26)
+  assert.equal(updated.request.adminReviewNote,'Checked with farmer')
+ }
+ assert.deepEqual(updateApprovedRequestEarning(base,'admin-1',300,'2026-12-20T11:00:00Z'),{ok:false,reason:'not_approved'})
+ assert.deepEqual(updateApprovedRequestEarning(approved.request,'admin-1',-10,'2026-12-20T11:00:00Z'),{ok:false,reason:'invalid_amount'})
 })

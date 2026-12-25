@@ -107,8 +107,8 @@ test('collectTechnicianLogs unifies completed requests with service logs without
  const requests=[
   // Already linked to l1 -> must not duplicate
   {id:'req-linked',farmerId:'f1',requestedByUserId:'u1',serviceType:'ai',notes:'Linked',requestedDate:poush.startAd,requestedAt:poush.startAd+'T04:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T05:00:00Z',approvalStatus:'approved',autoApproved:true,linkedLogId:'l1'},
-  // Shared-mode completed approved request (no duplicate service_logs row)
-  {id:'req-approved',farmerId:'f1',requestedByUserId:'u1',serviceType:'treatment',animalSpecies:'cow',animalTag:'C-01',notes:'Deworming',requestedDate:poush.startAd,requestedAt:poush.startAd+'T06:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T07:00:00Z',approvalStatus:'approved',autoApproved:true},
+  // Shared-mode completed approved request with custom admin earnedAmountNpr (overrides default 200 rate)
+  {id:'req-approved',farmerId:'f1',requestedByUserId:'u1',serviceType:'treatment',animalSpecies:'cow',animalTag:'C-01',notes:'Deworming',requestedDate:poush.startAd,requestedAt:poush.startAd+'T06:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T07:00:00Z',approvalStatus:'approved',autoApproved:false,earnedAmountNpr:500},
   // Pending approval -> appears in My logs, excluded from Approved export
   {id:'req-pending',farmerId:'f1',requestedByUserId:'u1',serviceType:'vaccination',notes:'Out of range',requestedDate:poush.startAd,requestedAt:poush.startAd+'T08:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T08:30:00Z',completionProblemNote:'Network down at shed',approvalStatus:'pending',autoApproved:false},
   // Rejected -> appears in My logs with admin reason, excluded from Approved export
@@ -127,9 +127,9 @@ test('collectTechnicianLogs unifies completed requests with service logs without
  assert.equal(unified.find(l=>l.status==='rejected')?.reason,'Duplicate visit')
 
  const exportedEn=buildTechnicianApprovedExport({logs:unified,farmers,technician,bsYear:2083,bsMonth:9,lang:'en'})
- // Only non-historical approved logs in Poush 2083: l1 (250) + req-approved (200) = 2 items, NPR 450
+ // Only non-historical approved logs in Poush 2083: l1 (250) + req-approved (custom 500) = 2 items, NPR 750
  assert.equal(exportedEn.totalCount,2)
- assert.equal(exportedEn.totalNpr,450)
+ assert.equal(exportedEn.totalNpr,750)
  assert.equal(exportedEn.approvedRows.length,2)
  const csvLines=rowsToCsvLines(exportedEn.approvedRows)
  assert.equal(csvLines.length,3)
@@ -137,6 +137,6 @@ test('collectTechnicianLogs unifies completed requests with service logs without
 
  const exportedNe=buildTechnicianApprovedExport({logs:unified,farmers,technician,bsYear:2083,bsMonth:9,lang:'ne'})
  assert.equal(exportedNe.totalCount,2)
- assert.equal(exportedNe.totalNpr,450)
+ assert.equal(exportedNe.totalNpr,750)
  assert.ok('क्र.सं.' in exportedNe.approvedRows[0])
 })

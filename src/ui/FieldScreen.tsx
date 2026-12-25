@@ -467,6 +467,10 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
       <small>{tr('भुक्तानी बाँकी','Payment remaining')}</small>
       <strong>रु. {paymentBalance.remainingNpr.toFixed(2)}</strong>
      </div>
+     {paymentBalance.pendingPayableNpr>0&&<div className="balance-chip">
+      <small>{tr('तोकिएको (बाँकी)','To be paid')}</small>
+      <strong>रु. {paymentBalance.pendingPayableNpr.toFixed(2)}</strong>
+     </div>}
      <div className="balance-chip">
       <small>{tr('जम्मा स्वीकृत कमाई','Total earned')}</small>
       <strong>रु. {paymentBalance.totalEarnedNpr.toFixed(2)}</strong>
@@ -487,7 +491,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
        <td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td>
        <td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td>
        <td>{b.paymentNote||'—'}</td>
-       <td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('मस्यौदा','Draft')}</span></td>
+       <td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('भुक्तानी बाँकी','To be paid')}</span></td>
       </tr>)}</tbody>
      </table>
     </div>:<p className="chart-caption">{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख छैन।','No payment records recorded yet.')}</p>}

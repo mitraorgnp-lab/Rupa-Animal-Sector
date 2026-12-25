@@ -5,6 +5,7 @@ import {
  calculateSingleTechnicianBalance,
  calculateTechnicianPaymentBalances,
  calculateTechnicianPayouts,
+ createPayableEntry,
  createPaymentBatch,
  markBatchPaid,
  monthDateRange,
@@ -84,6 +85,22 @@ test('payment calculations break down by service type, exclude historical and pe
   assert.equal(afterPartial.remainingNpr,100)
   assert.equal(afterPartial.lastPaidDate,'2026-12-25')
  }
+
+ // Manual payable ("To be paid") entry and editable amount when marking paid
+ const badPayable=createPayableEntry({technicianId:'t1',amountNpr:0,approvedCount:2,generatedBy:'a1',generatedAt:'2026-12-25T05:00:00Z'},()=>'p-bad')
+ assert.deepEqual(badPayable,{ok:false,reason:'invalid_amount'})
+ const payable=createPayableEntry({technicianId:'t1',amountNpr:300,date:'2026-12-25',paymentNote:'Manual payable',approvedCount:2,generatedBy:'a1',generatedAt:'2026-12-25T05:00:00Z'},()=>'p-1')
+ assert.equal(payable.ok,true)
+ if(payable.ok){
+  const withPayable=calculateTechnicianPaymentBalances(users,logs,[payable.batch])
+  assert.equal(withPayable.grandPendingPayableNpr,300)
+  assert.equal(withPayable.rows[0].pendingPayableNpr,300)
+  const paidEdited=markBatchPaid(payable.batch,'2026-12-26','Adjusted voucher',350.5)
+  assert.equal(paidEdited.status,'paid')
+  assert.equal(paidEdited.totalAmountNpr,350.5)
+  assert.equal(paidEdited.paidDate,'2026-12-26')
+  assert.equal(paidEdited.paymentNote,'Adjusted voucher')
+ }
 })
 
 test('upcomingFollowUps surfaces overdue and next-14-day AI reminders and stops when heat or calving is reported',()=>{
@@ -137,4 +154,12 @@ test('workspaceChanges detects farmer_update and payment_batch without interferi
  // Saving a service visit that appends an animal tag must still emit only ['service'] (no spurious farmer_update).
  const visitState=withVisit(base,{...logs[0],status:'pending',animalTag:'C-99'})
  assert.deepEqual(changes(base,visitState).map(c=>c.kind),['service'])
+
+ // Updating the earning rate on an approved log emits a decision change with the new rate.
+ const withApproved={...base,logs:[{...logs[0],revision:'rev-1'}]}
+ const updatedRate={...base,logs:[{...logs[0],revision:'rev-1',rate:425}]}
+ const rateDiff=changes(withApproved,updatedRate)
+ assert.equal(rateDiff.length,1)
+ assert.equal(rateDiff[0].kind,'decision')
+ assert.equal(rateDiff[0].data.rate,425)
 })

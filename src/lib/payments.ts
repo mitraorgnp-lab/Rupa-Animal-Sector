@@ -118,14 +118,21 @@ export function createPaymentBatch(
  }
 }
 
-export function markBatchPaid(batch:PaymentBatchRecord,paidDate?:string,paymentNote?:string):PaymentBatchRecord{
+export function markBatchPaid(
+ batch:PaymentBatchRecord,
+ paidDate?:string,
+ paymentNote?:string,
+ updatedAmountNpr?:number
+):PaymentBatchRecord{
  const cleanDate=paidDate&&/^\d{4}-\d{2}-\d{2}$/.test(paidDate.trim())?paidDate.trim():batch.paidDate||undefined
  const cleanNote=paymentNote?.trim()||batch.paymentNote||undefined
+ const hasAmount=typeof updatedAmountNpr==='number'&&Number.isFinite(updatedAmountNpr)&&updatedAmountNpr>0
  return batch.status==='paid'
   ?batch
   :{
     ...batch,
     status:'paid',
+    ...(hasAmount?{totalAmountNpr:round2(updatedAmountNpr)}:{}),
     ...(cleanDate?{paidDate:cleanDate}:{}),
     ...(cleanNote?{paymentNote:cleanNote}:{})
    }
@@ -136,6 +143,7 @@ export interface TechnicianPaymentBalance {
  approvedCount:number
  totalEarnedNpr:number
  totalPaidNpr:number
+ pendingPayableNpr:number
  remainingNpr:number
  lastPaidDate:string|null
  earliestApprovedDate:string|null
@@ -148,6 +156,7 @@ export interface PaymentBalanceSummary {
  rows:TechnicianPaymentBalance[]
  grandEarnedNpr:number
  grandPaidNpr:number
+ grandPendingPayableNpr:number
  grandRemainingNpr:number
 }
 
@@ -170,6 +179,7 @@ export function calculateSingleTechnicianBalance(
   .slice()
   .sort((a,b)=>b.generatedAt.localeCompare(a.generatedAt))
  const totalPaidNpr=round2(paidBatches.reduce((sum,b)=>sum+(Number.isFinite(Number(b.totalAmountNpr))?Number(b.totalAmountNpr):0),0))
+ const pendingPayableNpr=round2(draftBatches.reduce((sum,b)=>sum+(Number.isFinite(Number(b.totalAmountNpr))?Number(b.totalAmountNpr):0),0))
  const remainingNpr=Math.max(0,round2(totalEarnedNpr-totalPaidNpr))
  const lastPaidDate=paidBatches[0]?.paidDate||(paidBatches[0]?.generatedAt?paidBatches[0].generatedAt.slice(0,10):null)
  const dates=ownApproved.map(l=>l.date).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
@@ -178,6 +188,7 @@ export function calculateSingleTechnicianBalance(
   approvedCount:ownApproved.length,
   totalEarnedNpr,
   totalPaidNpr,
+  pendingPayableNpr,
   remainingNpr,
   lastPaidDate,
   earliestApprovedDate:dates[0]||null,
@@ -195,11 +206,56 @@ export function calculateTechnicianPaymentBalances(
  const technicians=users.filter(u=>u.role==='technician')
  const rows=technicians
   .map(u=>calculateSingleTechnicianBalance(u,logs,batches))
-  .sort((a,b)=>b.remainingNpr-a.remainingNpr||a.user.name.localeCompare(b.user.name))
+  .sort((a,b)=>b.pendingPayableNpr-a.pendingPayableNpr||b.remainingNpr-a.remainingNpr||a.user.name.localeCompare(b.user.name))
  const grandEarnedNpr=round2(rows.reduce((sum,r)=>sum+r.totalEarnedNpr,0))
  const grandPaidNpr=round2(rows.reduce((sum,r)=>sum+r.totalPaidNpr,0))
+ const grandPendingPayableNpr=round2(rows.reduce((sum,r)=>sum+r.pendingPayableNpr,0))
  const grandRemainingNpr=round2(rows.reduce((sum,r)=>sum+r.remainingNpr,0))
- return {rows,grandEarnedNpr,grandPaidNpr,grandRemainingNpr}
+ return {rows,grandEarnedNpr,grandPaidNpr,grandPendingPayableNpr,grandRemainingNpr}
+}
+
+export type CreatePayableResult=
+ |{ok:true;batch:PaymentBatchRecord}
+ |{ok:false;reason:'invalid_amount'}
+
+export function createPayableEntry(
+ input:{
+  technicianId:string
+  amountNpr:number
+  date?:string
+  paymentNote?:string
+  approvedCount:number
+  startDate?:string
+  endDate?:string
+  periodLabel?:string
+  generatedBy:string
+  generatedAt:string
+ },
+ newId:()=>string
+):CreatePayableResult{
+ const amount=round2(Number(input.amountNpr))
+ if(!Number.isFinite(amount)||amount<=0)return {ok:false,reason:'invalid_amount'}
+ const fallbackDate=input.generatedAt.slice(0,10)
+ const cleanDate=input.date&&/^\d{4}-\d{2}-\d{2}$/.test(input.date.trim())?input.date.trim():fallbackDate
+ const start=input.startDate&&/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)?input.startDate:cleanDate
+ const end=input.endDate&&/^\d{4}-\d{2}-\d{2}$/.test(input.endDate)&&input.endDate>=start?input.endDate:start
+ const note=input.paymentNote?.trim()||''
+ return {
+  ok:true,
+  batch:{
+   id:newId(),
+   technicianId:input.technicianId,
+   periodLabel:input.periodLabel?.trim()||`To be paid · ${start}`,
+   startDate:start,
+   endDate:end,
+   totalApprovedCount:Math.max(0,Math.trunc(input.approvedCount||0)),
+   totalAmountNpr:amount,
+   status:'draft',
+   ...(note?{paymentNote:note}:{}),
+   generatedBy:input.generatedBy,
+   generatedAt:input.generatedAt
+  }
+ }
 }
 
 export type RecordDirectPaymentResult=

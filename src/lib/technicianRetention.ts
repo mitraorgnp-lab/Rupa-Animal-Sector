@@ -178,7 +178,7 @@ export function collectTechnicianLogs(
     photo:null,
     status:reqStatus,
     reason:r.adminReviewNote||'',
-    rate:rates[r.serviceType]??0,
+    rate:typeof r.earnedAmountNpr==='number'&&Number.isFinite(r.earnedAmountNpr)&&r.earnedAmountNpr>=0?r.earnedAmountNpr:(rates[r.serviceType]??0),
     requestId:r.id,
     locationVerification:{
      applicantLat:r.applicantLocation.lat,

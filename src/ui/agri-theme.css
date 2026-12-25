@@ -921,6 +921,9 @@ tbody tr:hover{background:#f8fbf9}
 .error-boundary-head h2{margin:0 0 .25rem;color:#12241c}
 .error-boundary-head p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.5}
 .error-boundary-actions{display:flex;flex-wrap:wrap;gap:.55rem;justify-content:flex-end}
+.earning-amount-box{background:var(--surface-soft);border:1px solid var(--line);border-left:3px solid #146c43;border-radius:12px;padding:.85rem .95rem;display:grid;gap:.55rem}
+.earning-amount-box label{display:grid;gap:.35rem;font-weight:700;font-size:.88rem;color:#123b29}
+.earning-amount-box .chart-caption{margin:0}
 
 @media print{
  .role-banner-actions,.quick-service-strip,.role-context-pill,.admin-toolbar,.attention-strip{display:none!important}

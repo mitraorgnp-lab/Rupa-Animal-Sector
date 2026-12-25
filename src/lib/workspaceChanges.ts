@@ -13,7 +13,7 @@ export type Change=
  |{kind:'farmer_livestock';data:{id:string;livestockCounts:LivestockCounts}}
  |{kind:'rate';data:{type:ServiceType;amount:number|null}}
  |{kind:'service';data:Versioned<Log>}
- |{kind:'decision';data:Pick<Versioned<Log>,'id'|'status'|'reason'|'revision'>}
+ |{kind:'decision';data:Pick<Versioned<Log>,'id'|'status'|'reason'|'revision'>&{rate?:number}}
  |{kind:'call';data:Versioned<TechnicianRequest>}
  |{kind:'response';data:FollowUpResponse}
  |{kind:'read';data:{eventId:string}}
@@ -81,7 +81,10 @@ export function changes(prev:State,next:State):Change[]{
  for(const log of next.logs){
   const before=prevLogs.get(log.id)
   if(log===before)continue
-  if(before&&log.status!=='pending')result.push({kind:'decision',data:{id:log.id,status:log.status,reason:log.reason,revision:before.revision}})
+  if(before&&log.status!=='pending'){
+   const rateChanged=log.rate!==before.rate&&!log.historical&&Number.isFinite(log.rate)&&log.rate>=0
+   result.push({kind:'decision',data:{id:log.id,status:log.status,reason:log.reason,revision:before.revision,...(rateChanged?{rate:log.rate}:{})}})
+  }
   else result.push({kind:'service',data:{...log,revision:before?.revision}})
  }
  const responses=new Set(prev.followUpResponses)

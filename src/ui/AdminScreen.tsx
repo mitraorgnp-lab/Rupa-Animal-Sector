@@ -9,13 +9,14 @@ import {formatBilingualDate} from '../lib/nepaliDates'
 import {
  calculateTechnicianPaymentBalances,
  calculateTechnicianPayouts,
+ createPayableEntry,
  createPaymentBatch,
  markBatchPaid,
  monthDateRange,
  recordDirectPayment,
  type TechnicianPaymentBalance
 } from '../lib/payments'
-import {DEFAULT_HOUSE_AREA_RADIUS_METERS,buildTelHref,cleanRequestDisplayNote,formatDistance,isApprovedRequest,partitionAdminRequests,reviewCompletedRequest,type TechnicianRequest} from '../lib/technicianRequests'
+import {DEFAULT_HOUSE_AREA_RADIUS_METERS,buildTelHref,cleanRequestDisplayNote,formatDistance,isApprovedRequest,partitionAdminRequests,reviewCompletedRequest,updateApprovedRequestEarning,type TechnicianRequest} from '../lib/technicianRequests'
 import {MapPreview} from '../components/MapPreview'
 import {SharedSuperAdminPromote,SharedRates} from './SharedAdmin'
 import {TechnicianApplications} from './TechnicianApplications'
@@ -46,7 +47,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const {state,setState,t,lang,notify,shared,client,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const today=useLocalToday()
- const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState('')
+ const [review,setReview]=useState<Log|null>(null),[reason,setReason]=useState(''),[earnedAmount,setEarnedAmount]=useState('')
  const [reviewPendingReq,setReviewPendingReq]=useState<TechnicianRequest|null>(null)
  const [queueSection,setQueueSection]=useState<'records'|'live'>('records')
  const [liveFilter,setLiveFilter]=useState<'all'|'waiting'|'assigned'>('all')
@@ -72,29 +73,41 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const farmer=(key:string)=>displayName(state.farmers.find(f=>f.id===key),lang)
  const user=(key:string)=>displayName(state.users.find(u=>u.id===key),lang)
  const wardOf=(l:Log)=>state.farmers.find(f=>f.id===l.farmerId)?.ward||0
+ const parseEarnedAmount=():number|null=>{
+  const raw=earnedAmount.trim()
+  if(raw==='')return null
+  const num=Number(raw)
+  if(!Number.isFinite(num)||num<0)return Number.NaN
+  return Math.round(num*100)/100
+ }
  const decide=(next:'approved'|'rejected')=>{
   if(!review)return
   const trimmedReason=reason.trim()
+  const parsedAmount=next==='approved'&&!review.historical?parseEarnedAmount():null
+  if(parsedAmount!==null&&Number.isNaN(parsedAmount)){
+   notify(tr('कृपया मान्य कमाई रकम (० वा त्योभन्दा बढी) लेख्नुहोस्।','Please enter a valid earning amount (0 or higher).'))
+   return
+  }
   const current=state.logs.find(l=>l.id===review.id)
   if(current){
    if(shared&&current.revision!==review.revision){
-    setReview(null);setReason('')
+    setReview(null);setReason('');setEarnedAmount('')
     notify(tr('अभिलेख फेरिएको छ। फेरि समीक्षा गर्नुहोस्।','This service changed. Open it again before reviewing.'))
     return
    }
    setState(s=>({
     ...s,
-    logs:s.logs.map(l=>l.id===review.id?{...l,status:next,reason:next==='rejected'?trimmedReason:''}:l),
+    logs:s.logs.map(l=>l.id===review.id?{...l,status:next,reason:next==='rejected'?trimmedReason:'',...(next==='approved'&&!review.historical&&parsedAmount!==null?{rate:parsedAmount}:{})}:l),
     technicianRequests:(s.technicianRequests||[]).map(r=>
      r.id===review.requestId||r.linkedLogId===review.id
-      ?{...r,approvalStatus:next,autoApproved:false,adminReviewedByUserId:activeUserId,adminReviewedAt:new Date().toISOString(),adminReviewNote:next==='rejected'?trimmedReason:''}
+      ?{...r,approvalStatus:next,autoApproved:false,adminReviewedByUserId:activeUserId,adminReviewedAt:new Date().toISOString(),adminReviewNote:next==='rejected'?trimmedReason:'',...(next==='approved'&&!review.historical&&parsedAmount!==null?{earnedAmountNpr:parsedAmount}:{})}
       :r
     )
    }))
   }else if(review.requestId){
    const targetReq=(state.technicianRequests||[]).find(r=>r.id===review.requestId)
-   if(!targetReq){setReview(null);setReason('');return}
-   const reviewed=reviewCompletedRequest(targetReq,activeUserId,next,trimmedReason,new Date().toISOString())
+   if(!targetReq){setReview(null);setReason('');setEarnedAmount('');return}
+   const reviewed=reviewCompletedRequest(targetReq,activeUserId,next,trimmedReason,new Date().toISOString(),next==='approved'&&parsedAmount!==null?parsedAmount:undefined)
    if(!reviewed.ok)return
    setState(s=>({
     ...s,
@@ -102,10 +115,55 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    }))
   }
   broadcastWorkspaceUpdate('state')
-  setReview(null);setReason('')
+  setReview(null);setReason('');setEarnedAmount('')
   notify(next==='approved'
-   ?tr('सेवा म्यानुअल जाँचपछि स्वीकृत भयो।','Service approved after manual verification.')
+   ?(parsedAmount!==null
+     ?tr(`सेवा स्वीकृत भयो — प्राविधिक कमाई रु. ${parsedAmount.toFixed(2)} दर तथा प्रतिवेदनमा अद्यावधिक भयो।`,`Service approved — earning NPR ${parsedAmount.toFixed(2)} reflected in Rates & reports.`)
+     :tr('सेवा म्यानुअल जाँचपछि स्वीकृत भयो।','Service approved after manual verification.'))
    :tr('सेवा अस्वीकृत गरियो। प्राविधिकले आवश्यक विवरण सुधार गरी पुनः पठाउन सक्छन्।','Service rejected. The technician can update details and resubmit.'))
+ }
+ const saveApprovedEarning=()=>{
+  if(!review||review.status!=='approved'||review.historical)return
+  const parsed=parseEarnedAmount()
+  if(parsed===null||Number.isNaN(parsed)){
+   notify(tr('कृपया मान्य कमाई रकम (० वा त्योभन्दा बढी) लेख्नुहोस्।','Please enter a valid earning amount (0 or higher).'))
+   return
+  }
+  const current=state.logs.find(l=>l.id===review.id)
+  if(current){
+   if(shared&&current.revision!==review.revision){
+    setReview(null);setReason('');setEarnedAmount('')
+    notify(tr('अभिलेख फेरिएको छ। फेरि समीक्षा गर्नुहोस्।','This service changed. Open it again before updating.'))
+    return
+   }
+   setState(s=>({
+    ...s,
+    logs:s.logs.map(l=>l.id===review.id?{...l,rate:parsed}:l),
+    technicianRequests:(s.technicianRequests||[]).map(r=>
+     r.id===review.requestId||r.linkedLogId===review.id
+      ?{...r,earnedAmountNpr:parsed,adminReviewedByUserId:activeUserId,adminReviewedAt:new Date().toISOString()}
+      :r
+    )
+   }))
+  }else if(review.requestId){
+   const targetReq=(state.technicianRequests||[]).find(r=>r.id===review.requestId)
+   if(!targetReq)return
+   const updated=updateApprovedRequestEarning(targetReq,activeUserId,parsed,new Date().toISOString())
+   if(!updated.ok){
+    notify(tr('कृपया मान्य कमाई रकम (० वा त्योभन्दा बढी) लेख्नुहोस्।','Please enter a valid earning amount (0 or higher).'))
+    return
+   }
+   setState(s=>({
+    ...s,
+    technicianRequests:(s.technicianRequests||[]).map(r=>r.id===targetReq.id?updated.request:r)
+   }))
+  }
+  setReview(prev=>prev?{...prev,rate:parsed}:null)
+  broadcastWorkspaceUpdate('state')
+  notify(tr(
+   `रु. ${parsed.toFixed(2)} सुरक्षित भयो — दर तथा प्रतिवेदनमा अद्यावधिक भयो।`,
+   `Saved NPR ${parsed.toFixed(2)} — updated in Rates & reports.`
+  ))
  }
  const pendingTechnicians=state.users.filter(u=>u.role==='technician'&&!u.active)
  const techniciansList=state.users.filter(u=>u.role==='technician')
@@ -240,7 +298,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   setTo(opts.to??'')
   onNavigate?.('queue')
  }
- const show=(l:Log)=>{setReview(l);setReason(l.reason)}
+ const show=(l:Log)=>{setReview(l);setReason(l.reason);setEarnedAmount(l.historical?'0':String(Number.isFinite(l.rate)?l.rate:0))}
  // Project completed technicianRequests that don't have a duplicate service_logs entry into unified
  // verification records so Verification queue, Overview KPIs, and Review drawer show all live completions.
  const logIds=new Set(state.logs.map(l=>l.id))
@@ -274,7 +332,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     photo:null,
     status:reqStatus,
     reason:r.adminReviewNote||'',
-    rate:state.rates[r.serviceType]??0,
+    rate:typeof r.earnedAmountNpr==='number'&&Number.isFinite(r.earnedAmountNpr)&&r.earnedAmountNpr>=0?r.earnedAmountNpr:(state.rates[r.serviceType]??0),
     requestId:r.id,
     locationVerification:{
      applicantLat:r.applicantLocation.lat,
@@ -320,7 +378,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    :<small>—</small>}
   {l.photo&&<Camera size={14} aria-label={t('photo')}/>}
  </span>
- const table=(logs:Log[]) => <div className="table-scroll"><table><thead><tr><th>{t('farmer')}</th><th>{t('technician')}</th><th>{t('ward')}</th><th>{t('service')}</th><th>{t('date')}</th><th>{tr('प्रमाण','Proof')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{logs.map(l=><tr key={l.id}><td>{farmer(l.farmerId)}{l.animalTag?<small className="block">{l.animalTag}</small>:null}</td><td>{user(l.userId)}</td><td>{wardOf(l)}</td><td>{t(l.type)}</td><td>{l.date}</td><td>{proofBadge(l)}</td><td><Status status={l.status}/></td><td><button className="secondary compact" onClick={()=>show(l)}>{t('review')}</button></td></tr>)}</tbody></table>{!logs.length&&<Empty/>}</div>
+ const table=(logs:Log[]) => <div className="table-scroll"><table><thead><tr><th>{t('farmer')}</th><th>{t('technician')}</th><th>{t('ward')}</th><th>{t('service')}</th><th>{t('date')}</th><th>{tr('प्रमाण','Proof')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{logs.map(l=><tr key={l.id}><td>{farmer(l.farmerId)}{l.animalTag?<small className="block">{l.animalTag}</small>:null}</td><td>{user(l.userId)}</td><td>{wardOf(l)}</td><td>{t(l.type)}{!l.historical&&<small className="block">{tr('कमाई','Earning')}: रु. {(Number.isFinite(l.rate)?l.rate:0).toFixed(2)}</small>}</td><td>{l.date}</td><td>{proofBadge(l)}</td><td><Status status={l.status}/></td><td><button className="secondary compact" onClick={()=>show(l)}>{t('review')}</button></td></tr>)}</tbody></table>{!logs.length&&<Empty/>}</div>
  async function importFile(file:File){
   try{const XLSX=await import('xlsx');const book=XLSX.read(await file.arrayBuffer());const data=XLSX.utils.sheet_to_json<Record<string,unknown>>(book.Sheets[book.SheetNames[0]])
   const imported:Farmer[]=data.map(r=>({id:id(),name:String(r.name||r.full_name||''),nameNe:String(r.name_ne||''),phone:String(r.phone||''),ward:Number(r.ward||r.ward_no),tole:String(r.tole||''),animals:Array.from(new Set(String(r.animals||r.animal_tags||'').split(',').map(s=>s.trim()).filter(Boolean)))}))
@@ -364,7 +422,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    endDate:period.endDate,
    generatedBy:activeUserId,
    generatedAt:new Date().toISOString()
-  },state.logs,state.paymentBatches||[],id)
+  },allVerificationLogs,state.paymentBatches||[],id)
   if(!result.ok){
    const msg=result.reason==='overlapping_batch'
     ?tr('यो अवधिको भुक्तानी ब्याच पहिले नै बनेको छ।','A payment batch already exists for this technician and period.')
@@ -377,9 +435,41 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  function openDirectPayModal(balance:TechnicianPaymentBalance){
   setPayModal({kind:'direct',balance})
   setPayDate(localDate())
-  setPayAmount(balance.remainingNpr.toFixed(2))
+  setPayAmount(balance.remainingNpr>0?balance.remainingNpr.toFixed(2):'')
   setPayNote('')
   setPayError('')
+ }
+ function savePayableFromModal(){
+  if(!payModal||payModal.kind!=='direct')return
+  const amountNum=Number(payAmount)
+  if(!Number.isFinite(amountNum)||amountNum<=0){
+   setPayError(tr('कृपया ० भन्दा बढी मान्य रकम लेख्नुहोस्।','Please enter a valid amount greater than 0.'))
+   return
+  }
+  const refDate=/^\d{4}-\d{2}-\d{2}$/.test(payDate.trim())?payDate.trim():localDate()
+  const payable=createPayableEntry({
+   technicianId:payModal.balance.user.id,
+   amountNpr:amountNum,
+   date:refDate,
+   paymentNote:payNote.trim(),
+   approvedCount:payModal.balance.approvedCount,
+   startDate:payModal.balance.earliestApprovedDate||refDate,
+   endDate:payModal.balance.latestApprovedDate||refDate,
+   periodLabel:`${tr('भुक्तानी बाँकी','To be paid')} · ${formatBilingualDate(refDate,lang)}`,
+   generatedBy:activeUserId,
+   generatedAt:new Date().toISOString()
+  },id)
+  if(!payable.ok){
+   setPayError(tr('कृपया ० भन्दा बढी मान्य रकम लेख्नुहोस्।','Please enter a valid amount greater than 0.'))
+   return
+  }
+  setState(s=>({...s,paymentBatches:[payable.batch,...(s.paymentBatches||[])]}))
+  broadcastWorkspaceUpdate('state')
+  notify(tr(
+   `${displayName(payModal.balance.user,lang)} को लागि रु. ${payable.batch.totalAmountNpr.toFixed(2)} भुक्तानी बाँकीमा सुरक्षित भयो।`,
+   `Saved NPR ${payable.batch.totalAmountNpr.toFixed(2)} as To be paid for ${displayName(payModal.balance.user,lang)}.`
+  ))
+  setPayModal(null)
  }
  function openBatchPayModal(batch:PaymentBatchRecord){
   setPayModal({kind:'batch',batch})
@@ -395,23 +485,20 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    setPayError(tr('कृपया मान्य भुक्तानी मिति छान्नुहोस्।','Please select a valid date of payment.'))
    return
   }
+  const amountNum=Number(payAmount)
+  if(!Number.isFinite(amountNum)||amountNum<=0){
+   setPayError(tr('भुक्तानी रकम ० भन्दा बढी हुनुपर्छ।','Amount must be greater than 0.'))
+   return
+  }
   if(payModal.kind==='batch'){
-   const updated=markBatchPaid(payModal.batch,payDate.trim(),payNote.trim())
+   const updated=markBatchPaid(payModal.batch,payDate.trim(),payNote.trim(),amountNum)
    setState(s=>({...s,paymentBatches:(s.paymentBatches||[]).map(b=>b.id===payModal.batch.id?updated:b)}))
    broadcastWorkspaceUpdate('state')
    notify(tr(
-    `भुक्तानी मिति ${formatBilingualDate(payDate.trim(),lang)} सहित भुक्तानी सम्पन्न चिन्ह लगाइयो।`,
-    `Marked paid with payment date ${formatBilingualDate(payDate.trim(),lang)}.`
+    `भुक्तानी मिति ${formatBilingualDate(payDate.trim(),lang)} सहित रु. ${Number(updated.totalAmountNpr).toFixed(2)} भुक्तानी सम्पन्न चिन्ह लगाइयो।`,
+    `Marked NPR ${Number(updated.totalAmountNpr).toFixed(2)} paid on ${formatBilingualDate(payDate.trim(),lang)}.`
    ))
    setPayModal(null)
-   return
-  }
-  const amountNum=Number(payAmount)
-  if(!Number.isFinite(amountNum)||amountNum<=0||amountNum>payModal.balance.remainingNpr+0.01){
-   setPayError(tr(
-    `भुक्तानी रकम ० भन्दा बढी र बाँकी रकम (रु. ${payModal.balance.remainingNpr.toFixed(2)}) भित्र हुनुपर्छ।`,
-    `Amount must be greater than 0 and up to remaining balance (NPR ${payModal.balance.remainingNpr.toFixed(2)}).`
-   ))
    return
   }
   const recorded=recordDirectPayment({
@@ -735,6 +822,10 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     <strong>रु. {paymentBalances.grandRemainingNpr.toFixed(2)}</strong>
    </div>
    <div className="balance-chip">
+    <small>{tr('भुक्तानी गर्न बाँकी (तोकिएको)','To be paid')}</small>
+    <strong>रु. {paymentBalances.grandPendingPayableNpr.toFixed(2)}</strong>
+   </div>
+   <div className="balance-chip">
     <small>{tr('कुल स्वीकृत कमाई','Total earned')}</small>
     <strong>रु. {paymentBalances.grandEarnedNpr.toFixed(2)}</strong>
    </div>
@@ -769,16 +860,16 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        <span className={'status '+(row.remainingNpr>0?'pending':'approved')}>
         {row.remainingNpr>0?`रु. ${row.remainingNpr.toFixed(2)}`:tr('चुक्ता (रु. ०)','Cleared (NPR 0)')}
        </span>
+       {row.pendingPayableNpr>0&&<small className="block">{tr('तोकिएको','To be paid')}: रु. {row.pendingPayableNpr.toFixed(2)}</small>}
       </td>
       <td>{row.lastPaidDate?formatBilingualDate(row.lastPaidDate,lang):'—'}</td>
       <td>
        <button
         type="button"
-        className="primary compact"
-        disabled={row.remainingNpr<=0}
+        className={row.remainingNpr>0?'primary compact':'secondary compact'}
         onClick={()=>openDirectPayModal(row)}
        >
-        <CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark Paid')}
+        <CheckCircle size={15}/> {row.remainingNpr>0?tr('भुक्तानी भयो चिन्ह','Mark Paid'):tr('रकम / भुक्तानी','Set amount / Pay')}
        </button>
       </td>
      </tr>)}
@@ -786,7 +877,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    </table>
    {!paymentBalances.rows.length&&<Empty/>}
   </div>
- </section><BsMonthlyExportPanel/><Suspense fallback={<p>…</p>}><HistoricalAiSummary/></Suspense><ServiceAnalytics/><HouseRadiusPanel/><section className="panel"><h2>{t('rates')}</h2>{shared?<SharedRates/>:<><LoadRates/><div className="rate-grid">{serviceTypes.map(k=><label key={k}>{t(k)}<input type="number" min="0" step=".01" value={state.rates[k]??''} onChange={e=>{const n=e.target.value===''?null:Number(e.target.value);if(n===null||n>=0)setState(s=>({...s,rates:{...s.rates,[k]:n}}))}}/></label>)}</div></>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><h3>{tr('भुक्तानी अभिलेख र ब्याच','Payment history & batches')}</h3>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{t('technician')}</th><th>{t('total')} NPR</th><th>{tr('भुक्तानी मिति','Date of payment')}</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{batches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td><td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td><td>{b.paymentNote||'—'}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('मस्यौदा','Draft')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>openBatchPayModal(b)}><CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody></table></div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख तयार भएको छैन।','No payment records generated yet.')}</p>}<div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section></>}
+ </section><section className="panel"><h2>{tr('भुक्तानी अभिलेख र ब्याच','Payment history & batches')}</h2>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{t('technician')}</th><th>{t('total')} NPR</th><th>{tr('भुक्तानी मिति','Date of payment')}</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{batches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td><td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td><td>{b.paymentNote||'—'}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('भुक्तानी बाँकी','To be paid')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>openBatchPayModal(b)}><CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody></table></div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख तयार भएको छैन।','No payment records generated yet.')}</p>}</section><section className="panel"><h2>{t('rates')}</h2>{shared?<SharedRates/>:<><LoadRates/><div className="rate-grid">{serviceTypes.map(k=><label key={k}>{t(k)}<input type="number" min="0" step=".01" value={state.rates[k]??''} onChange={e=>{const n=e.target.value===''?null:Number(e.target.value);if(n===null||n>=0)setState(s=>({...s,rates:{...s.rates,[k]:n}}))}}/></label>)}</div></>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section><BsMonthlyExportPanel/><Suspense fallback={<p>…</p>}><HistoricalAiSummary/></Suspense><ServiceAnalytics/><HouseRadiusPanel/></>}
  {review&&(()=>{
   const reviewFarmer=state.farmers.find(f=>f.id===review.farmerId)
   const reviewTech=state.users.find(u=>u.id===review.userId)
@@ -835,10 +926,10 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      />
     :review.lat!==null&&review.lng!==null&&<MapPreview lat={review.lat} lng={review.lng} primaryLabel={tr('सेवा स्थान','Service location')} height={220}/>}
    {review.status==='pending'
-    ?<><ReasonChoices value={reason} onChange={setReason}/><label>{tr('कारण / कैफियत (ऐच्छिक)','Reason / remarks (optional)')}<textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder={tr('ऐच्छिक: कारण लेख्नुहोस् वा खाली छोड्नुहोस्','Optional: enter a reason or leave blank')}/></label><div className="inline-actions"><button className="primary" onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" onClick={()=>decide('rejected')}>{t('reject')}</button></div></>
+    ?<><ReasonChoices value={reason} onChange={setReason}/><label>{tr('कारण / कैफियत (ऐच्छिक)','Reason / remarks (optional)')}<textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder={tr('ऐच्छिक: कारण लेख्नुहोस् वा खाली छोड्नुहोस्','Optional: enter a reason or leave blank')}/></label>{!review.historical&&<div className="earning-amount-box"><label>{tr('प्राविधिकले पाउने रकम (रु.)','Amount technician should earn (NPR)')}<input type="number" min="0" step="0.01" inputMode="decimal" value={earnedAmount} onChange={e=>setEarnedAmount(e.target.value)} placeholder="0.00"/></label><small className="chart-caption">{tr('स्वीकृत गरेपछि यो रकम दर तथा प्रतिवेदनमा स्वतः देखिनेछ।','Once approved, this amount is reflected in Rates & reports.')}</small></div>}<div className="inline-actions"><button className="primary" onClick={()=>decide('approved')}>{t('approve')}</button><button className="danger" onClick={()=>decide('rejected')}>{t('reject')}</button></div></>
     :review.status==='rejected'
     ?<><p className="reason">{review.reason||tr('कारण बिना अस्वीकृत','Rejected without reason')}</p><small className="chart-caption">{tr('प्राविधिकले आवश्यक विवरण सुधार गरी पुनः समीक्षाको लागि पठाउन सक्छन्।','The technician can update the required details and re-request review.')}</small></>
-    :review.reason?<p>{review.reason}</p>:null}
+    :<>{review.reason&&<p>{review.reason}</p>}{!review.historical&&<div className="earning-amount-box"><label>{tr('प्राविधिकले पाउने रकम (रु.)','Amount technician should earn (NPR)')}<input type="number" min="0" step="0.01" inputMode="decimal" value={earnedAmount} onChange={e=>setEarnedAmount(e.target.value)} placeholder="0.00"/></label><small className="chart-caption">{tr('यो रकम दर तथा प्रतिवेदन र प्राविधिकको बाँकी भुक्तानीमा तुरुन्त अद्यावधिक हुन्छ।','Reflected in Rates & reports and the technician payout balance.')}</small><div className="inline-actions"><button type="button" className="primary compact" onClick={saveApprovedEarning}><Wallet size={15}/> {tr('कमाई रकम सुरक्षित गर्नुहोस्','Save earning amount')}</button></div></div>}</>}
   </div></Modal>
  })()}
  {reviewPendingReq&&(()=>{
@@ -904,7 +995,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      min="0.01"
      step="0.01"
      required
-     disabled={payModal.kind==='batch'}
      value={payAmount}
      onChange={e=>{setPayAmount(e.target.value);if(payError)setPayError('')}}
     />
@@ -921,6 +1011,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    {payError&&<p className="reason full" role="alert">{payError}</p>}
    <div className="inline-actions full">
     <button type="submit" className="primary"><CheckCircle size={17}/> {tr('भुक्तानी पुष्टि गर्नुहोस्','Confirm paid')}</button>
+    {payModal.kind==='direct'&&<button type="button" className="secondary" onClick={savePayableFromModal}><Wallet size={16}/> {tr('भुक्तानी बाँकी राख्नुहोस्','Save as To be paid')}</button>}
     <button type="button" className="secondary" onClick={()=>setPayModal(null)}>{t('cancel')}</button>
    </div>
   </form>

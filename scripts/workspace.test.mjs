@@ -134,6 +134,10 @@ test('shared workspace enforces roles, transactions, retries and approval bounda
  assert.equal(batches[0].totalApprovedCount,1)
  assert.equal(Number(batches[0].totalAmountNpr),125)
  assert.equal(batches[0].status,'paid')
+ // Post-approval earning rate update via decision updates applied_rate without wiping status.
+ const approvedLog=(await snapshot()).logs.find(l=>l.id===logId)
+ await send(admin,[cmd('decision',{id:logId,status:'approved',reason:approvedLog.reason,revision:approvedLog.revision,rate:375})])
+ assert.equal(Number((await snapshot()).logs.find(l=>l.id===logId).rate),375)
  await assert.rejects(send(admin,[cmd('service',log)]),/scope/)
  await login(other)
  await assert.rejects(db.query("insert into storage.objects values('service-photos',$1)",[photo]),/row-level security/)
@@ -288,13 +292,19 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  assert.equal(resubmittedReq2.adminReviewNote,null)
  assert.equal(resubmittedReq2.completionProblemNote,'Re-checked with farmer and added details')
 
- // Admin reviews resubmitted req2 again and approves it
+ // Admin reviews resubmitted req2 again, approves it with custom earnedAmountNpr
  await login(admin)
  const adminReq2Again=(await snapshot()).technicianRequests.find(r=>r.id===req2)
- await send(admin,[cmd('call',{...adminReq2Again,approvalStatus:'approved',adminReviewNote:'Verified by phone with farmer'})])
+ await send(admin,[cmd('call',{...adminReq2Again,approvalStatus:'approved',adminReviewNote:'Verified by phone with farmer',earnedAmountNpr:500})])
  const approvedReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
  assert.equal(approvedReq2.approvalStatus,'approved')
  assert.equal(approvedReq2.adminReviewNote,'Verified by phone with farmer')
+ assert.equal(Number(approvedReq2.earnedAmountNpr),500)
+ // Farmer snapshot must not expose internal technician earning amount
+ await login(farmer)
+ const farmerReq2=(await snapshot()).technicianRequests.find(r=>r.id===req2)
+ assert.equal(farmerReq2?.earnedAmountNpr ?? null,null)
+ await login(admin)
 
  // Admin updates Cow & Buffalo AI probable day ranges (X-Y) -> synced to snapshot for all roles
  await send(admin,[cmd('settings',{aiProbableRange:{cowMinDays:16,cowMaxDays:23,buffaloMinDays:20,buffaloMaxDays:28}})])
@@ -332,4 +342,18 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  assert.equal(savedPay.paidDate,'2026-12-25')
  assert.equal(savedPay.paymentNote,'Voucher 88')
  assert.equal(Number(savedPay.totalAmountNpr),200)
+
+ // Admin saves a manual draft payable ("To be paid") and later marks it paid with an edited amount
+ await login(admin)
+ const payableId=id()
+ await send(admin,[cmd('payment_batch',{id:payableId,technicianId:tech1,periodLabel:'To be paid · Dec 26',startDate:'2026-12-26',endDate:'2026-12-26',totalApprovedCount:1,totalAmountNpr:450,status:'draft',paymentNote:'Pending voucher',generatedAt:new Date().toISOString()})])
+ const draftPay=(await snapshot()).paymentBatches.find(b=>b.id===payableId)
+ assert.equal(draftPay.status,'draft')
+ assert.equal(Number(draftPay.totalAmountNpr),450)
+ await send(admin,[cmd('payment_batch',{...draftPay,status:'paid',totalAmountNpr:500,paidDate:'2026-12-27',paymentNote:'Paid adjusted'})])
+ const paidEdited=(await snapshot()).paymentBatches.find(b=>b.id===payableId)
+ assert.equal(paidEdited.status,'paid')
+ assert.equal(Number(paidEdited.totalAmountNpr),500)
+ assert.equal(paidEdited.paidDate,'2026-12-27')
+ assert.equal(paidEdited.paymentNote,'Paid adjusted')
 })

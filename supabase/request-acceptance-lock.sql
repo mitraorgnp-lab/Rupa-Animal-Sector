@@ -38,7 +38,8 @@ alter table public.technician_requests
  add column if not exists auto_approved boolean not null default false,
  add column if not exists admin_reviewed_by uuid references public.profiles(id),
  add column if not exists admin_reviewed_at timestamptz,
- add column if not exists admin_review_note text;
+ add column if not exists admin_review_note text,
+ add column if not exists earned_amount_npr numeric(12,2);
 
 create index if not exists technician_requests_accepted_by_idx
  on public.technician_requests(accepted_by)
@@ -340,6 +341,7 @@ begin
     'approvalStatus',c.approval_status,'autoApproved',c.auto_approved,
     'adminReviewedByUserId',c.admin_reviewed_by,'adminReviewedAt',c.admin_reviewed_at,
     'adminReviewNote',c.admin_review_note,
+    'earnedAmountNpr',case when me.role<>'farmer' then c.earned_amount_npr end,
     'linkedLogId',c.linked_service_log_id) order by c.created_at desc),'[]') from calls c),
   'followUpResponses',(select coalesce(jsonb_agg(jsonb_build_object(
     'eventId',l.id::text||':'||r.event_kind,'logId',l.id,'farmerId',l.farmer_id,'technicianId',l.technician_id,
@@ -485,9 +487,12 @@ begin
   when 'decision' then
    if me.role<>'admin' or x->>'status' not in ('approved','rejected')
    then raise exception 'Invalid review'; end if;
-   update public.service_logs set status=(x->>'status')::public.log_status,admin_remarks=nullif(trim(x->>'reason'),''),
+   update public.service_logs set
+    status=(x->>'status')::public.log_status,
+    admin_remarks=case when status='approved' and x->>'status'='approved' and not (x ? 'reason') then admin_remarks else nullif(trim(x->>'reason'),'') end,
+    applied_rate=case when not is_historical and (x->>'rate') is not null and (x->>'rate')::numeric>=0 then (x->>'rate')::numeric(10,2) else applied_rate end,
     verified_by=me.id,verified_at=now(),revision=operation
-    where id=key_id and status='pending' and revision=(x->>'revision')::uuid;
+    where id=key_id and (status='pending' or (status='approved' and x->>'status'='approved')) and revision=(x->>'revision')::uuid;
    if not found then raise exception 'Service already reviewed or changed'; end if;
   when 'call' then
    fid:=(x->>'farmerId')::uuid;
@@ -585,6 +590,7 @@ begin
         admin_reviewed_by=me.id,
         admin_reviewed_at=now(),
         admin_review_note=nullif(trim(coalesce(x->>'adminReviewNote','')),''),
+        earned_amount_npr=case when (x->>'earnedAmountNpr') is not null and (x->>'earnedAmountNpr')::numeric>=0 then (x->>'earnedAmountNpr')::numeric(12,2) else c.earned_amount_npr end,
         revision=operation
     where id=key_id;
    else raise exception 'Call outside assigned scope'; end if;
@@ -646,19 +652,31 @@ begin
      values(key_id,b_tech,coalesce(nullif(trim(x->>'periodLabel'),''),'Paid '||(x->>'paidDate')),
       b_start,b_end,b_count,b_total,'paid',(x->>'paidDate')::date,nullif(trim(coalesce(x->>'paymentNote','')),''),me.id);
     else
-     if exists(select 1 from public.payment_batches where technician_id=b_tech and status='draft' and not (end_date<b_start or start_date>b_end))
-     then raise exception 'Overlapping payment batch already exists'; end if;
-     select count(*)::int, coalesce(sum(applied_rate),0)::numeric(12,2) into b_count, b_total
-      from public.service_logs
-      where technician_id=b_tech and status='approved' and not is_historical and service_date between b_start and b_end;
-     if b_count=0 then raise exception 'No approved services in selected payout period'; end if;
-     insert into public.payment_batches(id,technician_id,period_label,start_date,end_date,total_approved_count,total_amount_npr,status,generated_by)
-     values(key_id,b_tech,coalesce(nullif(trim(x->>'periodLabel'),''),b_start::text||' - '||b_end::text),
-      b_start,b_end,b_count,b_total,'draft',me.id);
+     if (x->>'totalAmountNpr') is not null then
+      b_total:=coalesce((x->>'totalAmountNpr')::numeric(12,2),0);
+      b_count:=greatest(0,coalesce((x->>'totalApprovedCount')::int,0));
+      if b_total<=0 then
+       raise exception 'Positive amount is required';
+      end if;
+      insert into public.payment_batches(id,technician_id,period_label,start_date,end_date,total_approved_count,total_amount_npr,status,payment_note,generated_by)
+      values(key_id,b_tech,coalesce(nullif(trim(x->>'periodLabel'),''),'To be paid · '||b_start::text),
+       b_start,b_end,b_count,b_total,'draft',nullif(trim(coalesce(x->>'paymentNote','')),''),me.id);
+     else
+      if exists(select 1 from public.payment_batches where technician_id=b_tech and status='draft' and not (end_date<b_start or start_date>b_end))
+      then raise exception 'Overlapping payment batch already exists'; end if;
+      select count(*)::int, coalesce(sum(applied_rate),0)::numeric(12,2) into b_count, b_total
+       from public.service_logs
+       where technician_id=b_tech and status='approved' and not is_historical and service_date between b_start and b_end;
+      if b_count=0 then raise exception 'No approved services in selected payout period'; end if;
+      insert into public.payment_batches(id,technician_id,period_label,start_date,end_date,total_approved_count,total_amount_npr,status,generated_by)
+      values(key_id,b_tech,coalesce(nullif(trim(x->>'periodLabel'),''),b_start::text||' - '||b_end::text),
+       b_start,b_end,b_count,b_total,'draft',me.id);
+     end if;
     end if;
    elsif batch_row.status='draft' and x->>'status'='paid' then
     update public.payment_batches
      set status='paid',
+         total_amount_npr=case when (x->>'totalAmountNpr') is not null and (x->>'totalAmountNpr')::numeric(12,2)>0 then (x->>'totalAmountNpr')::numeric(12,2) else batch_row.total_amount_npr end,
          paid_date=coalesce(nullif(trim(coalesce(x->>'paidDate','')),'')::date,(now() at time zone 'Asia/Kathmandu')::date),
          payment_note=nullif(trim(coalesce(x->>'paymentNote','')),'')
      where id=key_id;

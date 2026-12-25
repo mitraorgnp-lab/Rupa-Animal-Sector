@@ -51,6 +51,7 @@ export interface TechnicianRequest {
  adminReviewedByUserId?:string
  adminReviewedAt?:string
  adminReviewNote?:string
+ earnedAmountNpr?:number|null
  linkedLogId?:string
 }
 
@@ -106,6 +107,10 @@ export type CompleteRequestResult=
 export type ReviewRequestResult=
  |{ok:true;request:TechnicianRequest}
  |{ok:false;reason:'not_completed'}
+
+export type UpdateEarningResult=
+ |{ok:true;request:TechnicianRequest}
+ |{ok:false;reason:'not_approved'|'invalid_amount'}
 
 export function clampHouseRadius(_radius?:number|null):number{
  return DEFAULT_HOUSE_AREA_RADIUS_METERS
@@ -379,10 +384,12 @@ export function reviewCompletedRequest(
  adminUserId:string,
  decision:'approved'|'rejected',
  note:string,
- reviewedAt:string
+ reviewedAt:string,
+ earnedAmountNpr?:number|null
 ):ReviewRequestResult{
  if(request.status!=='completed')return {ok:false,reason:'not_completed'}
  const trimmed=note.trim()
+ const hasAmount=typeof earnedAmountNpr==='number'&&Number.isFinite(earnedAmountNpr)&&earnedAmountNpr>=0
  return {
   ok:true,
   request:{
@@ -391,7 +398,31 @@ export function reviewCompletedRequest(
    autoApproved:false,
    adminReviewedByUserId:adminUserId,
    adminReviewedAt:reviewedAt,
-   adminReviewNote:trimmed
+   adminReviewNote:trimmed,
+   ...(hasAmount?{earnedAmountNpr:Math.round(earnedAmountNpr*100)/100}:{})
+  }
+ }
+}
+
+export function updateApprovedRequestEarning(
+ request:TechnicianRequest,
+ adminUserId:string,
+ amountNpr:number,
+ updatedAt:string
+):UpdateEarningResult{
+ if(request.status!=='completed'||!isApprovedRequest(request)){
+  return {ok:false,reason:'not_approved'}
+ }
+ if(typeof amountNpr!=='number'||!Number.isFinite(amountNpr)||amountNpr<0){
+  return {ok:false,reason:'invalid_amount'}
+ }
+ return {
+  ok:true,
+  request:{
+   ...request,
+   earnedAmountNpr:Math.round(amountNpr*100)/100,
+   adminReviewedByUserId:adminUserId,
+   adminReviewedAt:updatedAt
   }
  }
 }

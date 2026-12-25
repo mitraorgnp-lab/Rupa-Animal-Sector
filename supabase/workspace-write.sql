@@ -90,9 +90,12 @@ begin
   when 'decision' then
    if me.role<>'admin' or x->>'status' not in ('approved','rejected')
    then raise exception 'Invalid review'; end if;
-   update public.service_logs set status=(x->>'status')::public.log_status,admin_remarks=nullif(trim(x->>'reason'),''),
+   update public.service_logs set
+    status=(x->>'status')::public.log_status,
+    admin_remarks=case when status='approved' and x->>'status'='approved' and not (x ? 'reason') then admin_remarks else nullif(trim(x->>'reason'),'') end,
+    applied_rate=case when not is_historical and (x->>'rate') is not null and (x->>'rate')::numeric>=0 then (x->>'rate')::numeric(10,2) else applied_rate end,
     verified_by=me.id,verified_at=now(),revision=operation
-    where id=key_id and status='pending' and revision=(x->>'revision')::uuid;
+    where id=key_id and (status='pending' or (status='approved' and x->>'status'='approved')) and revision=(x->>'revision')::uuid;
    if not found then raise exception 'Service already reviewed or changed'; end if;
   when 'call' then
    fid:=(x->>'farmerId')::uuid;
