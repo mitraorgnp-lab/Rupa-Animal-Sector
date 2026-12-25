@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from 'react'
-import {Award,CalendarDays,Check,ClipboardList,Download,LogOut,MapPin,Minus,PawPrint,PhoneCall,Plus,Stethoscope} from 'lucide-react'
+import {Award,CalendarDays,Check,ClipboardList,Download,LogOut,MapPin,Minus,PawPrint,PhoneCall,Plus,Stethoscope,Edit3,Save,X} from 'lucide-react'
 import {Status,Empty,Heading} from './common'
 import {useApp,displayName} from './store'
 import {localDate,shortWardLabel,wardLabel,type AnimalSpecies,type LivestockCounts} from '../data/records'
@@ -39,7 +39,7 @@ export function FarmerScreen({
  onLogout?:()=>void
  install?:()=>Promise<void>
 }){
- const {state,setState,activeUserId,workspaceUsers,t,lang,shared,notify}=useApp()
+ const {state,setState,activeUserId,workspaceUsers,t,lang,shared,client,notify}=useApp()
  const user=workspaceUsers.find(u=>u.id===activeUserId)
  const farmerId=user?.farmerId
  const farmer=state.farmers.find(f=>f.id===farmerId)
@@ -69,6 +69,37 @@ export function FarmerScreen({
  const draftTotal=sumLivestockCounts(counts)
  const countsDirty=JSON.stringify(normalizeLivestockCounts(counts))!==JSON.stringify(savedCounts)
  const breakdown=useMemo(()=>livestockSpeciesBreakdown(farmer),[farmer])
+ const [profileEditing,setProfileEditing]=useState(false)
+ const [profileSaving,setProfileSaving]=useState(false)
+ const [profileDraft,setProfileDraft]=useState({phone:'',tole:'',ward:''})
+ function beginProfileEdit(){
+  setProfileDraft({phone:farmer?.phone||user?.phone||'',tole:farmer?.tole||'',ward:String(farmer?.ward||'')})
+  setProfileEditing(true)
+ }
+ async function saveFarmerProfile(e:React.FormEvent){
+  e.preventDefault()
+  if(!farmerId||!farmer||profileSaving)return
+  const ward=Number(profileDraft.ward)
+  if(!Number.isInteger(ward)||ward<1||ward>7){
+   notify(tr('कृपया १ देखि ७ सम्मको वडा छान्नुहोस्।','Choose a ward from 1 to 7.'))
+   return
+  }
+  setProfileSaving(true)
+  try{
+   if(shared&&client){
+    const {error}=await client.rpc('update_my_farmer_profile',{p_phone:profileDraft.phone.trim(),p_tole:profileDraft.tole.trim(),p_ward:ward})
+    if(error)throw error
+    await shared.refresh()
+   }else{
+    setState(prev=>({...prev,farmers:prev.farmers.map(item=>item.id===farmerId?{...item,phone:profileDraft.phone.trim(),tole:profileDraft.tole.trim(),ward}:item)}))
+    broadcastWorkspaceUpdate('state')
+   }
+   setProfileEditing(false)
+   notify(tr('प्रोफाइल सफलतापूर्वक अद्यावधिक भयो।','Profile updated successfully.'))
+  }catch{
+   notify(tr('प्रोफाइल सुरक्षित भएन। अनुमति र इन्टरनेट जाँचेर पुनः प्रयास गर्नुहोस्।','Could not save profile. Check permissions and connection, then try again.'))
+  }finally{setProfileSaving(false)}
+ }
 
  function adjustSpecies(key:AnimalSpecies,delta:number){
   setCounts(prev=>{
@@ -247,21 +278,34 @@ export function FarmerScreen({
    <section className="panel profile-panel">
     <ProfileAvatar role="farmer" size={84}/>
     <h2>{displayName(farmer||user,lang)}</h2>
-    <p>{t('ward')} · {farmer?wardLabel(farmer.ward,lang):'—'}{farmer?.tole?` · ${farmer.tole}`:''}</p>
-    {(farmer?.phone||user?.phone)&&<p>{t('phone')} · {farmer?.phone||user?.phone}</p>}
+    <div className="farmer-identity-lock">
+     <p><b>{tr('आधिकारिक नाम','Official name')}:</b> {displayName(farmer||user,lang)} <small>{tr('परिवर्तन गर्न मिल्दैन','Locked')}</small></p>
+     <p><b>{tr('किसान ID','Farmer ID')}:</b> {farmerId||'—'} <small>{tr('स्थायी पहिचान नम्बर','Permanent ID')}</small></p>
+    </div>
+    {!profileEditing?<div className="farmer-profile-details">
+     <p>{t('ward')} · {farmer?wardLabel(farmer.ward,lang):'—'}{farmer?.tole?' · '+farmer.tole:''}</p>
+     <p>{t('phone')} · {farmer?.phone||user?.phone||'—'}</p>
+     <button type="button" className="primary" onClick={beginProfileEdit}><Edit3 size={17}/>{tr('प्रोफाइल सम्पादन गर्नुहोस्','Edit profile')}</button>
+    </div>:<form className="farmer-profile-edit-form" onSubmit={saveFarmerProfile}>
+     <p className="chart-caption">{tr('आधिकारिक नाम र किसान ID परिवर्तन गर्न मिल्दैन। अन्य विवरण जुनसुकै बेला अद्यावधिक गर्न सक्नुहुन्छ।','Official name and Farmer ID cannot be changed. Other details can be updated at any time.')}</p>
+     <label>{tr('आधिकारिक नाम (लक गरिएको)','Official name (locked)')}<input value={displayName(farmer||user,lang)} disabled readOnly/></label>
+     <label>{tr('किसान ID (लक गरिएको)','Farmer ID (locked)')}<input value={farmerId||''} disabled readOnly/></label>
+     <label>{tr('मोबाइल नम्बर','Mobile number')}<input type="tel" maxLength={20} value={profileDraft.phone} onChange={e=>setProfileDraft(v=>({...v,phone:e.target.value}))}/></label>
+     <label>{tr('वडा नम्बर (१–७)','Ward number (1–7)')}<select required value={profileDraft.ward} onChange={e=>setProfileDraft(v=>({...v,ward:e.target.value}))}><option value="">{tr('वडा छान्नुहोस्','Choose ward')}</option>{[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{wardLabel(n,lang)}</option>)}</select></label>
+     <label>{tr('टोल / गाउँ','Tole / village')}<input maxLength={120} value={profileDraft.tole} onChange={e=>setProfileDraft(v=>({...v,tole:e.target.value}))} placeholder={tr('आफ्नो टोल वा गाउँ लेख्नुहोस्','Enter your tole or village')}/></label>
+     <div className="inline-actions">
+      <button type="submit" className="primary" disabled={profileSaving}><Save size={17}/>{profileSaving?tr('सुरक्षित हुँदैछ…','Saving…'):tr('परिवर्तन सुरक्षित गर्नुहोस्','Save changes')}</button>
+      <button type="button" className="secondary" disabled={profileSaving} onClick={()=>setProfileEditing(false)}><X size={17}/>{tr('रद्द गर्नुहोस्','Cancel')}</button>
+     </div>
+     <p className="chart-caption">{tr('वडा परिवर्तन गर्दा तपाईंका अनुरोध नयाँ वडाका प्राविधिकतर्फ जानेछ।','Changing your ward routes future requests to the new ward technicians.')}</p>
+    </form>}
     {user?.username&&<p>{tr('प्रयोगकर्ता नाम','Username')} · {user.username}</p>}
-    {breakdown.length>0&&<div className="livestock-summary-pills">
-     {breakdown.map(item=><span className="livestock-mini-pill" key={item.species}>
-      <img src={'/animals/'+item.species+'.svg'} alt="" aria-hidden="true"/>
-      <span>{speciesLabel(item.species)}: <b>{lang==='ne'?toNepaliDigits(String(item.count)):item.count}</b></span>
-     </span>)}
-    </div>}
+    {breakdown.length>0&&<div className="livestock-summary-pills">{breakdown.map(item=><span className="livestock-mini-pill" key={item.species}><img src={'/animals/'+item.species+'.svg'} alt="" aria-hidden="true"/><span>{speciesLabel(item.species)}: <b>{lang==='ne'?toNepaliDigits(String(item.count)):item.count}</b></span></span>)}</div>}
     <div className="inline-actions">
      {install&&<button type="button" className="secondary" onClick={()=>void install()}><Download size={18}/>{t('install')}</button>}
      {onLogout&&<button type="button" className="secondary" onClick={onLogout}><LogOut size={18}/>{t('logout')}</button>}
     </div>
    </section>
-
    <section className="panel" id="farmer-history">
     <div className="row-between">
      <h2><ClipboardList size={20}/> {tr('सेवा इतिहास र प्रजनन मिति','Service history & breeding dates')} ({logs.length})</h2>
