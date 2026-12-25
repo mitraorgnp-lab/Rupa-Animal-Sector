@@ -46,7 +46,26 @@ For mobile deployment, [`android-wrapper/`](./android-wrapper/README.md) provide
 
 ## Deployment
 
-Vercel builds the Vite app using `vercel.json`. Follow [PHASE1.md](PHASE1.md) for environment variables and preview testing. Deployment does not automatically configure the database.
+Vercel builds the Vite app using `vercel.json`. Follow [PHASE1.md](PHASE1.md) for environment variables and preview testing. Deployment does not automatically configure the database unless GitHub Actions secrets are configured below.
+
+### Automated Supabase sync (GitHub Actions)
+
+[`.github/workflows/supabase-deploy.yml`](.github/workflows/supabase-deploy.yml) automatically syncs database SQL and the `rupa-login` Edge Function whenever changes are pushed to `main` under `supabase/` (or triggered manually via **Actions → Deploy Supabase → Run workflow**).
+
+Add these secrets under **GitHub Repo → Settings → Secrets and variables → Actions**:
+
+| Secret | Required for | Where to find it |
+| --- | --- | --- |
+| `SUPABASE_DB_URL` | Running SQL files automatically | Supabase Dashboard → **Connect** → **Session pooler** URI (IPv4-compatible for GitHub runners) |
+| `SUPABASE_ACCESS_TOKEN` | Deploying Edge Functions | Supabase Dashboard → Account → **Access Tokens** |
+| `SUPABASE_PROJECT_REF` | Deploying Edge Functions | Supabase Dashboard → Project Settings → **Reference ID** (or the subdomain of your `*.supabase.co` URL) |
+
+If a secret is not configured yet, that job logs a notice and skips cleanly instead of failing. When `SUPABASE_DB_URL` is set, the workflow applies these idempotent SQL files in order with `ON_ERROR_STOP=1` and reloads PostgREST's schema cache:
+
+1. `supabase/request-acceptance-lock.sql`
+2. `supabase/farmer-ward-approval.sql`
+3. `supabase/farmer-profile-edit.sql`
+4. `supabase/farmer-animal-registration.sql`
 
 ## नेपालीमा
 
