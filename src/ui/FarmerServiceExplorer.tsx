@@ -29,14 +29,16 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
  const [choosingOther,setChoosingOther]=useState(false)
  const [service,setService]=useState<ServiceType|''>('')
  const topRef=useRef<HTMLDivElement>(null)
+ const servicePanelRef=useRef<HTMLElement>(null)
  const callPanelRef=useRef<HTMLDivElement>(null)
+ const scrollToService=()=>requestAnimationFrame(()=>servicePanelRef.current?.scrollIntoView({behavior:'smooth',block:'start'}))
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const cleanedCustom=animal==='other'?normalizeCustomAnimalName(customAnimal):''
  const chosenAnimalLabel=animal==='other'
   ?(cleanedCustom||tr('अन्य पशु','Other animal'))
   :(coreSpecies.find(x=>x.key===animal)?.[lang==='ne'?'ne':'en']||'')
 
- function saveCustomAnimal(raw:string):{species:AnimalSpecies;customName:string}{
+ function saveCustomAnimal(raw:string,shouldScroll=true):{species:AnimalSpecies;customName:string}{
   const name=normalizeCustomAnimalName(raw)
   if(!name)return {species:'other',customName:''}
   const lower=name.toLowerCase()
@@ -45,6 +47,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
     setAnimal(coreKey)
     setCustomAnimal('')
     setChoosingOther(false)
+    if(shouldScroll)scrollToService()
     return {species:coreKey,customName:''}
    }
   }
@@ -63,12 +66,13 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   setAnimal('other')
   setCustomAnimal(result.name)
   setChoosingOther(false)
+  if(shouldScroll)scrollToService()
   return {species:'other',customName:result.name}
  }
 
  function handleSelectService(type:ServiceType){
   if(choosingOther&&normalizeCustomAnimalName(customAnimal)){
-   saveCustomAnimal(customAnimal)
+   saveCustomAnimal(customAnimal,false)
   }
   const wasEmpty=!service
   setService(type)
@@ -105,7 +109,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
      type="button"
      className={'farmer-tree-choice '+(animal===item.key?'selected':'')}
      key={item.key}
-     onClick={()=>{setAnimal(item.key);setCustomAnimal('');setChoosingOther(false)}}
+     onClick={()=>{setAnimal(item.key);setCustomAnimal('');setChoosingOther(false);scrollToService()}}
     >
      <img src={'/animals/'+item.key+'.svg'} alt="" aria-hidden="true"/>
      <span>{lang==='ne'?item.ne:item.en}</span>
@@ -116,7 +120,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
       type="button"
       className={'farmer-tree-choice '+(isSelected?'selected':'')}
       key={'custom:'+name.toLowerCase()}
-      onClick={()=>{setAnimal('other');setCustomAnimal(name);setChoosingOther(false)}}
+      onClick={()=>{setAnimal('other');setCustomAnimal(name);setChoosingOther(false);scrollToService()}}
      >
       <img src="/animals/other.svg" alt="" aria-hidden="true"/>
       <span>{name}</span>
@@ -152,7 +156,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
     </div>
    </form>}
   </section>
-  {animal&&<section className="farmer-tree-panel">
+  {animal&&<section className="farmer-tree-panel" ref={servicePanelRef}>
    <h3>{tr('कुन सेवा चाहिएको हो?','Which service do you need?')}</h3>
    <div className="farmer-tree-grid">
     {serviceTypes.map(type=><button

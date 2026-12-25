@@ -280,3 +280,4 @@
 .farmer-extra-service-note textarea{width:100%;min-height:78px;resize:vertical;font-size:.94rem;line-height:1.45}
 .farmer-custom-animal-box{display:grid;gap:.65rem;padding:.8rem;border:1px solid var(--line,#dce8df);border-radius:12px;background:var(--surface-soft,#f5f8f5)}
 .farmer-custom-animal-box label{display:grid;gap:.32rem;font-weight:650;font-size:.9rem;color:#1e2f27}
+.farmer-explorer-result,.farmer-tree-panel,.call-panel{scroll-margin-top:72px}
