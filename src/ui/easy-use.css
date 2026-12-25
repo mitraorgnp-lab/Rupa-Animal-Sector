@@ -237,3 +237,19 @@
 .farmer-explorer-breadcrumb .text-button{margin-left:auto}
 .farmer-explorer-result .call-panel{margin:0}
 @media(max-width:420px){.farmer-tree-grid{gap:.5rem}.farmer-tree-choice{min-height:88px;padding:.7rem .45rem;font-size:.9rem}.farmer-tree-start-choice{min-height:132px}}
+
+/* No-typing farmer request flow */
+.farmer-animal-source{display:grid;gap:.65rem}
+.farmer-animal-source .farmer-tree-choice{min-height:112px}
+.farmer-animal-source .farmer-tree-choice:disabled{opacity:.45;cursor:not-allowed}
+.call-panel .farmer-tree-panel{margin:.15rem 0 .35rem}
+.call-panel .farmer-tree-choice{min-height:76px;padding:.7rem .55rem}
+.call-panel .farmer-tree-choice strong{font-size:.88rem;line-height:1.35}
+.call-panel .farmer-tree-choice small{font-size:.75rem}
+@media(max-width:520px){.farmer-animal-source .farmer-tree-grid,.call-panel .farmer-tree-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.call-panel .farmer-tree-choice{min-height:84px}}
+
+.farmer-register-animal{display:grid;gap:.75rem}
+.farmer-register-animal .farmer-tree-choice{min-height:112px}
+.animal-assisted-register{display:grid;gap:.65rem;padding:.75rem;border:1px solid var(--line,#dce8df);border-radius:12px;background:var(--surface-soft,#f5f8f5)}
+.consent-check{display:flex;align-items:flex-start;gap:.6rem;font-size:.88rem;line-height:1.45}
+.consent-check input{width:20px;height:20px;flex:none;margin-top:.05rem}

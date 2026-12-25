@@ -72,6 +72,7 @@ export function FarmerScreen({
  const [profileEditing,setProfileEditing]=useState(false)
  const [profileSaving,setProfileSaving]=useState(false)
  const [profileDraft,setProfileDraft]=useState({phone:'',tole:'',ward:''})
+ const [registeringSpecies,setRegisteringSpecies]=useState<AnimalSpecies|null>(null)
  function beginProfileEdit(){
   setProfileDraft({phone:farmer?.phone||user?.phone||'',tole:farmer?.tole||'',ward:String(farmer?.ward||'')})
   setProfileEditing(true)
@@ -99,6 +100,25 @@ export function FarmerScreen({
   }catch{
    notify(tr('प्रोफाइल सुरक्षित भएन। अनुमति र इन्टरनेट जाँचेर पुनः प्रयास गर्नुहोस्।','Could not save profile. Check permissions and connection, then try again.'))
   }finally{setProfileSaving(false)}
+ }
+
+ async function registerAnimal(species:AnimalSpecies){
+  if(!farmerId||registeringSpecies)return
+  setRegisteringSpecies(species)
+  try{
+   if(shared&&client){
+    const {error}=await client.rpc('register_farmer_animal',{p_farmer_id:farmerId,p_species:species,p_farmer_consent:true})
+    if(error)throw error
+    await shared.refresh()
+   }else{
+    const tag='RPA-'+crypto.randomUUID().replace(/-/g,'').slice(0,10).toUpperCase()
+    setState(prev=>({...prev,farmers:prev.farmers.map(item=>item.id===farmerId?{...item,animals:[...item.animals,tag],animalDetails:[...(item.animalDetails||[]),{tag,species}]}:item)}))
+    broadcastWorkspaceUpdate('state')
+   }
+   notify(tr('पशु स्थायी रूपमा दर्ता भयो।','Animal permanently registered.'))
+  }catch{
+   notify(tr('पशु दर्ता हुन सकेन। इन्टरनेट वा अनुमति जाँच्नुहोस्।','Animal registration failed. Check connection or permissions.'))
+  }finally{setRegisteringSpecies(null)}
  }
 
  function adjustSpecies(key:AnimalSpecies,delta:number){
@@ -195,10 +215,22 @@ export function FarmerScreen({
     </form>:<Empty/>}
    </section>
 
+
+    <section className="panel farmer-register-animal" aria-labelledby="register-animal-title">
+     <div className="row-between"><h2 id="register-animal-title"><PawPrint size={20}/> {tr('नयाँ पशु स्थायी दर्ता','Register a new animal')}</h2><span className="range-pill">{tr('टाइप गर्नुपर्दैन','No typing')}</span></div>
+     <p className="chart-caption">{tr('पशुको प्रकार छान्नुहोस्। प्रणालीले आफैँ अद्वितीय पशु ID बनाउँछ।','Choose the animal type. The system creates a unique animal ID automatically.')}</p>
+     <div className="farmer-tree-grid">
+      {SPECIES_META.map(item=><button type="button" key={item.key} className="farmer-tree-choice" disabled={registeringSpecies!==null} onClick={()=>void registerAnimal(item.key)}>
+       <img src={item.icon} alt="" aria-hidden="true"/><strong>{lang==='ne'?item.ne:item.en}</strong>
+       <small>{registeringSpecies===item.key?tr('दर्ता हुँदैछ…','Registering…'):tr('स्थायी रूपमा थप्नुहोस्','Add permanently')}</small>
+      </button>)}
+     </div>
+     <small className="chart-caption">{tr('किसानले आफ्नै खाताबाट दर्ता गर्दा सहमति स्वतः पुष्टि हुन्छ। प्राविधिकले पनि किसानको सहमति लिएर दर्ता गर्न सक्छन्।','Registration from this farmer account is the farmer’s explicit action. A technician may also register with the farmer’s consent.')}</small>
+    </section>
    <section className="panel" id="farmer-animals">
     <div className="row-between">
-     <h2><ClipboardList size={20}/> {tr('ट्याग दर्ता भएका पशुहरू','Ear-tagged animals')}</h2>
-     <span className="range-pill">{animalList.length} {tr('ट्याग','tagged')}</span>
+     <h2><ClipboardList size={20}/> {tr('दर्ता भएका पशुहरू','Registered animals')}</h2>
+     <span className="range-pill">{animalList.length} {tr('पशु ID','animal IDs')}</span>
     </div>
     {animalList.length?<div className="easy-choices farmer-animal-grid">{animalList.map(animal=>{
      const latest=logs.find(l=>l.animalTag===animal.tag)
