@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {BellRing,Check,CircleCheck,CircleX,Lock,MapPin,PhoneCall,ShieldAlert,ShieldBan,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
+import {BellRing,Check,CircleCheck,CircleX,Lock,MapPin,PhoneCall,ShieldAlert,ShieldBan,PawPrint,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
 import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
@@ -65,6 +65,7 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
 
  function selectService(next:ServiceType){
   setServiceType(next)
+  setSelectedIssue('')
   setError('')
   if(next==='other'){
    setNotes(prev=>cleanRequestDisplayNote(prev,allServiceLabels))

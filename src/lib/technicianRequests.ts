@@ -73,6 +73,7 @@ export interface CreateRequestInput {
  serviceType:ServiceType
  animalSpecies?:AnimalSpecies
  animalTag?:string
+ allowTemporaryAnimal?:boolean
  notes?:string
  followUpEventId?:string
  requestedDate:string
@@ -159,7 +160,7 @@ export function validateFarmerCallForm(input:{
   }
   return {ok:true,cleanedNotes,cleanedTag:''}
  }
- if(input.animalSpecies==='other'&&!cleanedTag){
+ if(input.animalSpecies==='other'&&!cleanedTag&&!input.allowTemporaryAnimal){
   return {ok:false,reason:'missing_animal_name'}
  }
  return {ok:true,cleanedNotes,cleanedTag}
