@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState,type FormEvent} from 'react'
-import {BellRing,CalendarClock,CalendarDays,PhoneCall,SlidersHorizontal} from 'lucide-react'
+import {BellRing,CalendarDays,PhoneCall,SlidersHorizontal} from 'lucide-react'
 import {wardLabel} from '../data/records'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {
@@ -87,14 +87,11 @@ export function ProbableHistoryPanel({
  const fmtDay=(n:number)=>lang==='ne'?toNepaliDigits(String(n)):String(n)
 
  return <section className="panel probable-history-panel" id="probable-history">
-  <div className="row-between">
-   <div>
-    <small className="eyebrow"><CalendarClock size={13}/> {tr('कृत्रिम गर्भधान सूचना प्यानल','Insemination notification panel')}</small>
-    <h2>
-     <BellRing size={20}/> {tr('सम्भावित इतिहास (गाई र भैंसी)','Probable history (Cow & Buffalo)')}
-     {dueNow.length>0&&<span className="flagged-pill">{dueNow.length} {tr('जाँच अवधिमा','in window')}</span>}
-    </h2>
-   </div>
+  <div className="row-between probable-head-row">
+   <h2>
+    <BellRing size={18}/> {tr('सम्भावित इतिहास (गाई र भैंसी)','Probable history (Cow & Buffalo)')}
+    {dueNow.length>0&&<span className="flagged-pill">{dueNow.length} {tr('जाँच अवधिमा','in window')}</span>}
+   </h2>
    <span className="range-pill">
     {tr(
      `गाई ${fmtDay(activeRange.cowMinDays)}–${fmtDay(activeRange.cowMaxDays)} दिन · भैंसी ${fmtDay(activeRange.buffaloMinDays)}–${fmtDay(activeRange.buffaloMaxDays)} दिन`,

@@ -35,8 +35,11 @@ export interface TechnicianRequest {
  status:TechnicianRequestStatus
  acceptedByUserId?:string
  acceptedByName?:string
+ acceptedByPhone?:string
  acceptedAt?:string
  completedByUserId?:string
+ completedByName?:string
+ completedByPhone?:string
  completedAt?:string
  completionLocation?:GeoPoint
  completionDistanceMeters?:number
@@ -104,6 +107,37 @@ export type ReviewRequestResult=
 
 export function clampHouseRadius(_radius?:number|null):number{
  return DEFAULT_HOUSE_AREA_RADIUS_METERS
+}
+
+const KNOWN_SERVICE_NOTE_PREFIXES=[
+ 'Artificial insemination','Pregnancy diagnosis','Vaccination',
+ 'Treatment / deworming','Other livestock service',
+ 'कृत्रिम गर्भधान','गर्भ परीक्षण','खोप सेवा',
+ 'उपचार / जुकाको औषधी','अन्य पशु सेवा'
+]
+
+// Removes redundant service-name prefixes (e.g. "Artificial insemination:") so cards never repeat the title.
+export function cleanRequestDisplayNote(rawNote:string|undefined|null,extraLabels:string[]=[]):string{
+ let text=(rawNote||'').trim()
+ if(!text)return ''
+ const labels=Array.from(new Set([...extraLabels,...KNOWN_SERVICE_NOTE_PREFIXES].map(s=>s.trim()).filter(Boolean)))
+  .sort((a,b)=>b.length-a.length)
+ for(const label of labels){
+  const escaped=label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+  const exact=new RegExp(`^${escaped}\\s*[:\\-—–]*\\s*$`,'i')
+  if(exact.test(text))return ''
+  const prefixed=new RegExp(`^${escaped}\\s*[:\\-—–]\\s*`,'i')
+  if(prefixed.test(text)){
+   text=text.replace(prefixed,'').trim()
+   break
+  }
+ }
+ return text
+}
+
+export function buildTelHref(phone:string|undefined|null):string{
+ const digits=String(phone||'').replace(/[^\d+]/g,'')
+ return digits?`tel:${digits}`:''
 }
 
 export function verifyCompletionLocation(

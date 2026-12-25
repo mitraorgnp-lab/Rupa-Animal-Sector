@@ -20,22 +20,19 @@ export function FarmerScreen(){
   ?farmer.animalDetails
   :(farmer?.animals||[]).map(tag=>({tag,species:'other' as const,breed:'',ageMonths:null}))
  return <div className="farmer-dashboard-stack">
-  <section className="role-banner farmer-banner">
-   <div className="role-banner-top">
-    <div>
-     <span className="role-banner-eyebrow">{tr('रूपा गाउँपालिका · किसान घरधुरी पोर्टल','Rupa Rural Municipality · Farmer Household Portal')}</span>
-     <h1>{tr('नमस्ते','Hello')}{farmer?` · ${displayName(farmer,lang)}`:''}</h1>
-     <div className="role-meta-pills">
-      <span><CalendarDays size={14}/> {formatBilingualDate(localDate(),lang)}</span>
-      {farmer&&<span><MapPin size={14}/> {wardLabel(farmer.ward,lang)}{farmer.tole?` · ${farmer.tole}`:''}</span>}
-      {farmer?.phone&&<span><PhoneCall size={14}/> {farmer.phone}</span>}
-     </div>
-    </div>
+  <section className="role-banner farmer-banner farmer-banner-compact">
+   <div className="farmer-compact-head">
+    <h1>{tr('नमस्ते','Hello')}{farmer?` · ${displayName(farmer,lang)}`:''}</h1>
+    {farmer&&<span className="meta-pill-ward"><MapPin size={13}/> {wardLabel(farmer.ward,lang)}{farmer.tole?` · ${farmer.tole}`:''}</span>}
    </div>
-   <div className="farmer-stat-strip">
-    <div className="stat-meadow"><strong>{animalList.length}</strong><small>{tr('दर्ता पशु','Registered animals')}</small></div>
-    <div className="stat-sky"><strong>{logs.length}</strong><small>{tr('सेवा अभिलेख','Service records')}</small></div>
-    <div className="stat-amber"><strong>{openCalls}</strong><small>{tr('चालु प्राविधिक अनुरोध','Open technician calls')}</small></div>
+   <div className="farmer-compact-sub">
+    <span className="meta-pill-date"><CalendarDays size={13}/> {formatBilingualDate(localDate(),lang)}</span>
+    {farmer?.phone&&<span className="meta-pill-phone"><PhoneCall size={13}/> {farmer.phone}</span>}
+   </div>
+   <div className="farmer-stat-strip farmer-stat-compact">
+    <div className="stat-meadow"><strong>{animalList.length}</strong><small>{tr('पशु','Animals')}</small></div>
+    <div className="stat-sky"><strong>{logs.length}</strong><small>{tr('अभिलेख','Services')}</small></div>
+    <div className="stat-amber"><strong>{openCalls}</strong><small>{tr('चालु अनुरोध','Open calls')}</small></div>
    </div>
   </section>
 

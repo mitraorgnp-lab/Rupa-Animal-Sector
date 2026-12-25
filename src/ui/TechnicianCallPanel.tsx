@@ -13,6 +13,8 @@ import {
 } from '../lib/locationIntegrity'
 import {
  DEFAULT_HOUSE_AREA_RADIUS_METERS,
+ buildTelHref,
+ cleanRequestDisplayNote,
  completeTechnicianRequest,
  createTechnicianRequest,
  formatDistance,
@@ -104,13 +106,14 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
     return
    }
    const point=res.point
+   const cleanedNotes=cleanRequestDisplayNote(notes,[t(serviceType)])
    const created=createTechnicianRequest({
     farmerId,
     requestedByUserId:activeUserId,
     serviceType,
     animalSpecies,
     animalTag,
-    notes,
+    notes:cleanedNotes,
     requestedDate:localDate(),
     requestedAt:new Date().toISOString(),
     applicantLocation:point,
@@ -152,8 +155,7 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
 
  return <section className="panel call-panel">
   <div className="row-between">
-   <h2><PhoneCall size={21}/> {tr('प्राविधिक बोलाउनुहोस्','Call a technician')}</h2>
-   {farmer&&<span className="range-pill"><MapPin size={14}/> {wardLabel(farmer.ward,lang)}{farmer.tole?` · ${farmer.tole}`:''}</span>}
+   <h2><PhoneCall size={19}/> {tr('प्राविधिक बोलाउनुहोस्','Call a technician')}</h2>
   </div>
   <form className="call-form" onSubmit={submitRequest}>
    <div>
@@ -219,39 +221,47 @@ export function FarmerCallPanel({farmerId}:{farmerId:string}){
 
   {myRequests.length>0&&<div className="request-history">
    <h3>{tr('मेरा प्राविधिक अनुरोधहरू','My technician requests')}</h3>
-   <div className="follow-up-list">
+   <div className="follow-up-list request-list-compact">
     {myRequests.map(req=>{
      const tech=state.users.find(u=>u.id===(req.completedByUserId||req.acceptedByUserId))
+     const techName=tech?displayName(tech,lang):(req.completedByName||req.acceptedByName||'')
+     const techPhone=req.completedByPhone||req.acceptedByPhone||tech?.phone||''
+     const techTel=buildTelHref(techPhone)
+     const displayNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
      const approved=isApprovedRequest(req)
      const rejected=req.status==='completed'&&req.approvalStatus==='rejected'
      const badgeClass=req.status==='cancelled'||rejected?'rejected':approved?'approved':'pending'
      const badgeText=req.status==='cancelled'
       ?tr('रद्द','Cancelled')
       :req.status==='pending'
-      ?tr('प्राविधिकको प्रतीक्षामा','Waiting for technician')
+      ?tr('प्रतीक्षामा','Waiting')
       :req.status==='accepted'
-      ?tr('प्राविधिकले स्वीकार गर्‍यो','Assigned to technician')
+      ?tr('प्राविधिक तोकियो','Assigned')
       :approved
-      ?tr('सम्पन्न · स्वीकृत','Completed · Approved')
+      ?tr('स्वीकृत','Approved')
       :rejected
-      ?tr('प्रशासनबाट अस्वीकृत','Rejected')
-      :tr('सम्पन्न · प्रशासन जाँचमा','Completed · Pending review')
-     return <article className="follow-up-card request-card" key={req.id}>
-      <div className="row-between">
-       <b>{t(req.serviceType)}{req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}{req.animalTag?` · ${req.animalTag}`:''}</b>
+      ?tr('अस्वीकृत','Rejected')
+      :tr('जाँचमा','Pending review')
+     const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+     return <article className="follow-up-card request-card request-card-compact" key={req.id}>
+      <div className="req-compact-head">
+       <b className="req-compact-title">{t(req.serviceType)}{req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}{req.animalTag?` · ${req.animalTag}`:''}</b>
        <span className={'status '+badgeClass}>{badgeText}</span>
       </div>
-      <p><small>{req.requestedDate} · {new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></p>
-      {req.notes&&<p>{req.notes}</p>}
-      {(req.status==='accepted'||req.status==='completed')&&(tech||req.acceptedByName)&&<p className="verified-note">
-       <UserCheck size={16}/> {tr('प्राविधिक','Technician')}: {tech?displayName(tech,lang):req.acceptedByName}
-      </p>}
-      {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
-      {req.status==='pending'&&<div className="inline-actions">
-       <button type="button" className="text-button" onClick={()=>cancelRequest(req.id)}>
-        <CircleX size={15}/> {tr('अनुरोध रद्द','Cancel')}
-       </button>
+      <div className="req-compact-meta">
+       <small>{req.requestedDate} · {timeStr}</small>
+       {req.status==='pending'&&<button type="button" className="text-button req-cancel-btn" onClick={()=>cancelRequest(req.id)}>
+        <CircleX size={13}/> {tr('रद्द','Cancel')}
+       </button>}
+      </div>
+      {displayNote&&<p className="req-compact-note">{displayNote}</p>}
+      {(req.status==='accepted'||req.status==='completed')&&(techName||techPhone)&&<div className="req-contact-row">
+       <span className="req-contact-name"><UserCheck size={14}/> {techName||tr('प्राविधिक','Technician')}</span>
+       {techTel&&<a className="call-action-pill" href={techTel} aria-label={tr(`प्राविधिकलाई फोन गर्नुहोस् ${techPhone}`,`Call technician ${techPhone}`)}>
+        <PhoneCall size={13}/> <span>{techPhone}</span>
+       </a>}
       </div>}
+      {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('कैफियत','Note')}:</b> {req.adminReviewNote}</p>}
      </article>
     })}
    </div>
@@ -616,25 +626,30 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   {mode==='technician'&&pendingInMyWardsFifo.length>0&&(()=>{
    const first=pendingInMyWardsFifo[0]
    const firstFarmer=farmerMap.get(first.farmerId)
+   const firstNote=cleanRequestDisplayNote(first.notes,[t(first.serviceType)])
+   const firstTel=buildTelHref(firstFarmer?.phone)
    return <div className="tech-alert-banner" role="alert">
     <div className="tech-alert-copy">
-     <BellRing size={20}/>
+     <BellRing size={18}/>
      <div>
       <strong>
        {tr(
-        `तपाईंको वडामा ${pendingInMyWardsFifo.length} नयाँ सेवा अनुरोध छ (#१)`,
+        `${pendingInMyWardsFifo.length} नयाँ वडा अनुरोध (#१)`,
         `${pendingInMyWardsFifo.length} new ward request${pendingInMyWardsFifo.length>1?'s':''} (#1 next)`
        )}
       </strong>
       <small className="block">
        {displayName(firstFarmer,lang)}{firstFarmer?` · ${wardLabel(firstFarmer.ward,lang)}`:''} · {t(first.serviceType)}
-       {first.notes?` · ${first.notes}`:''}
+       {firstNote?` · ${firstNote}`:''}
       </small>
      </div>
     </div>
-    <button type="button" className="primary compact" disabled={acceptingId===first.id} onClick={()=>void handleAccept(first)}>
-     <Check size={16}/> {tr('स्वीकार','Accept')}
-    </button>
+    <div className="alert-controls-row">
+     {firstTel&&firstFarmer?.phone&&<a className="call-action-pill" href={firstTel}><PhoneCall size={13}/> <span>{firstFarmer.phone}</span></a>}
+     <button type="button" className="primary compact" disabled={acceptingId===first.id} onClick={()=>void handleAccept(first)}>
+      <Check size={15}/> {tr('स्वीकार','Accept')}
+     </button>
+    </div>
    </div>
   })()}
 
@@ -718,7 +733,11 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
 
     /* ADMIN VIEW: Left = Farmer, Right = Technician, Below = Full Green/Red Map */
     if(mode==='admin'){
-     const techName=techUser?displayName(techUser,lang):(req.acceptedByName||'')
+     const techName=techUser?displayName(techUser,lang):(req.completedByName||req.acceptedByName||'')
+     const techPhone=techUser?.phone||req.completedByPhone||req.acceptedByPhone||''
+     const techTel=buildTelHref(techPhone)
+     const farmerTel=buildTelHref(farmer?.phone)
+     const cleanFarmerNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
      const techNote=req.completionProblemNote||''
      const integrityFlags=(req.completionIntegrity?.flags||[]).filter(f=>f!=='web_fallback_unverified_os')
      return <article className={'follow-up-card request-card'+(pendingReview?' request-card-flagged':'')} key={req.id}>
@@ -736,19 +755,19 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
         <span className="party-kicker"><UserRound size={14}/> {tr('किसान','Farmer')}</span>
         <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(farmer,lang)}</span></p>
         <p className="party-row"><strong>{tr('ठेगाना','Address')}:</strong> <span>{farmer?`${wardLabel(farmer.ward,lang)}${farmer.tole?` · ${farmer.tole}`:''}`:'—'}</span></p>
-        <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {farmer?.phone?<a className="phone-link" href={`tel:${farmer.phone}`}>{farmer.phone}</a>:<span>—</span>}</p>
+        <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {farmerTel&&farmer?.phone?<a className="call-action-pill" href={farmerTel}><PhoneCall size={12}/> <span>{farmer.phone}</span></a>:<span>—</span>}</p>
         <p className="party-row">
          <strong>{tr('सेवा','Service')}:</strong>{' '}
          <span>{t(req.serviceType)}{req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}{req.animalTag?` · ${req.animalTag}`:''}</span>
         </p>
-        {req.notes&&<div className="party-note-box">{req.notes}</div>}
+        {cleanFarmerNote&&<div className="party-note-box">{cleanFarmerNote}</div>}
        </div>
 
        {/* RIGHT SIDE: TECHNICIAN */}
        <div className="req-party-card party-tech">
         <span className="party-kicker"><UserCheck size={14}/> {tr('प्राविधिक','Technician')}</span>
         <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{techName||tr('जिम्मा बाँकी','Not assigned yet')}</span></p>
-        <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {techUser?.phone?<a className="phone-link" href={`tel:${techUser.phone}`}>{techUser.phone}</a>:<span>—</span>}</p>
+        <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {techTel&&techPhone?<a className="call-action-pill" href={techTel}><PhoneCall size={12}/> <span>{techPhone}</span></a>:<span>—</span>}</p>
         <p className="party-row"><strong>{tr('लाइसेन्स नं.','License no.')}:</strong> <span>{techUser?.licenseNumber||'—'}</span></p>
         <p className="party-row"><strong>{tr('टिपोट','Note')}:</strong> <span>{techNote||'—'}</span></p>
         {req.completedAt&&<small>{tr('सम्पन्न समय','Completed')}: {new Date(req.completedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</small>}
@@ -792,38 +811,46 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
      </article>
     }
 
-    /* TECHNICIAN VIEW: Clean, minimal, no GPS jargon */
+    /* TECHNICIAN VIEW: Compact, scannable farmer name + phone call pill + requested service */
     const showTechMap=Boolean(mapOverrides[req.id])
-    return <article className={'follow-up-card request-card'+(pendingReview?' request-card-flagged':'')} key={req.id}>
-     <div className="row-between">
-      <div>
-       <b>{fifoPos&&<span className="fifo-badge">#{fifoPos}</span>} {displayName(farmer,lang)}</b>
-       <small className="block">
-        {farmer?`${wardLabel(farmer.ward,lang)}${farmer.tole?` · ${farmer.tole}`:''}`:'—'}
-        {farmer?.phone?<> · <a className="phone-link" href={`tel:${farmer.phone}`}>{farmer.phone}</a></>:null}
-       </small>
+    const farmerTel=buildTelHref(farmer?.phone)
+    const cleanNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
+    const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+    return <article className={'follow-up-card request-card request-card-compact'+(pendingReview?' request-card-flagged':'')} key={req.id}>
+     <div className="req-compact-head">
+      <div className="req-farmer-identity">
+       <b>{fifoPos&&<span className="fifo-badge">#{fifoPos}</span>}{displayName(farmer,lang)}</b>
+       {farmer&&<small className="req-ward-inline">{wardLabel(farmer.ward,lang)}{farmer.tole?` · ${farmer.tole}`:''}</small>}
       </div>
       <span className={'status '+statusClass}>{statusText}</span>
      </div>
 
-     <p>
-      <b>{t(req.serviceType)}</b>
-      {req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}
-      {req.animalTag?` · ${req.animalTag}`:''}
-      {' · '}<small>{req.requestedDate} {new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>
-     </p>
-     {req.notes&&<p>{req.notes}</p>}
+     <div className="req-contact-row">
+      <span className="req-service-inline">
+       <b>{t(req.serviceType)}</b>
+       {req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}
+       {req.animalTag?` · ${req.animalTag}`:''}
+       <small> · {timeStr}</small>
+      </span>
+      {farmerTel&&farmer?.phone&&<a className="call-action-pill" href={farmerTel} aria-label={tr(`किसानलाई फोन गर्नुहोस् ${farmer.phone}`,`Call farmer ${farmer.phone}`)}>
+       <PhoneCall size={13}/> <span>{farmer.phone}</span>
+      </a>}
+     </div>
+     {cleanNote&&<p className="req-compact-note">{cleanNote}</p>}
 
      {/* TECHNICIAN ACTIONS: Accept OR Assigned OR Completed */}
-     {req.status==='pending'&&<div className="inline-actions">
-      <button type="button" className="primary" disabled={acceptingId===req.id} onClick={()=>void handleAccept(req)}>
-       <Check size={18}/> {acceptingId===req.id?tr('स्वीकार हुँदैछ…','Accepting…'):tr('स्वीकार गर्नुहोस्','Accept')}
+     {req.status==='pending'&&<div className="inline-actions req-compact-actions">
+      <button type="button" className="primary compact" disabled={acceptingId===req.id} onClick={()=>void handleAccept(req)}>
+       <Check size={16}/> {acceptingId===req.id?tr('स्वीकार हुँदैछ…','Accepting…'):tr('स्वीकार गर्नुहोस्','Accept')}
+      </button>
+      <button type="button" className="text-button" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
+       <MapPin size={14}/> {showTechMap?tr('नक्सा लुकाउनुहोस्','Hide map'):tr('नक्सा','Map')}
       </button>
      </div>}
 
-     {assignedToOther&&<div className="inline-actions">
+     {assignedToOther&&<div className="inline-actions req-compact-actions">
       <span className="assigned-locked-badge" role="status" aria-label={tr('जिम्मा लिइएको','Assigned')}>
-       <Lock size={16}/> <UserCheck size={17}/> {tr('जिम्मा लिइएको','Assigned')}{(acceptedBy?` · ${displayName(acceptedBy,lang)}`:req.acceptedByName?` · ${req.acceptedByName}`:'')}
+       <Lock size={14}/> <UserCheck size={15}/> {tr('जिम्मा लिइएको','Assigned')}{(acceptedBy?` · ${displayName(acceptedBy,lang)}`:req.acceptedByName?` · ${req.acceptedByName}`:'')}
       </span>
      </div>}
 
@@ -845,15 +872,21 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
        />
       </label>
       {noteErr&&<p className="field-error" role="alert">{noteErr}</p>}
-      <button
-       type="button"
-       className="primary full"
-       disabled={checkingId===req.id}
-       onClick={()=>void handleComplete(req)}
-      >
-       <SquareCheck size={20}/>
-       <span>{checkingId===req.id?tr('प्रक्रिया हुँदैछ…','Submitting…'):tr('सम्पन्न भयो','Completed')}</span>
-      </button>
+      <div className="inline-actions req-compact-actions full">
+       <button
+        type="button"
+        className="primary"
+        style={{flex:1}}
+        disabled={checkingId===req.id}
+        onClick={()=>void handleComplete(req)}
+       >
+        <SquareCheck size={18}/>
+        <span>{checkingId===req.id?tr('प्रक्रिया हुँदैछ…','Submitting…'):tr('सम्पन्न भयो','Completed')}</span>
+       </button>
+       <button type="button" className="secondary compact" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
+        <MapPin size={14}/> {showTechMap?tr('लुकाउनुहोस्','Hide'):tr('नक्सा','Map')}
+       </button>
+      </div>
      </div>}
 
      {blocked&&req.status!=='completed'&&<div className="security-alert-box" role="alert">
@@ -864,19 +897,18 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
      </div>}
 
      {req.status==='completed'&&<div className={approved?'verified-complete-box':'flagged-complete-box'}>
-      <div className={approved?'verified-note':'flagged-note'}>
-       {approved?<CircleCheck size={18}/>:<TriangleAlert size={18}/>}
-       <span>{approved?tr('स्वीकृत भयो','Approved'):rejected?tr('प्रशासनबाट अस्वीकृत','Rejected'):tr('प्रशासनको स्वीकृति बाँकी','Pending admin approval')}</span>
+      <div className="row-between">
+       <div className={approved?'verified-note':'flagged-note'}>
+        {approved?<CircleCheck size={16}/>:<TriangleAlert size={16}/>}
+        <span>{approved?tr('स्वीकृत भयो','Approved'):rejected?tr('अस्वीकृत','Rejected'):tr('प्रशासन जाँचमा','Pending admin approval')}</span>
+       </div>
+       <button type="button" className="text-button" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
+        <MapPin size={13}/> {showTechMap?tr('लुकाउनुहोस्','Hide'):tr('नक्सा','Map')}
+       </button>
       </div>
       {req.completionProblemNote&&<p className="problem-note-line"><b>{tr('टिपोट','Note')}:</b> {req.completionProblemNote}</p>}
       {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
      </div>}
-
-     <div className="inline-actions">
-      <button type="button" className="text-button" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
-       <MapPin size={15}/> {showTechMap?tr('नक्सा लुकाउनुहोस्','Hide map'):tr('नक्सा हेर्नुहोस्','View map')}
-      </button>
-     </div>
      {showTechMap&&<MapPreview
       lat={req.applicantLocation.lat}
       lng={req.applicantLocation.lng}
@@ -884,7 +916,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       primaryLabel={tr('अनुरोध स्थान','Request location')}
       secondary={secondary}
       distanceLabel={distanceLabel}
-      height={200}
+      height={190}
      />}
     </article>
    })}

@@ -328,7 +328,10 @@ begin
     'permittedRadiusMeters',c.permitted_radius_m,
     'acceptedByUserId',c.accepted_by,'acceptedAt',c.accepted_at,
     'acceptedByName',(select nullif(trim(p.full_name),'') from public.profiles p where p.id=c.accepted_by),
+    'acceptedByPhone',(select nullif(trim(p.phone),'') from public.profiles p where p.id=c.accepted_by),
     'completedByUserId',c.completed_by,'completedAt',c.completed_at,
+    'completedByName',(select nullif(trim(p.full_name),'') from public.profiles p where p.id=c.completed_by),
+    'completedByPhone',(select nullif(trim(p.phone),'') from public.profiles p where p.id=c.completed_by),
     'completionLocation',case when me.role<>'farmer' and c.completion_lat is not null then
        jsonb_build_object('lat',c.completion_lat,'lng',c.completion_lng,'accuracy',c.completion_accuracy_m) end,
     'completionDistanceMeters',c.completion_distance_m,'completionLocationStatus',c.completion_location_status,

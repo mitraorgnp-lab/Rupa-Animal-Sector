@@ -1,7 +1,7 @@
 import React,{lazy,Suspense,useEffect,useState} from 'react'
 import {Home,FileText,UserPlus,UserRound,LayoutDashboard,ClipboardCheck,Users,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,PhoneCall,UserCheck,CalendarClock,Download} from 'lucide-react'
 import {StoreProvider,useApp,displayName,id as newId} from './ui/store'
-import {LanguageSwitch,Modal,SyncBar} from './ui/common'
+import {HeaderSyncControl,LanguageSwitch,Modal,SyncBar} from './ui/common'
 import {FieldScreen} from './ui/FieldScreen'
 import {AdminScreen} from './ui/AdminScreen'
 import {FarmerScreen} from './ui/FarmerScreen'
@@ -107,14 +107,17 @@ function Shell(){
  const wardScope=admin?tr('वडा १–७','Wards 1–7'):profile?.wards?.length?`${tr('वडा','Ward')} ${profile.wards.join(', ')}`:''
  return <div className={'app '+(admin?'admin-app':'field-app')}>
  <header className="topbar">
-  <div className="brand-lockup">
-   {admin&&<button className="icon-button menu-toggle" aria-label={t('menu')} onClick={()=>{if(window.innerWidth<900)setDrawer(!drawer);else setCollapsed(!collapsed)}}><Menu/></button>}
-   <img src="/rupa-logo.png" alt={tr('रूपा गाउँपालिकाको लोगो','Rupa Rural Municipality logo')}/>
-   <div>
-    <span className="civic-kicker">{tr('कास्की · गण्डकी प्रदेश','Kaski · Gandaki Province')}</span>
-    <strong>{t('brand')}</strong>
-    <small>{t('subtitle')}</small>
+  <div className="topbar-brand-row">
+   <div className="brand-lockup">
+    {admin&&<button className="icon-button menu-toggle" aria-label={t('menu')} onClick={()=>{if(window.innerWidth<900)setDrawer(!drawer);else setCollapsed(!collapsed)}}><Menu/></button>}
+    <img src="/rupa-logo.png" alt={tr('रूपा गाउँपालिकाको लोगो','Rupa Rural Municipality logo')}/>
+    <div>
+     <span className="civic-kicker">{tr('कास्की · गण्डकी प्रदेश','Kaski · Gandaki Province')}</span>
+     <strong>{t('brand')}</strong>
+     <small>{t('subtitle')}</small>
+    </div>
    </div>
+   <HeaderSyncControl/>
   </div>
   <div className="header-actions">
    {profile&&<div className={'role-context-pill role-'+expectedRole}>

@@ -210,10 +210,19 @@ test('atomic Ward 1 first-accept lock prevents consecutive acceptance and shows 
  assert.equal((await snapshot()).technicianRequests.find(r=>r.id===req1).status,'pending')
 
  // Tech 1 clicks Accept first -> succeeds atomically
+ await db.exec('reset role')
+ await db.query("update public.profiles set phone='9856011122' where id=$1",[tech1])
  await login(tech1)
  const firstAccept=(await db.query('select public.accept_technician_request($1) as res',[req1])).rows[0].res
  assert.equal(firstAccept.ok,true)
  assert.equal(firstAccept.acceptedByUserId,tech1)
+
+ // Farmer immediately receives assigned technician's name and clickable phone number in snapshot
+ await login(farmer)
+ const farmerView=(await snapshot()).technicianRequests.find(r=>r.id===req1)
+ assert.equal(farmerView.status,'accepted')
+ assert.equal(farmerView.acceptedByName,'Ram Tech')
+ assert.equal(farmerView.acceptedByPhone,'9856011122')
 
  // Tech 2 clicks Accept consecutively -> BLOCKED with already_assigned!
  await login(tech2)

@@ -5,7 +5,9 @@ import {
  MAX_HOUSE_AREA_RADIUS_METERS,
  MIN_HOUSE_AREA_RADIUS_METERS,
  acceptTechnicianRequest,
+ buildTelHref,
  clampHouseRadius,
+ cleanRequestDisplayNote,
  completeTechnicianRequest,
  createTechnicianRequest,
  distanceMeters,
@@ -170,4 +172,15 @@ test('acceptance range is always fixed at +-100 m',()=>{
 
  assert.equal(verifyCompletionLocation(farmerHouse,within100m).allowed,true)
  assert.equal(verifyCompletionLocation(farmerHouse,outside100m).allowed,false)
+})
+
+test('cleanRequestDisplayNote removes repeated service prefixes and buildTelHref formats dialer links',()=>{
+ assert.equal(cleanRequestDisplayNote('Artificial insemination:'),'')
+ assert.equal(cleanRequestDisplayNote('Artificial insemination:   '),'')
+ assert.equal(cleanRequestDisplayNote('Artificial insemination: Buffalo in heat since morning'),'Buffalo in heat since morning')
+ assert.equal(cleanRequestDisplayNote('कृत्रिम गर्भधान:'),'')
+ assert.equal(cleanRequestDisplayNote('कृत्रिम गर्भधान: गाई बालीमा छ'),'गाई बालीमा छ')
+ assert.equal(cleanRequestDisplayNote('High fever and low feed'),'High fever and low feed')
+ assert.equal(buildTelHref('98560-22001'),'tel:9856022001')
+ assert.equal(buildTelHref(''),'')
 })

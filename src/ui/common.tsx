@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react'
-import {X,Wifi,WifiOff,ListChecks} from 'lucide-react'
+import {X,Wifi,WifiOff,ListChecks,RefreshCw} from 'lucide-react'
 import {useApp} from './store'
 import type {LogStatus} from '../data/records'
 import type {Change} from '../lib/workspaceChanges'
@@ -28,7 +28,7 @@ function changeLabel(kind:Change['kind'],lang:'ne'|'en'):string{
  }
  return map[kind][lang==='ne'?0:1]
 }
-export function SyncBar(){
+export function HeaderSyncControl(){
  const {online,t,lang,shared}=useApp()
  const [showQueue,setShowQueue]=useState(false)
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
@@ -36,17 +36,30 @@ export function SyncBar(){
   const syncedText=shared.lastSyncedAt
    ?new Date(shared.lastSyncedAt).toLocaleTimeString(lang==='ne'?'ne-NP':'en-GB',{timeZone:'Asia/Kathmandu',hour:'2-digit',minute:'2-digit'})
    :null
-  return <><div className="sync-bar shared-sync">
-   <span role="status">
-    <span className={'connection-pill '+(online?'connected':'disconnected')}>{online?<Wifi size={16}/>:<WifiOff size={16}/>}{t(online?'online':'offline')}</span>
-    {' · '}{tr('साझा कार्यक्षेत्र','Shared workspace')}
-    {syncedText&&` · ${tr('अन्तिम सिङ्क','Last sync')} ${syncedText}`}
-    {' · '}{shared.pending} {tr('पठाउन बाँकी','pending sync')}
-   </span>
-   <button className="secondary compact" disabled={shared.busy||!online} onClick={shared.refresh}>{shared.busy?'…':t('sync')}</button>
-   {(shared.pending>0||shared.error)&&<button type="button" className="secondary compact" onClick={()=>setShowQueue(true)}><ListChecks size={15}/> {tr('सूची','Queue')} ({shared.pending})</button>}
-   {shared.pending>0&&shared.error&&<button type="button" className="danger compact" disabled={shared.busy||!online} onClick={shared.discard}>{tr('असफल हटाउनुहोस्','Discard failed')}</button>}
-   {shared.error&&<span className="workspace-error" role="alert">{shared.error}</span>}
+  return <><div className="header-sync-mini" role="status" aria-label={tr('सिङ्क स्थिति','Sync status')}>
+   <div className="header-sync-top">
+    <span className={'mini-conn-pill '+(online?'connected':'disconnected')}>
+     {online?<Wifi size={11}/>:<WifiOff size={11}/>}
+     <span>{t(online?'online':'offline')}</span>
+    </span>
+    <button
+     type="button"
+     className="mini-sync-btn"
+     disabled={shared.busy||!online}
+     onClick={shared.refresh}
+     title={t('sync')}
+    >
+     <RefreshCw size={11} className={shared.busy?'spin':''}/>
+     <span>{shared.busy?'…':t('sync')}</span>
+    </button>
+   </div>
+   <div className="header-sync-meta">
+    {syncedText&&<span>{syncedText}</span>}
+    {shared.pending>0&&<button type="button" className="mini-queue-link" onClick={()=>setShowQueue(true)}>
+     <ListChecks size={11}/> {shared.pending}
+    </button>}
+    {shared.error&&shared.pending===0&&<button type="button" className="mini-queue-link mini-queue-err" onClick={()=>setShowQueue(true)}>!</button>}
+   </div>
   </div>
   {showQueue&&<Modal title={tr('अफलाइन सिङ्क सूची','Offline sync queue')} onClose={()=>setShowQueue(false)}>
    <div className="detail-list">
@@ -69,7 +82,22 @@ export function SyncBar(){
    </div>
   </Modal>}</>
  }
- return <div className="sync-bar"><span className={'connection-pill '+(online?'connected':'disconnected')}>{online?<Wifi size={16}/>:<WifiOff size={16}/>} {t(online?'online':'offline')}</span><span>{lang==='ne'?'स्थानीय कार्यक्षेत्र · साझा डाटाबेस जोडिएको छैन':'Local workspace · shared database not connected'}</span></div>
+ return <div className="header-sync-mini" role="status">
+  <span className={'mini-conn-pill '+(online?'connected':'disconnected')}>
+   {online?<Wifi size={11}/>:<WifiOff size={11}/>}
+   <span>{t(online?'online':'offline')}</span>
+  </span>
+  <span className="header-sync-meta">{lang==='ne'?'स्थानीय':'Demo'}</span>
+ </div>
+}
+export function SyncBar(){
+ const {online,lang,shared}=useApp()
+ const tr=(ne:string,en:string)=>lang==='ne'?ne:en
+ if(!shared?.error)return null
+ return <div className="sync-bar sync-error-strip" role="alert">
+  <span className="workspace-error">{shared.error}</span>
+  {shared.pending>0&&<button type="button" className="danger compact" disabled={shared.busy||!online} onClick={shared.discard}>{tr('असफल हटाउनुहोस्','Discard failed')}</button>}
+ </div>
 }
 export function Heading({title,action}:{title:Word;action?:React.ReactNode}){const {t}=useApp();return <div className="page-heading"><div><span className="eyebrow">{t('brand')}</span><h1>{t(title)}</h1></div>{action}</div>}
 export function Empty(){const {t}=useApp();return <p className="empty">{t('noData')}</p>}
