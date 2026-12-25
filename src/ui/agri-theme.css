@@ -44,11 +44,11 @@ button,.file-button{
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #16794b;outline-offset:2px}
 
 input,select,textarea{
- min-height:40px;
+ min-height:42px;
  border:1px solid var(--line-strong);
  border-radius:var(--radius-sm);
- padding:.46rem .74rem;
- font-size:.9rem;
+ padding:.5rem .78rem;
+ font-size:.96rem;
  background:#ffffff;
  color:var(--navy);
  box-shadow:none;
@@ -56,18 +56,18 @@ input,select,textarea{
 }
 input:hover:not(:disabled),select:hover:not(:disabled),textarea:hover:not(:disabled){border-color:#aebdb5}
 input:focus,select:focus,textarea:focus{outline:none;background:#ffffff;border-color:#16794b;box-shadow:0 0 0 3px rgba(22,121,75,.12)}
-textarea{min-height:84px}
+textarea{width:100%;height:88px;min-height:88px;max-height:88px;resize:none;line-height:1.45}
 fieldset{border:1px solid var(--line);border-radius:var(--radius-md);padding:.85rem;background:var(--surface-soft)}
 legend{font-weight:700;font-size:.86rem;color:#1e3a2d;padding:0 .35rem}
 
 .chips{gap:.42rem;margin:.55rem 0}
 .chip{
- height:32px;
- min-height:32px;
- padding:0 .72rem;
- font-size:.8rem;
+ height:34px;
+ min-height:34px;
+ padding:0 .78rem;
+ font-size:.86rem;
  font-weight:600;
- line-height:1;
+ line-height:1.25;
  border:1px solid var(--line-strong);
  background:#ffffff;
  color:#364940;
@@ -86,12 +86,12 @@ legend{font-weight:700;font-size:.86rem;color:#1e3a2d;padding:0 .35rem}
  padding:1rem 1.15rem;
  box-shadow:var(--shadow-sm);
 }
-h2{font-size:1.05rem;font-weight:700;letter-spacing:-.01em;margin:0 0 .55rem;color:#12241c}
-h3{font-size:.96rem;font-weight:700;color:#183025}
+h2{font-size:1.12rem;font-weight:700;letter-spacing:-.01em;margin:0 0 .55rem;color:#12241c}
+h3{font-size:1.02rem;font-weight:700;color:#183025}
 .page-heading{margin:0 0 .9rem}
-.page-heading h1{font-size:clamp(1.35rem,2.2vw,1.68rem);font-weight:750;letter-spacing:-.02em;margin:.1rem 0}
-.eyebrow{font-size:.73rem;font-weight:700;letter-spacing:.03em;color:#16794b;text-transform:uppercase}
-.chart-caption{font-size:.82rem;color:var(--muted);margin:.4rem 0 0;line-height:1.48}
+.page-heading h1{font-size:clamp(1.38rem,2.2vw,1.72rem);font-weight:750;letter-spacing:-.02em;margin:.1rem 0}
+.eyebrow{font-size:.76rem;font-weight:700;letter-spacing:.03em;color:#16794b;text-transform:uppercase}
+.chart-caption{font-size:.88rem;color:var(--muted);margin:.4rem 0 0;line-height:1.48}
 
 /* Slim frosted top navigation bar */
 .topbar{
@@ -356,7 +356,7 @@ tbody tr:hover{background:#f8fbf9}
 .dashboard-table th,.dashboard-table td{padding:.54rem .72rem;font-size:.83rem}
 
 /* Status pills */
-.status{display:inline-flex;align-items:center;border-radius:99px;padding:.18rem .6rem;font-size:.74rem;font-weight:700;border:1px solid transparent;line-height:1.3}
+.status{display:inline-flex;align-items:center;border-radius:99px;padding:.2rem .66rem;font-size:.8rem;font-weight:700;border:1px solid transparent;line-height:1.3}
 .status.pending{background:#fff8e1;color:#92400e;border-color:#f6d98e}
 .status.approved{background:#ecfdf5;color:#115e38;border-color:#b2e4c7}
 .status.rejected{background:#fef2f2;color:#991b1b;border-color:#f5c2c2}
@@ -547,16 +547,16 @@ tbody tr:hover{background:#f8fbf9}
 @media(max-width:560px){
  .admin-kpis{grid-template-columns:1fr}
  .field-app .kpi-grid.tech-kpis,.tech-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.52rem}
- .tech-kpis .kpi{padding:.68rem .72rem;min-height:94px;gap:.16rem;border-radius:12px}
- .tech-kpis .kpi svg{width:16px;height:16px;padding:.34rem;border-radius:8px}
- .tech-kpis .kpi small{font-size:.73rem}
- .tech-kpis .kpi strong{font-size:1.18rem}
- .tech-kpis .kpi-link-foot{font-size:.69rem;padding-top:.28rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .tech-kpis .kpi{padding:.72rem .76rem;min-height:98px;gap:.18rem;border-radius:12px}
+ .tech-kpis .kpi svg{width:17px;height:17px;padding:.34rem;border-radius:8px}
+ .tech-kpis .kpi small{font-size:.8rem}
+ .tech-kpis .kpi strong{font-size:1.28rem}
+ .tech-kpis .kpi-link-foot{font-size:.76rem;padding-top:.3rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 .tech-banner-compact{padding:.62rem .8rem;gap:.38rem}
 .tech-period-toolbar{margin-top:.22rem;padding-top:.45rem}
 .tech-period-toolbar .admin-period-chips{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.tech-period-toolbar .admin-period-chips .chip{justify-content:center;padding:0 .28rem;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tech-period-toolbar .admin-period-chips .chip{justify-content:center;padding:0 .26rem;font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Panel Headers */
 .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.55rem .9rem;flex-wrap:wrap;margin-bottom:.68rem}
@@ -772,8 +772,8 @@ tbody tr:hover{background:#f8fbf9}
 .farmer-stat-strip .stat-meadow{background:#f2faf5;border-color:#c9e8d5}
 .farmer-stat-strip .stat-sky{background:#f2f8fd;border-color:#c9e1f6}
 .farmer-stat-strip .stat-amber{background:#fffaf0;border-color:#f2deb0}
-.farmer-stat-strip strong{display:inline-block;font-size:.94rem;font-weight:750;color:#111d18;line-height:1.25}
-.farmer-stat-strip small{color:#4a5e54;font-size:.71rem;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.farmer-stat-strip strong{display:inline-block;font-size:1rem;font-weight:750;color:#111d18;line-height:1.25}
+.farmer-stat-strip small{color:#4a5e54;font-size:.78rem;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .farmer-animal-grid .animal-card{gap:.4rem;background:#ffffff;border:1px solid var(--line)}
 .animal-tag-pill{display:inline-flex;align-items:center;gap:.35rem;font-weight:750;color:#143e2b;font-size:.96rem}
 .species-chip{background:#e7f5ed;color:#135a38;border-radius:99px;padding:.15rem .56rem;font-weight:700;font-size:.74rem}
@@ -873,9 +873,9 @@ tbody tr:hover{background:#f8fbf9}
  .role-banner-actions button{width:100%}
  .role-context-pill span,.role-context-pill small{display:none}
  .farmer-stat-strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:.32rem}
- .farmer-stat-compact div{height:30px;padding:0 .24rem;gap:.22rem}
- .farmer-stat-compact strong{font-size:.9rem}
- .farmer-stat-compact small{font-size:.67rem}
+ .farmer-stat-compact div{height:32px;padding:0 .24rem;gap:.24rem}
+ .farmer-stat-compact strong{font-size:.98rem}
+ .farmer-stat-compact small{font-size:.76rem}
  .role-banner{padding:.58rem .72rem;border-radius:12px}
  .role-banner h1{font-size:1rem}
  .role-banner-eyebrow{font-size:.66rem;padding:.18rem .5rem}
