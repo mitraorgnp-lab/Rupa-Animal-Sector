@@ -149,6 +149,7 @@ export function validateFarmerCallForm(input:{
  serviceType:ServiceType
  animalSpecies?:AnimalSpecies
  animalTag?:string
+ allowTemporaryAnimal?:boolean
  notes?:string
  extraServiceLabels?:string[]
 }):FarmerCallFormValidationResult{
