@@ -48,9 +48,10 @@ export function HeaderSyncControl(){
      disabled={shared.busy||!online}
      onClick={shared.refresh}
      title={t('sync')}
+     aria-label={t('sync')}
     >
      <RefreshCw size={11} className={shared.busy?'spin':''}/>
-     <span>{shared.busy?'…':t('sync')}</span>
+     <span>{shared.busy?'…':tr('सिङ्क','Sync')}</span>
     </button>
    </div>
    <div className="header-sync-meta">

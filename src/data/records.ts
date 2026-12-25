@@ -6,6 +6,9 @@ export function wardLabel(n:number,lang:'ne'|'en'){
  const names:Record<number,string>={1:'फल्याङ्कोट',2:'थुम्की',7:'रामकोट'}
  return lang==='ne'?'वडा '+String(n).replace(/[0-9]/g,d=>'०१२३४५६७८९'[Number(d)])+(names[n]?' · '+names[n]:''):'Ward '+n
 }
+export function shortWardLabel(n:number,lang:'ne'|'en'){
+ return lang==='ne'?'वडा '+String(n).replace(/[0-9]/g,d=>'०१२३४५६७८९'[Number(d)]):'Ward '+n
+}
 export function feedbackLabel(value:string,lang:'ne'|'en'){
  const labels:Record<string,[string,string]>={completed:['सम्पन्न','Completed'],follow_up:['पुनः भ्रमण आवश्यक','Follow-up needed'],not_completed:['सम्पन्न भएन','Not completed']}
  return labels[value]?.[lang==='ne'?0:1]||'—'

@@ -1,7 +1,7 @@
 import {Beef,CalendarDays,ClipboardList,MapPin,PhoneCall,UserRound} from 'lucide-react'
 import {Status,Empty} from './common'
 import {useApp,displayName} from './store'
-import {localDate,wardLabel} from '../data/records'
+import {localDate,shortWardLabel,wardLabel} from '../data/records'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {AiDateSummary} from './AiDateSummary'
 import {ProbableHistoryPanel} from './ProbableHistoryPanel'
@@ -23,11 +23,11 @@ export function FarmerScreen(){
   <section className="role-banner farmer-banner farmer-banner-compact">
    <div className="farmer-compact-head">
     <h1>{tr('नमस्ते','Hello')}{farmer?` · ${displayName(farmer,lang)}`:''}</h1>
-    {farmer&&<span className="meta-pill-ward"><MapPin size={13}/> {wardLabel(farmer.ward,lang)}{farmer.tole?` · ${farmer.tole}`:''}</span>}
+    {farmer&&<span className="meta-pill-ward"><MapPin size={12}/> <span>{shortWardLabel(farmer.ward,lang)}{farmer.tole?` · ${farmer.tole}`:''}</span></span>}
    </div>
    <div className="farmer-compact-sub">
-    <span className="meta-pill-date"><CalendarDays size={13}/> {formatBilingualDate(localDate(),lang)}</span>
-    {farmer?.phone&&<span className="meta-pill-phone"><PhoneCall size={13}/> {farmer.phone}</span>}
+    <span className="meta-pill-date"><CalendarDays size={12}/> <span>{formatBilingualDate(localDate(),lang)}</span></span>
+    {farmer?.phone&&<span className="meta-pill-phone"><PhoneCall size={12}/> <span>{farmer.phone}</span></span>}
    </div>
    <div className="farmer-stat-strip farmer-stat-compact">
     <div className="stat-meadow"><strong>{animalList.length}</strong><small>{tr('पशु','Animals')}</small></div>

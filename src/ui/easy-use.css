@@ -6,13 +6,13 @@
 .easy-choice:hover{background:#edf7f1;border-color:#98cfb0}
 .easy-choice:active{transform:scale(.98)}
 .easy-choice.selected{border:1.5px solid #146c43;background:#e8f5ee;color:#0f4029;box-shadow:0 0 0 3px rgba(20,108,67,.12)}
-.service-picker-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:.58rem}
-.service-choice-card{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:.42rem;min-height:98px;padding:.68rem .5rem;background:var(--surface,#ffffff);border:1px solid var(--line,#e3e8e5);border-radius:12px;color:#18241f;font-size:.82rem;font-weight:650;line-height:1.24;box-shadow:var(--shadow-xs,0 1px 2px rgba(17,29,24,.04));cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:background-color .14s ease,border-color .14s ease,box-shadow .14s ease,transform .12s ease}
+.service-picker-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:.54rem}
+.service-choice-card{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:.34rem;height:108px;min-height:108px;max-height:108px;padding:.58rem .42rem;background:var(--surface,#ffffff);border:1px solid var(--line,#e3e8e5);border-radius:12px;color:#18241f;font-size:.8rem;font-weight:650;line-height:1.2;box-shadow:var(--shadow-xs,0 1px 2px rgba(17,29,24,.04));cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:background-color .14s ease,border-color .14s ease,box-shadow .14s ease,transform .12s ease}
 .service-choice-card:hover{background:#f2f8f4;border-color:#98cfb0}
 .service-choice-card:active{transform:scale(.97)}
 .service-choice-card.selected{background:#e8f5ee;border:1.5px solid #146c43;color:#0f3e27;box-shadow:0 2px 8px rgba(20,108,67,.12)}
-.service-choice-card .service-art{width:48px;height:48px;object-fit:contain;pointer-events:none;flex-shrink:0}
-.service-choice-card span{display:block;pointer-events:none}
+.service-choice-card .service-art{width:46px;height:46px;object-fit:contain;pointer-events:none;flex-shrink:0}
+.service-choice-card span{display:flex;align-items:center;justify-content:center;height:34px;line-height:1.2;overflow:hidden;pointer-events:none}
 .service-check-badge{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:50%;background:#146c43;color:#ffffff;display:grid;place-items:center;box-shadow:0 1px 3px rgba(15,62,39,.22)}
 .assigned-locked-badge{display:inline-flex;align-items:center;gap:.4rem;min-height:38px;padding:.46rem .9rem;border-radius:9px;background:#fff8e6;border:1px solid #f2d68a;color:#78350f;font-weight:700;font-size:.86rem;cursor:not-allowed}
 .easy-wizard label,.easy-wizard input,.easy-wizard select{min-width:0}
@@ -34,14 +34,14 @@
 .call-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.78rem;margin-top:.65rem}
 .call-form>*{min-width:0}
 .selected-service-chip{display:inline-flex;align-items:center;background:#e8f5ee;color:#115e38;border:1px solid #b2e4c7;border-radius:99px;padding:.1rem .55rem;font-size:.74rem;font-weight:700}
-.field-label{display:block;font-weight:650;font-size:.86rem;margin-bottom:.35rem;color:#1e2f27}
+.field-label{display:block;font-weight:650;font-size:.84rem;height:20px;line-height:20px;margin-bottom:.32rem;color:#1e2f27;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .location-capture-box{border:1px solid #cce3d4;border-left:3px solid #146c43;background:#f2f8f4;border-radius:12px;padding:.78rem .88rem;display:grid;gap:.55rem}
 .location-capture-box .row-between{flex-wrap:wrap;gap:.5rem}
 .location-capture-box .row-between b{display:inline-flex;align-items:center;gap:.38rem;color:#143e2b;font-size:.88rem}
 .location-capture-box .row-between b svg{flex-shrink:0;color:#146c43}
 .location-capture-box .row-between button{white-space:nowrap;flex-shrink:0}
 .call-panel .row-between{flex-wrap:wrap;gap:.45rem}
-.call-panel h2{display:inline-flex;align-items:center;gap:.42rem;margin:0}
+.call-panel h2{display:inline-flex;align-items:center;gap:.42rem;margin:0;height:26px;line-height:26px;white-space:nowrap}
 .location-meta{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;font-size:.84rem;color:#1d4a36;margin:.2rem 0}
 .range-pill{display:inline-flex;align-items:center;gap:.28rem;background:#fff8e6;color:#8c4a06;border:1px solid #f2d68a;border-radius:99px;padding:.18rem .62rem;font-size:.78rem;font-weight:700}
 .request-history{margin-top:.72rem;padding-top:.65rem;border-top:1px solid var(--line,#e3e8e5)}
@@ -168,5 +168,5 @@
 .balance-paid strong{color:#14532d}
 @keyframes wardAlertPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(217,119,6,.42)}50%{transform:scale(1.05);box-shadow:0 0 0 7px rgba(217,119,6,0)}}
 @media(max-width:720px){.admin-req-split,.probable-range-grid{grid-template-columns:1fr}}
-@media(max-width:520px){.easy-wizard button,.follow-up-card button,.workspace-start button,.farmer-quick-actions button,.verify-tick-btn,.warning-btn,.assigned-locked-badge,.ward-8-options .chip{min-height:42px}.wizard-actions button{flex:1}.easy-choices,.service-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.service-choice-card{min-height:98px;padding:.65rem .45rem;font-size:.8rem}.service-choice-card .service-art{width:44px;height:44px}.easy-wizard .photo-input{display:grid}.farmer-quick-actions button{flex:1}.tick-complete-area button{width:100%}.location-capture-box .row-between button{width:100%}}
+@media(max-width:520px){.easy-wizard button,.follow-up-card button,.workspace-start button,.farmer-quick-actions button,.verify-tick-btn,.warning-btn,.assigned-locked-badge,.ward-8-options .chip{min-height:42px}.wizard-actions button{flex:1}.easy-choices,.service-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}.service-choice-card{height:106px;min-height:106px;max-height:106px;padding:.54rem .38rem;font-size:.78rem}.service-choice-card .service-art{width:44px;height:44px}.service-choice-card span{height:34px}.easy-wizard .photo-input{display:grid}.farmer-quick-actions button{flex:1}.tick-complete-area button{width:100%}.location-capture-box .row-between button{width:100%}}
 @media(prefers-reduced-motion:reduce){.easy-wizard *,.easy-secondary *,.follow-up-card *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

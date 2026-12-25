@@ -120,16 +120,18 @@ function Shell(){
    <HeaderSyncControl/>
   </div>
   <div className="header-actions">
-   {profile&&<div className={'role-context-pill role-'+expectedRole}>
+   {profile?<div className={'role-context-pill role-'+expectedRole}>
     <b>{roleLabel}</b>
     <span>{displayName(profile,lang)}</span>
     {wardScope&&<small><MapPin size={12}/>{wardScope}</small>}
-   </div>}
+   </div>:<span aria-hidden="true"/>}
    <LanguageSwitch/>
-   {!standalone&&<button className="secondary compact" onClick={()=>void handleInstallClick()} title={tr('कम्प्युटर वा मोबाइलमा एप इन्स्टल गर्नुहोस्','Install app on Windows / Mobile')}>
-    <Download size={16}/><span>{t('install')}</span>
-   </button>}
-   <button className="secondary compact" onClick={shared?shared.signOut:()=>navigate('/start')}><UserRound size={17}/><span>{shared?t('logout'):tr('कार्यक्षेत्र बदल्नुहोस्','Switch role')}</span></button>
+   <div className="header-right-btns">
+    {!standalone&&<button className="secondary compact header-install-btn" onClick={()=>void handleInstallClick()} title={tr('कम्प्युटर वा मोबाइलमा एप इन्स्टल गर्नुहोस्','Install app on Windows / Mobile')}>
+     <Download size={15}/><span>{tr('इन्स्टल','Install')}</span>
+    </button>}
+    <button className="secondary compact header-auth-btn" onClick={shared?shared.signOut:()=>navigate('/start')} title={shared?t('logout'):tr('कार्यक्षेत्र बदल्नुहोस्','Switch role')}><UserRound size={15}/><span>{shared?tr('लगआउट','Log out'):tr('भूमिका','Switch')}</span></button>
+   </div>
   </div>
  </header>
  <SyncBar/>

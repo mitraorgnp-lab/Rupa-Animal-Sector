@@ -62,10 +62,12 @@ legend{font-weight:700;font-size:.86rem;color:#1e3a2d;padding:0 .35rem}
 
 .chips{gap:.42rem;margin:.55rem 0}
 .chip{
+ height:32px;
  min-height:32px;
- padding:.26rem .72rem;
+ padding:0 .72rem;
  font-size:.8rem;
  font-weight:600;
+ line-height:1;
  border:1px solid var(--line-strong);
  background:#ffffff;
  color:#364940;
@@ -106,48 +108,60 @@ h3{font-size:.96rem;font-weight:700;color:#183025}
  display:flex;
  align-items:center;
  justify-content:space-between;
- gap:.65rem;
+ gap:.45rem;
  min-width:0;
  flex:1 1 auto;
+ height:42px;
 }
-.brand-lockup{gap:.55rem;min-width:0}
-.brand-lockup img{width:38px;height:38px;flex-shrink:0;border:1px solid var(--line);padding:1px}
-.topbar .civic-kicker{display:block;font-size:.64rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#16794b;line-height:1.15}
-.brand-lockup strong{font-size:clamp(.92rem,1.5vw,1.06rem);font-weight:750;letter-spacing:-.01em;color:#11291e;height:1.28em;line-height:1.28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brand-lockup small{font-size:.72rem;color:var(--muted);height:1.22em;line-height:1.22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-lockup{gap:.48rem;min-width:0;flex:1 1 auto;overflow:hidden}
+.brand-lockup>div{min-width:0;overflow:hidden}
+.brand-lockup img{width:36px;height:36px;flex-shrink:0;border:1px solid var(--line);padding:1px}
+.topbar .civic-kicker{display:block;font-size:.62rem;font-weight:700;letter-spacing:.035em;text-transform:uppercase;color:#16794b;height:12px;line-height:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-lockup strong{font-size:.9rem;font-weight:750;letter-spacing:-.01em;color:#11291e;height:19px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-lockup small{font-size:.7rem;color:var(--muted);height:15px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* Compact header-integrated sync status (Online + Last sync + Sync now) */
+/* Compact header-integrated sync status (Fixed X/Y width across EN & NE) */
 .header-sync-mini{
  display:flex;
  flex-direction:column;
  align-items:flex-end;
- gap:.16rem;
+ justify-content:center;
+ gap:2px;
  flex-shrink:0;
+ width:126px;
+ height:38px;
 }
 .header-sync-top{
  display:inline-flex;
  align-items:center;
- gap:.26rem;
+ justify-content:flex-end;
+ gap:4px;
+ width:100%;
 }
 .mini-conn-pill{
  display:inline-flex;
  align-items:center;
- gap:.22rem;
- height:20px;
- padding:0 .42rem;
+ justify-content:center;
+ gap:3px;
+ width:62px;
+ height:21px;
+ padding:0 5px;
  border-radius:99px;
  font-size:.66rem;
  font-weight:700;
  line-height:1;
  white-space:nowrap;
+ overflow:hidden;
 }
 .mini-sync-btn{
  display:inline-flex;
  align-items:center;
- gap:.22rem;
- min-height:20px;
- height:20px;
- padding:0 .42rem;
+ justify-content:center;
+ gap:3px;
+ width:58px;
+ min-height:21px;
+ height:21px;
+ padding:0 5px;
  border-radius:99px;
  font-size:.66rem;
  font-weight:700;
@@ -156,18 +170,22 @@ h3{font-size:.96rem;font-weight:700;color:#183025}
  color:#145332;
  border:1px solid #c5dfd0;
  white-space:nowrap;
+ overflow:hidden;
 }
 .mini-sync-btn:hover:not(:disabled){background:#e2f2e9;border-color:#98cfb0}
+.mini-sync-btn svg,.mini-conn-pill svg{flex-shrink:0}
 .mini-sync-btn svg.spin{animation:spinIcon .9s linear infinite}
 @keyframes spinIcon{to{transform:rotate(360deg)}}
 .header-sync-meta{
  display:inline-flex;
  align-items:center;
+ justify-content:flex-end;
  gap:.28rem;
- font-size:.66rem;
+ height:13px;
+ font-size:.65rem;
  font-weight:600;
  color:var(--muted);
- line-height:1;
+ line-height:13px;
  font-variant-numeric:tabular-nums;
 }
 .mini-queue-link{
@@ -193,7 +211,23 @@ h3{font-size:.96rem;font-weight:700;color:#183025}
  justify-content:space-between;
 }
 
-.header-actions{flex-shrink:0;gap:.5rem}
+.header-actions{flex-shrink:0;gap:.45rem}
+.header-right-btns{display:inline-flex;align-items:center;gap:.36rem;flex-shrink:0}
+.header-right-btns>button.secondary{
+ width:96px;
+ height:32px;
+ min-height:32px;
+ justify-content:center;
+ padding:0 .45rem;
+ font-size:.76rem;
+ line-height:1.35;
+ border-radius:8px;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+.header-right-btns>button.secondary svg{flex-shrink:0}
+.header-right-btns>button.secondary span{overflow:hidden;text-overflow:ellipsis}
 .role-context-pill{
  height:32px;
  display:inline-flex;
@@ -709,24 +743,25 @@ tbody tr:hover{background:#f8fbf9}
 .recent-req-main>small{font-size:.73rem;color:var(--muted)}
 .recent-req-side{flex-shrink:0}
 
-/* Farmer minimal compact banner & inline stats */
-.farmer-banner-compact{padding:.68rem .85rem;gap:.42rem}
-.farmer-compact-head{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
-.farmer-compact-head h1{font-size:clamp(1.06rem,1.8vw,1.3rem);line-height:1.22;min-height:auto!important;margin:0;color:#11241b}
-.farmer-compact-sub{display:flex;align-items:center;justify-content:space-between;gap:.38rem;flex-wrap:wrap}
-.meta-pill-ward,.meta-pill-date,.meta-pill-phone{display:inline-flex;align-items:center;gap:.26rem;border-radius:99px;padding:.15rem .54rem;font-size:.74rem;font-weight:650;line-height:1.25;white-space:nowrap}
-.meta-pill-ward{background:#fff8e6;border:1px solid #f2d68a;color:#8c4a06}
-.meta-pill-date{background:#eff6ff;border:1px solid #cde0f7;color:#17528c}
-.meta-pill-phone{background:#edf7f1;border:1px solid #c6e4d2;color:#135a38}
-.farmer-stat-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;border-top:1px solid #ede4c8;padding-top:.55rem;width:100%;min-width:0}
-.farmer-stat-strip div{background:#ffffff;border:1px solid var(--line);border-radius:10px;padding:.45rem .58rem;min-width:0;overflow:hidden}
-.farmer-stat-compact div{display:flex;align-items:baseline;justify-content:center;gap:.32rem;padding:.34rem .45rem}
+/* Farmer minimal compact banner & inline stats (Fixed heights across EN & NE) */
+.farmer-banner-compact{padding:.62rem .8rem;gap:.38rem}
+.farmer-compact-head{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:nowrap;height:28px;min-width:0}
+.farmer-compact-head h1{font-size:clamp(1.0rem,1.7vw,1.22rem);height:26px;line-height:26px;min-height:26px!important;margin:0;color:#11241b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}
+.farmer-compact-sub{display:flex;align-items:center;justify-content:space-between;gap:.35rem;flex-wrap:nowrap;height:25px;min-width:0}
+.meta-pill-ward,.meta-pill-date,.meta-pill-phone{display:inline-flex;align-items:center;gap:.24rem;height:24px;border-radius:99px;padding:0 .5rem;font-size:.72rem;font-weight:650;line-height:1;white-space:nowrap;overflow:hidden;min-width:0}
+.meta-pill-ward svg,.meta-pill-date svg,.meta-pill-phone svg{flex-shrink:0}
+.meta-pill-ward span,.meta-pill-date span,.meta-pill-phone span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta-pill-ward{background:#fff8e6;border:1px solid #f2d68a;color:#8c4a06;flex-shrink:0;max-width:48%}
+.meta-pill-date{background:#eff6ff;border:1px solid #cde0f7;color:#17528c;flex:0 1 auto}
+.meta-pill-phone{background:#edf7f1;border:1px solid #c6e4d2;color:#135a38;flex-shrink:0}
+.farmer-stat-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.42rem;border-top:1px solid #ede4c8;padding-top:.48rem;width:100%;min-width:0}
+.farmer-stat-strip div{background:#ffffff;border:1px solid var(--line);border-radius:9px;min-width:0;overflow:hidden}
+.farmer-stat-compact div{display:flex;align-items:center;justify-content:center;gap:.28rem;height:31px;padding:0 .32rem}
 .farmer-stat-strip .stat-meadow{background:#f2faf5;border-color:#c9e8d5}
 .farmer-stat-strip .stat-sky{background:#f2f8fd;border-color:#c9e1f6}
 .farmer-stat-strip .stat-amber{background:#fffaf0;border-color:#f2deb0}
-.farmer-stat-strip strong{display:block;font-size:1.12rem;font-weight:750;color:#111d18;line-height:1.1}
-.farmer-stat-compact strong{font-size:.98rem}
-.farmer-stat-strip small{color:#4a5e54;font-size:.73rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.farmer-stat-strip strong{display:inline-block;font-size:.94rem;font-weight:750;color:#111d18;line-height:1.25}
+.farmer-stat-strip small{color:#4a5e54;font-size:.71rem;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .farmer-animal-grid .animal-card{gap:.4rem;background:#ffffff;border:1px solid var(--line)}
 .animal-tag-pill{display:inline-flex;align-items:center;gap:.35rem;font-weight:750;color:#143e2b;font-size:.96rem}
 .species-chip{background:#e7f5ed;color:#135a38;border-radius:99px;padding:.15rem .56rem;font-weight:700;font-size:.74rem}
@@ -802,12 +837,19 @@ tbody tr:hover{background:#f8fbf9}
  .strap-alerts{justify-content:flex-start}
 }
 @media(max-width:650px){
- .topbar{flex-wrap:wrap;padding:.45rem .72rem;gap:.38rem}
- .topbar-brand-row{width:100%}
- .header-actions{width:100%;justify-content:space-between;gap:.35rem}
+ .topbar{flex-wrap:wrap;padding:.42rem .7rem;gap:.38rem}
+ .topbar-brand-row{width:100%;height:40px}
+ .header-actions{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%;height:34px;gap:.3rem}
+ .header-actions>.role-context-pill{justify-self:start;width:72px;height:32px;padding:0;justify-content:center}
+ .header-actions>.role-context-pill b{width:64px;min-width:64px;padding:.14rem 0;font-size:.72rem}
+ .header-actions>.language-switch{justify-self:center}
+ .header-actions>.header-right-btns{justify-self:end;gap:.26rem}
+ .header-right-btns>button.secondary{width:auto;min-width:74px;max-width:96px;height:32px;min-height:32px;padding:0 .5rem;font-size:.74rem}
+ .header-right-btns>button.header-install-btn{min-width:34px;padding:0 .42rem}
+ .header-right-btns>button.header-install-btn span{display:none}
  .brand-lockup img{width:34px;height:34px}
- .brand-lockup strong{font-size:.9rem}
- .brand-lockup small{font-size:.69rem}
+ .brand-lockup strong{font-size:.82rem;height:18px;line-height:18px}
+ .brand-lockup small{font-size:.65rem;height:14px;line-height:14px}
  .agri-hero,.hero-compact{grid-template-columns:1fr;padding:1rem;border-radius:13px}
  .hero-copy{gap:.45rem}
  .hero-visual,.hero-compact .hero-visual{height:clamp(150px,44vw,220px)}
@@ -819,14 +861,14 @@ tbody tr:hover{background:#f8fbf9}
  .role-banner-actions button{width:100%}
  .role-context-pill span,.role-context-pill small{display:none}
  .farmer-stat-strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:.32rem}
- .farmer-stat-compact div{padding:.3rem .28rem;gap:.24rem}
- .farmer-stat-compact strong{font-size:.92rem}
- .farmer-stat-compact small{font-size:.68rem;line-height:1.2}
- .role-banner{padding:.65rem .75rem;border-radius:12px}
- .role-banner h1{min-height:auto;font-size:1.04rem}
+ .farmer-stat-compact div{height:30px;padding:0 .24rem;gap:.22rem}
+ .farmer-stat-compact strong{font-size:.9rem}
+ .farmer-stat-compact small{font-size:.67rem}
+ .role-banner{padding:.58rem .72rem;border-radius:12px}
+ .role-banner h1{font-size:1rem}
  .role-banner-eyebrow{font-size:.66rem;padding:.18rem .5rem}
- .farmer-dashboard-stack,.tech-dashboard-stack{gap:.65rem}
- .content{padding:.68rem .72rem}
+ .farmer-dashboard-stack,.tech-dashboard-stack{gap:.62rem}
+ .content{padding:.65rem .7rem}
 }
 @media(max-width:520px){
  button,.file-button{min-height:42px}
@@ -851,9 +893,9 @@ tbody tr:hover{background:#f8fbf9}
 }
 
 /* ==========================================================================
-   Nepali Devanagari Optical Readability Boost (:root[lang="ne"])
+   Nepali Devanagari Optical Readability — Strictly Zero Layout Shift!
+   All box heights, line-heights & control widths stay 100% locked across EN/NE.
    ========================================================================== */
-:root[lang="ne"] body{font-size:1.05rem;line-height:1.6}
 :root[lang="ne"] h1,
 :root[lang="ne"] h2,
 :root[lang="ne"] h3,
@@ -864,46 +906,8 @@ tbody tr:hover{background:#f8fbf9}
 :root[lang="ne"] .role-banner-eyebrow,
 :root[lang="ne"] .role-context-pill b,
 :root[lang="ne"] button{letter-spacing:0!important}
-:root[lang="ne"] .topbar .civic-kicker{font-size:.78rem}
-:root[lang="ne"] .brand-lockup strong{font-size:clamp(1.06rem,1.9vw,1.26rem)}
-:root[lang="ne"] .brand-lockup small{font-size:.84rem}
-:root[lang="ne"] .sync-bar{font-size:.88rem}
-:root[lang="ne"] .connection-pill{font-size:.84rem}
-:root[lang="ne"] .header-actions>button.secondary{font-size:.86rem}
-:root[lang="ne"] .role-context-pill{font-size:.84rem}
-:root[lang="ne"] .role-context-pill b{font-size:.8rem}
-:root[lang="ne"] .admin-sidebar button{font-size:.94rem}
-:root[lang="ne"] .admin-sidebar .collapse-button{font-size:.88rem}
-:root[lang="ne"] .bottom-nav button span{font-size:.82rem}
-:root[lang="ne"] .admin-strap h1{font-size:clamp(1.2rem,1.7vw,1.42rem)}
-:root[lang="ne"] .strap-sub{font-size:.88rem}
-:root[lang="ne"] .role-meta-pills span{font-size:.84rem}
-:root[lang="ne"] .strap-alert-link{font-size:.82rem}
-:root[lang="ne"] .kpi small,
-:root[lang="ne"] .kpi-link small{font-size:.86rem;line-height:1.32}
-:root[lang="ne"] .kpi-link-foot{font-size:.82rem}
-:root[lang="ne"] .farmer-stat-strip small{font-size:.86rem}
-:root[lang="ne"] .chip,
-:root[lang="ne"] .status{font-size:.84rem}
-:root[lang="ne"] th{font-size:.84rem;text-transform:none}
-:root[lang="ne"] td{font-size:.94rem}
-:root[lang="ne"] .chart-caption,
-:root[lang="ne"] .location-meta,
-:root[lang="ne"] .problem-note-line,
-:root[lang="ne"] .answered-location{font-size:.9rem;line-height:1.54}
-:root[lang="ne"] input,
-:root[lang="ne"] select,
-:root[lang="ne"] textarea{font-size:.96rem}
-:root[lang="ne"] label,
-:root[lang="ne"] .field-label{font-size:.9rem}
-:root[lang="ne"] .ward-chart-row>span:first-child{font-size:.9rem}
-:root[lang="ne"] .language-switch button{font-size:.86rem}
-:root[lang="ne"] .attention-pill,
-:root[lang="ne"] .admin-period-chips .chip,
-:root[lang="ne"] .admin-quick-actions button{font-size:.84rem;letter-spacing:0}
-:root[lang="ne"] .ward-inspector-cell small,
-:root[lang="ne"] .health-mini-box small,
-:root[lang="ne"] .trend-inspector-metrics,
-:root[lang="ne"] .service-legend-btn,
-:root[lang="ne"] .status-chip-btn,
-:root[lang="ne"] .chart-legend-row{font-size:.82rem}
+:root[lang="ne"] .admin-sidebar button{font-size:.9rem}
+:root[lang="ne"] .bottom-nav button span{font-size:.76rem}
+:root[lang="ne"] th{text-transform:none}
+:root[lang="ne"] td{font-size:.88rem}
+:root[lang="ne"] .language-switch button{font-size:.82rem}
