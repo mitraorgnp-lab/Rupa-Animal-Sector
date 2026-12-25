@@ -1,5 +1,5 @@
-import {useMemo,useState} from 'react'
-import {ArrowLeft,PawPrint,Plus,X} from 'lucide-react'
+import {useMemo,useRef,useState} from 'react'
+import {PawPrint,Plus,X} from 'lucide-react'
 import {serviceTypes,type AnimalSpecies,type ServiceType} from '../data/records'
 import {
  addCustomAnimalToLivestockCounts,
@@ -28,8 +28,8 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
  const [customAnimal,setCustomAnimal]=useState('')
  const [choosingOther,setChoosingOther]=useState(false)
  const [service,setService]=useState<ServiceType|''>('')
+ const callPanelRef=useRef<HTMLDivElement>(null)
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
- const reset=()=>{setAnimal('');setCustomAnimal('');setChoosingOther(false);setService('')}
  const cleanedCustom=animal==='other'?normalizeCustomAnimalName(customAnimal):''
  const chosenAnimalLabel=animal==='other'
   ?(cleanedCustom||tr('अन्य पशु','Other animal'))
@@ -69,26 +69,15 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   if(choosingOther&&normalizeCustomAnimalName(customAnimal)){
    saveCustomAnimal(customAnimal)
   }
+  const wasEmpty=!service
   setService(type)
+  if(wasEmpty){
+   requestAnimationFrame(()=>callPanelRef.current?.scrollIntoView({behavior:'smooth',block:'nearest'}))
+  }
  }
 
- if(service&&animal){
-  return <section className="farmer-explorer-result">
-   <div className="farmer-explorer-breadcrumb">
-    <span>{chosenAnimalLabel}</span><span>›</span><span>{t(service)}</span>
-    <button type="button" className="text-button" onClick={reset}><ArrowLeft size={15}/>{tr('विकल्प परिवर्तन गर्नुहोस्','Change choices')}</button>
-   </div>
-   <FarmerCallPanel
-    farmerId={farmerId}
-    initialServiceType={service}
-    initialAnimalSpecies={animal}
-    initialCustomAnimalName={cleanedCustom}
-    hideServiceChoices
-    hideSpeciesChoices
-   />
-  </section>
- }
- return <section className="farmer-service-explorer panel">
+ return <div className="farmer-explorer-result">
+ <section className="farmer-service-explorer panel">
   <div className="farmer-explorer-heading">
    <PawPrint size={21}/>
    <div>
@@ -98,7 +87,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   </div>
   <div className="farmer-tree-progress">
    <span className={animal?'done':''}>1. {animal?`${chosenAnimalLabel} ✓`:tr('पशु','Animal')}</span>
-   <span className={service?'done':''}>2. {tr('सेवा','Service')}{service?' ✓':''}</span>
+   <span className={service?'done':''}>2. {service?`${t(service)} ✓`:tr('सेवा','Service')}</span>
   </div>
   <section className="farmer-tree-panel">
    <h3>{tr('कुन पशुको लागि सेवा चाहिएको हो?','Which animal needs service?')}</h3>
@@ -169,4 +158,15 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
    </div>
   </section>}
  </section>
+ {animal&&service&&<div ref={callPanelRef}>
+  <FarmerCallPanel
+   farmerId={farmerId}
+   initialServiceType={service}
+   initialAnimalSpecies={animal}
+   initialCustomAnimalName={cleanedCustom}
+   hideServiceChoices
+   hideSpeciesChoices
+  />
+ </div>}
+ </div>
 }

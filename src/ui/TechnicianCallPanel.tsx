@@ -64,14 +64,19 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
  const [error,setError]=useState('')
 
  useEffect(()=>{
-  if(initialServiceType)setServiceType(initialServiceType)
+  if(initialServiceType){
+   setServiceType(initialServiceType)
+   setSelectedIssue('')
+   setError('')
+  }
  },[initialServiceType])
  useEffect(()=>{
   if(initialAnimalSpecies)setAnimalSpecies(initialAnimalSpecies)
- },[initialAnimalSpecies])
- useEffect(()=>{
   setCustomAnimalName(initialCustomAnimalName||'')
- },[initialCustomAnimalName])
+  setAnimalTag('')
+  setAnimalSource('temporary')
+  setError('')
+ },[initialAnimalSpecies,initialCustomAnimalName])
 
  const issueOptions:Record<ServiceType,{ne:string;en:string}[]>={
   ai:[{ne:'कृत्रिम गर्भाधान गराउनु छ',en:'Artificial insemination needed'},{ne:'गर्भाधानबारे सल्लाह चाहियो',en:'Need breeding advice'}],
