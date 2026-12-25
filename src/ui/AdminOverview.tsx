@@ -209,7 +209,7 @@ export function AdminOverview({
     </div>
    </div>
    <div className="admin-toolbar">
-    <div className="chips admin-period-chips" role="group" aria-label={tr('ड्यासबोर्ड अवधि','Dashboard period')}>
+    <div className="admin-period-chips" role="group" aria-label={tr('ड्यासबोर्ड अवधि','Dashboard period')}>
      {periodChoices.map(choice=><button
       type="button"
       key={choice.key}
