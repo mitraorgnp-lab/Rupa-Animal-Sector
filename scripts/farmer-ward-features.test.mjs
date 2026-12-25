@@ -1,10 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+ animalDisplayLabel,
+ extractCustomAnimalTypes,
  getWardFarmersForTechnician,
  getWardTechniciansForFarmer,
  initialLivestockCountsForFarmer,
+ livestockDisplayEntries,
  livestockSpeciesBreakdown,
+ normalizeCustomAnimalName,
  normalizeLivestockCounts,
  totalLivestockHeadcount
 } from '../src/lib/farmerLivestock.ts'
@@ -81,4 +85,54 @@ test('ward farmer list repeats shared-ward farmers across multiple technicians a
  // Farmer f1 in Ward 1 sees ONLY Bikash
  const ward1Techs=getWardTechniciansForFarmer(farmers[0],users)
  assert.deepEqual(ward1Techs.map(t=>t.id),['t1'])
+})
+
+test('custom animal helpers normalize names, deduplicate, and display Dog like Cow and Buffalo',()=>{
+ assert.equal(normalizeCustomAnimalName('  dog  '),'Dog')
+ assert.equal(normalizeCustomAnimalName('  golden   dog '),'Golden dog')
+ assert.equal(normalizeCustomAnimalName('कुकुर'),'कुकुर')
+ assert.equal(normalizeCustomAnimalName('   '),'')
+ assert.equal(normalizeCustomAnimalName(null),'')
+
+ const farmer={
+  id:'f-dog',name:'Ram',nameNe:'राम',phone:'9846011099',ward:1,tole:'Simpani',
+  animals:['C-1','D-1','D-2'],
+  animalDetails:[
+   {tag:'C-1',species:'cow',breed:'Jersey'},
+   {tag:'D-1',species:'other',breed:'dog'},
+   {tag:'D-2',species:'other',breed:'Dog'}
+  ],
+  livestockCounts:{cow:1,buffalo:2,goat:0,other:3,otherNote:'Dog 2, Pig 1'}
+ }
+
+ assert.deepEqual(extractCustomAnimalTypes(farmer),['Dog','Pig'])
+ assert.equal(animalDisplayLabel({species:'cow',breed:'Jersey'},'en'),'Cow')
+ assert.equal(animalDisplayLabel({species:'buffalo'},'ne'),'भैंसी')
+ assert.equal(animalDisplayLabel({species:'other',breed:'dog'},'en'),'Dog')
+ assert.equal(animalDisplayLabel({species:'other',breed:''},'en'),'Other')
+ assert.equal(animalDisplayLabel({species:'other',breed:''},'ne'),'अन्य')
+
+ assert.deepEqual(livestockDisplayEntries(farmer),[
+  {key:'cow',species:'cow',count:1},
+  {key:'buffalo',species:'buffalo',count:2},
+  {key:'custom:dog',species:'other',count:2,customName:'Dog'},
+  {key:'custom:pig',species:'other',count:1,customName:'Pig'}
+ ])
+
+ // Custom animal from otherNote only when other > 0; ignored when other === 0
+ const noteOnlyFarmer={
+  id:'f-note',name:'Sita',nameNe:'सीता',phone:'9846011098',ward:2,tole:'Thumki',
+  animals:[],
+  animalDetails:[],
+  livestockCounts:{cow:0,buffalo:1,goat:0,other:2,otherNote:'Dog'}
+ }
+ assert.deepEqual(extractCustomAnimalTypes(noteOnlyFarmer),['Dog'])
+ assert.deepEqual(livestockDisplayEntries(noteOnlyFarmer),[
+  {key:'buffalo',species:'buffalo',count:1},
+  {key:'custom:dog',species:'other',count:1,customName:'Dog'},
+  {key:'other',species:'other',count:1}
+ ])
+
+ const zeroOtherFarmer={...noteOnlyFarmer,livestockCounts:{cow:0,buffalo:1,goat:0,other:0,otherNote:'Dog'}}
+ assert.deepEqual(extractCustomAnimalTypes(zeroOtherFarmer),[])
 })

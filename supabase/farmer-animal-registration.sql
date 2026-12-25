@@ -3,10 +3,12 @@ alter table public.animals add column if not exists registration_method text not
 alter table public.animals add column if not exists registration_consent_at timestamptz;
 alter table public.animals add column if not exists registration_actor uuid references public.profiles(id);
 -- The system generates the permanent animal registry code; no tag number needs to be typed.
+drop function if exists public.register_farmer_animal(uuid,public.animal_species,boolean);
 create or replace function public.register_farmer_animal(
  p_farmer_id uuid,
  p_species public.animal_species,
- p_farmer_consent boolean default false
+ p_farmer_consent boolean default false,
+ p_custom_name text default null
 ) returns uuid
 language plpgsql security definer set search_path='' as $$
 declare
@@ -14,6 +16,7 @@ declare
  farm public.farmers;
  animal_id uuid;
  generated_code text;
+ clean_name text := nullif(left(trim(coalesce(p_custom_name,'')),60),'');
 begin
  if auth.uid() is null or p_farmer_consent is not true then
   raise exception 'Explicit farmer consent required';
@@ -31,13 +34,15 @@ begin
   raise exception 'Registration not permitted';
  end if;
  generated_code:='RPA-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
- insert into public.animals(farmer_id,tag_no,species,species_pending,registration_method,registration_consent_at,registration_actor)
- values(p_farmer_id,generated_code,p_species,false,
+ insert into public.animals(farmer_id,tag_no,species,breed,species_pending,registration_method,registration_consent_at,registration_actor)
+ values(p_farmer_id,generated_code,p_species,
+  case when p_species='other' then clean_name else null end,
+  false,
   case me.role when 'farmer' then 'farmer_self' when 'technician' then 'technician_assisted' else 'admin_assisted' end,
   now(),me.id)
  returning id into animal_id;
  return animal_id;
 end;
 $$;
-revoke all on function public.register_farmer_animal(uuid,public.animal_species,boolean) from public,anon;
-grant execute on function public.register_farmer_animal(uuid,public.animal_species,boolean) to authenticated;
+revoke all on function public.register_farmer_animal(uuid,public.animal_species,boolean,text) from public,anon;
+grant execute on function public.register_farmer_animal(uuid,public.animal_species,boolean,text) to authenticated;

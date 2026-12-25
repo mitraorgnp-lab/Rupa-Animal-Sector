@@ -69,6 +69,102 @@ export function livestockSpeciesBreakdown(farmer?:Farmer|null):{species:AnimalSp
  return list.filter(([,count])=>count>0).map(([species,count])=>({species,count}))
 }
 
+export function normalizeCustomAnimalName(raw?:string|null):string{
+ if(typeof raw!=='string')return ''
+ const cleaned=raw.trim().replace(/\s+/g,' ').slice(0,60)
+ if(!cleaned)return ''
+ return /^[a-z]/.test(cleaned)?cleaned[0].toUpperCase()+cleaned.slice(1):cleaned
+}
+
+export function extractCustomAnimalTypes(farmer?:Farmer|null):string[]{
+ const seen=new Set<string>()
+ const result:string[]=[]
+ const add=(raw?:string|null)=>{
+  const name=normalizeCustomAnimalName(raw)
+  if(!name)return
+  const key=name.toLowerCase()
+  if(seen.has(key))return
+  seen.add(key)
+  result.push(name)
+ }
+ if(farmer?.animalDetails?.length){
+  for(const item of farmer.animalDetails){
+   if(item.species==='other')add(item.breed)
+  }
+ }
+ const note=farmer?.livestockCounts?.otherNote
+ if((farmer?.livestockCounts?.other||0)>0&&typeof note==='string'&&note.trim()){
+  for(const part of note.split(/[,/&;\n]+/)){
+   const stripped=part.replace(/^[\d०-९\s.:-]+|[\d०-९\s.:-]+$/g,'').trim()
+   add(stripped)
+  }
+ }
+ return result
+}
+
+export function animalDisplayLabel(
+ animal:{species?:AnimalSpecies;breed?:string|null},
+ lang:'ne'|'en'
+):string{
+ if(animal.species==='other'){
+  const custom=normalizeCustomAnimalName(animal.breed)
+  if(custom)return custom
+ }
+ const sp=animal.species
+ if(sp==='cow')return lang==='ne'?'गाई':'Cow'
+ if(sp==='buffalo')return lang==='ne'?'भैंसी':'Buffalo'
+ if(sp==='goat')return lang==='ne'?'बाख्रा':'Goat'
+ return lang==='ne'?'अन्य':'Other'
+}
+
+export function livestockDisplayEntries(
+ farmer?:Farmer|null
+):{key:string;species:AnimalSpecies;count:number;customName?:string}[]{
+ const counts=initialLivestockCountsForFarmer(farmer)
+ const entries:{key:string;species:AnimalSpecies;count:number;customName?:string}[]=[]
+ for(const sp of ['cow','buffalo','goat'] as const){
+  if(counts[sp]>0)entries.push({key:sp,species:sp,count:counts[sp]})
+ }
+ const customCounts=new Map<string,{name:string;count:number}>()
+ let registeredCustomTotal=0
+ if(farmer?.animalDetails?.length){
+  for(const item of farmer.animalDetails){
+   if(item.species!=='other')continue
+   const name=normalizeCustomAnimalName(item.breed)
+   if(!name)continue
+   const key=name.toLowerCase()
+   const prev=customCounts.get(key)
+   if(prev)prev.count++
+   else customCounts.set(key,{name,count:1})
+   registeredCustomTotal++
+  }
+ }
+ const note=farmer?.livestockCounts?.otherNote
+ let extraCountBudget=Math.max(0,counts.other-registeredCustomTotal)
+ if(counts.other>0&&typeof note==='string'&&note.trim()){
+  for(const part of note.split(/[,/&;\n]+/)){
+   const stripped=part.replace(/^[\d०-९\s.:-]+|[\d०-९\s.:-]+$/g,'').trim()
+   const name=normalizeCustomAnimalName(stripped)
+   if(!name)continue
+   const key=name.toLowerCase()
+   if(customCounts.has(key))continue
+   const count=extraCountBudget>0?1:1
+   customCounts.set(key,{name,count})
+   if(extraCountBudget>0)extraCountBudget--
+  }
+ }
+ let emittedCustomTotal=0
+ for(const [key,info] of customCounts.entries()){
+  entries.push({key:'custom:'+key,species:'other',count:info.count,customName:info.name})
+  emittedCustomTotal+=info.count
+ }
+ const remainingOther=counts.other-emittedCustomTotal
+ if(remainingOther>0){
+  entries.push({key:'other',species:'other',count:remainingOther})
+ }
+ return entries
+}
+
 // A farmer belongs to exactly 1 ward; a technician can cover multiple wards.
 // Farmers in a shared ward appear in every technician assigned to that ward.
 export function getWardFarmersForTechnician(

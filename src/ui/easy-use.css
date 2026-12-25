@@ -276,3 +276,7 @@
 .animal-assisted-register{display:grid;gap:.65rem;padding:.75rem;border:1px solid var(--line,#dce8df);border-radius:12px;background:var(--surface-soft,#f5f8f5)}
 .consent-check{display:flex;align-items:flex-start;gap:.6rem;font-size:.88rem;line-height:1.45}
 .consent-check input{width:20px;height:20px;flex:none;margin-top:.05rem}
+.farmer-extra-service-note{display:grid;gap:.35rem;margin-top:.35rem;font-weight:650;font-size:.9rem;color:#1e2f27}
+.farmer-extra-service-note textarea{width:100%;min-height:78px;resize:vertical;font-size:.94rem;line-height:1.45}
+.farmer-custom-animal-box{display:grid;gap:.65rem;padding:.8rem;border:1px solid var(--line,#dce8df);border-radius:12px;background:var(--surface-soft,#f5f8f5)}
+.farmer-custom-animal-box label{display:grid;gap:.32rem;font-weight:650;font-size:.9rem;color:#1e2f27}

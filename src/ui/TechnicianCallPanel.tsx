@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {BellRing,Check,CircleCheck,CircleX,Lock,MapPin,PhoneCall,RotateCcw,ShieldAlert,ShieldBan,PawPrint,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
 import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
+import {animalDisplayLabel,normalizeCustomAnimalName} from '../lib/farmerLivestock'
 import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 import {
@@ -48,17 +49,29 @@ const SPECIES_OPTIONS:[AnimalSpecies,string,string][]=[
  ['other','अन्य','Other']
 ]
 
-export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecies,hideServiceChoices=false,hideSpeciesChoices=false}:{farmerId:string;initialServiceType?:ServiceType;initialAnimalSpecies?:AnimalSpecies;hideServiceChoices?:boolean;hideSpeciesChoices?:boolean}){
+export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecies,initialCustomAnimalName,hideServiceChoices=false,hideSpeciesChoices=false}:{farmerId:string;initialServiceType?:ServiceType;initialAnimalSpecies?:AnimalSpecies;initialCustomAnimalName?:string;hideServiceChoices?:boolean;hideSpeciesChoices?:boolean}){
  const {state,setState,activeUserId,t,lang,notify}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const farmer=state.farmers.find(f=>f.id===farmerId)
  const [serviceType,setServiceType]=useState<ServiceType>(initialServiceType||'treatment')
  const [animalSpecies,setAnimalSpecies]=useState<AnimalSpecies>(initialAnimalSpecies||'cow')
+ const [customAnimalName,setCustomAnimalName]=useState(initialCustomAnimalName||'')
  const [animalTag,setAnimalTag]=useState('')
  const [animalSource,setAnimalSource]=useState<'registered'|'temporary'>('temporary')
  const [selectedIssue,setSelectedIssue]=useState('')
+ const [extraNote,setExtraNote]=useState('')
  const [submitting,setSubmitting]=useState(false)
  const [error,setError]=useState('')
+
+ useEffect(()=>{
+  if(initialServiceType)setServiceType(initialServiceType)
+ },[initialServiceType])
+ useEffect(()=>{
+  if(initialAnimalSpecies)setAnimalSpecies(initialAnimalSpecies)
+ },[initialAnimalSpecies])
+ useEffect(()=>{
+  setCustomAnimalName(initialCustomAnimalName||'')
+ },[initialCustomAnimalName])
 
  const issueOptions:Record<ServiceType,{ne:string;en:string}[]>={
   ai:[{ne:'कृत्रिम गर्भाधान गराउनु छ',en:'Artificial insemination needed'},{ne:'गर्भाधानबारे सल्लाह चाहियो',en:'Need breeding advice'}],
@@ -72,10 +85,14 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
   const found=SPECIES_OPTIONS.find(([k])=>k===sp)
   return found?(lang==='ne'?found[1]:found[2]):''
  }
+ const activeAnimalLabel=animalSpecies==='other'&&normalizeCustomAnimalName(customAnimalName)
+  ?normalizeCustomAnimalName(customAnimalName)
+  :speciesLabel(animalSpecies)
  function makeRequestNotes(){
   const issue=issueOptions[serviceType].find(item=>item.ne===chosenIssue)
   const issueLabel=issue?(lang==='ne'?issue.ne:issue.en):chosenIssue
-  return `${tr('पशु','Animal')}: ${speciesLabel(animalSpecies)} · ${animalSource==='registered'?tr('दर्ता भएको पशु','Registered animal'):tr('नयाँ / अस्थायी पशु','New / temporary animal')} | ${tr('आवश्यकता','Need')}: ${issueLabel}`
+  const extra=extraNote.trim()
+  return `${tr('पशु','Animal')}: ${activeAnimalLabel} · ${animalSource==='registered'?tr('दर्ता भएको पशु','Registered animal'):tr('नयाँ / अस्थायी पशु','New / temporary animal')} | ${tr('आवश्यकता','Need')}: ${issueLabel}${extra?` | ${tr('थप विवरण','Details')}: ${extra}`:''}`
  }
  function selectService(next:ServiceType){setServiceType(next);setSelectedIssue('');setError('')}
  const myRequests=(state.technicianRequests||[])
@@ -85,7 +102,10 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
  function pickAnimal(tag:string){
   setAnimalSource('registered');setAnimalTag(tag)
   const detail=farmer?.animalDetails?.find(a=>a.tag===tag)
-  if(detail?.species)setAnimalSpecies(detail.species)
+  if(detail?.species){
+   setAnimalSpecies(detail.species)
+   setCustomAnimalName(detail.species==='other'?(detail.breed||''):'')
+  }
  }
  async function submitRequest(e:FormEvent){
   e.preventDefault()
@@ -120,7 +140,7 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
     technicianRequests:[created.request,...(s.technicianRequests||[])]
    }))
    broadcastWorkspaceUpdate('new_request',{requestId:created.request.id,ward:farmer?.ward})
-   setAnimalTag('');setAnimalSource('temporary');setSelectedIssue('')
+   setAnimalTag('');setAnimalSource('temporary');setSelectedIssue('');setExtraNote('')
    notify(tr(`${farmer?wardLabel(farmer.ward,lang):''} का प्राविधिकलाई अनुरोध पठाइयो।`,
     `Request sent to technicians in ${farmer?wardLabel(farmer.ward,lang):'your ward'}.`))
   }finally{setSubmitting(false)}
@@ -185,9 +205,12 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
      </button>
     </div>
     {animalSource==='registered'&&farmer?.animals.length?<div className="farmer-tree-grid">
-     {farmer.animals.map(tag=><button type="button" key={tag} className={'farmer-tree-choice '+(animalTag===tag?'selected':'')} onClick={()=>pickAnimal(tag)}>
-      <PawPrint size={20}/><strong>{tag}</strong><small>{speciesLabel(farmer.animalDetails?.find(a=>a.tag===tag)?.species)}</small>
-     </button>)}
+     {farmer.animals.map(tag=>{
+      const detail=farmer.animalDetails?.find(a=>a.tag===tag)
+      return <button type="button" key={tag} className={'farmer-tree-choice '+(animalTag===tag?'selected':'')} onClick={()=>pickAnimal(tag)}>
+       <PawPrint size={20}/><strong>{tag}</strong><small>{animalDisplayLabel(detail||{species:'other'},lang)}</small>
+      </button>
+     })}
     </div>:null}
    </section>
    <section className="farmer-tree-panel">
@@ -197,8 +220,18 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
       <Check size={18}/><strong>{lang==='ne'?item.ne:item.en}</strong>
      </button>)}
     </div>
+    <label className="farmer-extra-service-note">
+     <span>{tr('थप विवरण लेख्नुहोस् (ऐच्छिक)','Add extra service details (optional)')}</span>
+     <textarea
+      maxLength={300}
+      rows={3}
+      value={extraNote}
+      onChange={e=>setExtraNote(e.target.value)}
+      placeholder={tr('चाहनुहुन्छ भने थप समस्या वा विवरण यहाँ लेख्न सक्नुहुन्छ…','Type any extra symptoms or details here if you wish…')}
+     />
+    </label>
    </section>
-   <p className="chart-caption">{tr('थप केही लेख्नुपर्दैन। तपाईंले छानेका विवरण प्राविधिकलाई पठाइनेछ।','No typing needed. Your selections will be sent to the technician.')}</p>
+   <p className="chart-caption">{tr('छानेका विकल्प पर्याप्त छन् — चाहनुहुन्छ भने माथि थप विवरण पनि लेख्न सक्नुहुन्छ।','Your selections are enough — you can also type extra details above if you wish.')}</p>
    {error&&<p className="reason" role="alert"><ShieldAlert size={17}/> {error}</p>}
    <button className="primary full" type="submit" disabled={submitting}>
     <PhoneCall size={19}/> {submitting?tr('अनुरोध पठाउँदैछ…','Sending request…'):tr('विवरणसहित प्राविधिक बोलाउनुहोस्','Call technicians with details')}
@@ -231,7 +264,7 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
      const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
      return <article className="follow-up-card request-card request-card-compact" key={req.id}>
       <div className="req-compact-head">
-       <b className="req-compact-title">{t(req.serviceType)}{req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}{req.animalTag?` · ${req.animalTag}`:''}</b>
+       <b className="req-compact-title">{t(req.serviceType)}{req.animalSpecies?` · ${(()=>{const matched=req.animalTag?farmer?.animalDetails?.find(a=>a.tag===req.animalTag):undefined;return matched?animalDisplayLabel(matched,lang):speciesLabel(req.animalSpecies)})()}`:''}{req.animalTag?` · ${req.animalTag}`:''}</b>
        <span className={'status '+badgeClass}>{badgeText}</span>
       </div>
       <div className="req-compact-meta">
