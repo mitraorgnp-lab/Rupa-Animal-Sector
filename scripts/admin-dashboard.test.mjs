@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bsMonthRange} from '../src/lib/nepaliDates.ts'
-import {buildAdminDashboardStats,resolveDashboardPeriod} from '../src/lib/adminDashboard.ts'
+import {buildAdminDashboardStats,matchesTechnicianFilter,resolveDashboardPeriod} from '../src/lib/adminDashboard.ts'
 import {buildDemoSeedState} from '../src/lib/demoSeed.ts'
 
 test('resolveDashboardPeriod computes today, current/last BS month, and all-time ranges',()=>{
@@ -166,4 +166,38 @@ test('buildDemoSeedState creates rich valid test data across wards, statuses, ma
  assert.ok(stats.totals.servicesTotal>10)
  assert.deepEqual(stats.totals.uncoveredWards,[7])
  assert.ok(stats.dailyTrend.length>=7)
+})
+
+test('matchesTechnicianFilter searches by ward numbers accurately without phone false positives',()=>{
+ const t1={name:'Bikash Gurung',nameNe:'विकास गुरुङ',email:'b@rupa.np',phone:'9856022001',licenseNumber:'LIC-1',wards:[1,2]}
+ const t2={name:'Asha Poudel',nameNe:'आशा पौडेल',email:'a@rupa.np',phone:'9856022005',licenseNumber:'LIC-5',wards:[5]}
+ const t3={name:'Suman Thapa',nameNe:'सुमन थापा',email:'s@rupa.np',phone:'9846000003',licenseNumber:'LIC-3',wards:[3]}
+ const tAll={name:'Kiran Magar',nameNe:'किरण मगर',email:'k@rupa.np',phone:'9846000099',licenseNumber:'LIC-7',wards:[1,2,3,4,5,6,7]}
+
+ // Pure ward number (EN & NE digits) must NOT false-match t2 whose phone contains '2'
+ assert.equal(matchesTechnicianFilter(t1,'2'),true)
+ assert.equal(matchesTechnicianFilter(t2,'2'),false)
+ assert.equal(matchesTechnicianFilter(t1,'२'),true)
+ assert.equal(matchesTechnicianFilter(t2,'२'),false)
+
+ // Prefixed and multi-ward queries
+ assert.equal(matchesTechnicianFilter(t3,'Ward 3'),true)
+ assert.equal(matchesTechnicianFilter(t1,'Ward 3'),false)
+ assert.equal(matchesTechnicianFilter(t3,'वडा ३'),true)
+ assert.equal(matchesTechnicianFilter(t3,'w3'),true)
+ assert.equal(matchesTechnicianFilter(t1,'1, 3'),true)
+ assert.equal(matchesTechnicianFilter(t3,'1, 3'),true)
+ assert.equal(matchesTechnicianFilter(t2,'1, 3'),false)
+
+ // All-ward keyword matches 7-ward technicians
+ assert.equal(matchesTechnicianFilter(tAll,'all'),true)
+ assert.equal(matchesTechnicianFilter(tAll,'सबै'),true)
+ assert.equal(matchesTechnicianFilter(t2,'सबै'),false)
+
+ // Dropdown wardFilter combined with name/phone search
+ assert.equal(matchesTechnicianFilter(t1,'Bikash','2'),true)
+ assert.equal(matchesTechnicianFilter(t1,'Bikash','5'),false)
+ assert.equal(matchesTechnicianFilter(t2,'9856022005','5'),true)
+ assert.equal(matchesTechnicianFilter(t3,'LIC-3','all'),true)
+ assert.equal(matchesTechnicianFilter(t3,'LIC-3','2'),false)
 })

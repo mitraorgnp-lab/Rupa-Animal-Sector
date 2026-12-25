@@ -1,6 +1,6 @@
 import {serviceTypes,type Farmer,type Log,type ServiceType,type User} from '../data/records.ts'
 import type {LocationSecurityAlert} from './locationIntegrity.ts'
-import {adToBs,recentBsMonths,toNepaliDigits} from './nepaliDates.ts'
+import {adToBs,normalizeDigits,recentBsMonths,toNepaliDigits} from './nepaliDates.ts'
 import {isApprovedRequest,isPendingAdminApproval,type TechnicianRequest} from './technicianRequests.ts'
 
 export type DashboardPeriod='today'|'bs_this_month'|'bs_last_month'|'all'
@@ -362,4 +362,33 @@ export function buildAdminDashboardStats(input:{
   byService,
   technicianRows
  }
+}
+
+const PURE_WARD_QUERY=/^(?:(?:ward|w|वडा)\s*[-:]?\s*)?([1-7])(?:\s*[,/&+\s]\s*(?:(?:ward|w|वडा)\s*[-:]?\s*)?([1-7]))*$/i
+
+export function matchesTechnicianFilter(
+ user:Pick<User,'name'|'nameNe'|'email'|'phone'|'licenseNumber'|'wards'>,
+ query:string,
+ wardFilter='all'
+):boolean{
+ if(wardFilter&&wardFilter!=='all'){
+  const targetWard=Number(wardFilter)
+  if(!user.wards.includes(targetWard))return false
+ }
+ const normalized=normalizeDigits(query||'').trim().toLowerCase()
+ if(!normalized)return true
+ if(PURE_WARD_QUERY.test(normalized)){
+  const wardNums=Array.from(normalized.matchAll(/[1-7]/g),m=>Number(m[0]))
+  return wardNums.some(w=>user.wards.includes(w))
+ }
+ const haystack=normalizeDigits([
+  user.name,
+  user.nameNe,
+  user.email,
+  user.phone,
+  user.licenseNumber,
+  user.wards.length===7?'all सबै 1-7':'',
+  ...user.wards.map(w=>`ward ${w} वडा ${w}`)
+ ].filter(Boolean).join(' ')).toLowerCase()
+ return haystack.includes(normalized)
 }

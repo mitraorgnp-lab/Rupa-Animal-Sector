@@ -26,6 +26,7 @@ import {ServicePhoto} from './ServicePhoto'
 import {LocalCheckouts} from './CheckoutList'
 import {checkoutTime} from '../lib/checkout'
 import {AdminOverview,type QueueOpenOptions} from './AdminOverview'
+import {matchesTechnicianFilter} from '../lib/adminDashboard'
 import {LoadRates} from './LoadRates'
 import {ServiceAnalytics} from './ServiceAnalytics'
 import {ReasonChoices} from './ReasonChoices'
@@ -64,7 +65,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const [payNote,setPayNote]=useState('')
  const [payError,setPayError]=useState('')
  const [approvalWards,setApprovalWards]=useState<Record<string,number[]>>({})
- const [showAddTech,setShowAddTech]=useState(false),[techSearch,setTechSearch]=useState('')
+ const [showAddTech,setShowAddTech]=useState(false),[techSearch,setTechSearch]=useState(''),[techWard,setTechWard]=useState('all')
  const [showAddFarmer,setShowAddFarmer]=useState(false)
  const [search,setSearch]=useState(''),[ward,setWard]=useState('all'),[tole,setTole]=useState(''),[index,setIndex]=useState(0)
  const [tech,setTech]=useState('all'),[type,setType]=useState('all'),[status,setStatus]=useState('all'),[from,setFrom]=useState(''),[to,setTo]=useState('')
@@ -167,7 +168,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  }
  const pendingTechnicians=state.users.filter(u=>u.role==='technician'&&!u.active)
  const techniciansList=state.users.filter(u=>u.role==='technician')
- const filteredTechnicians=techniciansList.filter(u=>[u.name,u.nameNe,u.email,u.phone,u.licenseNumber].join(' ').toLowerCase().includes(techSearch.trim().toLowerCase()))
+ const filteredTechnicians=techniciansList.filter(u=>matchesTechnicianFilter(u,techSearch,techWard))
  const farmerLinkedUserMap=new Map<string,User>()
  for(const u of state.users){
   if(u.role==='farmer'&&u.farmerId)farmerLinkedUserMap.set(u.farmerId,u)
@@ -559,13 +560,19 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   <section className="panel">
    <div className="row-between">
     <h2><UserCheck size={20}/> {tr('सबै दर्ता भएका प्राविधिकहरू','All registered technicians')} ({filteredTechnicians.length})</h2>
-    <input
-     type="search"
-     style={{maxWidth:'280px'}}
-     placeholder={tr('नाम, फोन वा लाइसेन्स खोज्नुहोस्','Search name, phone or license')}
-     value={techSearch}
-     onChange={e=>setTechSearch(e.target.value)}
-    />
+    <div className="inline-actions">
+     <input
+      type="search"
+      style={{width:'365px',maxWidth:'100%'}}
+      placeholder={tr('नाम, फोन, लाइसेन्स वा वडा (१–७) खोज्नुहोस्','Search name, phone, license or ward (1–7)')}
+      value={techSearch}
+      onChange={e=>setTechSearch(e.target.value)}
+     />
+     <select aria-label={t('ward')} style={{width:'auto',minWidth:'128px'}} value={techWard} onChange={e=>setTechWard(e.target.value)}>
+      <option value="all">{t('ward')} · {t('all')}</option>
+      {[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{t('ward')} {n}</option>)}
+     </select>
+    </div>
    </div>
    <div className="table-scroll">
     <table>
