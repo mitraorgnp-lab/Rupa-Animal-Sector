@@ -20,6 +20,7 @@ import {
  formatDistance,
  isApprovedRequest,
  isPendingAdminApproval,
+ partitionAdminRequests,
  reviewCompletedRequest,
  sortRequestsFifo,
  tryAcceptRequestAtomic,
@@ -259,7 +260,8 @@ interface SecurityBlockAttempt {
 }
 
 type TechTab='ward'|'completed_tab'|'history'
-type AdminTab='all'|'pending_approval'|'pending'|'accepted'|'approved'
+type AdminTab='all'|'pending_group'|'completed_group'
+type AdminSubFilter='all'|'waiting'|'assigned'|'pending_approval'|'approved'|'rejected'
 
 export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenService?:(request:TechnicianRequest)=>void}){
  const {state,setState,activeUserId,t,lang,notify,shared,client}=useApp()
@@ -303,6 +305,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
 
  const [techTab,setTechTab]=useState<TechTab>(()=>myAccepted.length>0?'completed_tab':'ward')
  const [adminTab,setAdminTab]=useState<AdminTab>('all')
+ const [adminSubFilter,setAdminSubFilter]=useState<AdminSubFilter>('all')
  const [checkingId,setCheckingId]=useState<string|null>(null)
  const [acceptingId,setAcceptingId]=useState<string|null>(null)
  const acceptLockRef=useRef<Set<string>>(new Set())
@@ -318,14 +321,24 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   }
  },[mode,myAccepted.length,techTab])
 
- const pendingApprovalCount=allRequests.filter(r=>isPendingAdminApproval(r)).length
- const openWaitingCount=allRequests.filter(r=>r.status==='pending').length
- const assignedCount=allRequests.filter(r=>r.status==='accepted').length
- const approvedCount=allRequests.filter(r=>isApprovedRequest(r)).length
+ const adminBuckets=partitionAdminRequests(allRequests)
+ const pendingApprovalCount=adminBuckets.counts.pendingApproval
 
  const fifoOrderMap=new Map<string,number>()
  const fifoPool=mode==='technician'?pendingInMyWardsFifo:sortRequestsFifo(allRequests.filter(r=>r.status==='pending'))
  fifoPool.forEach((r,idx)=>fifoOrderMap.set(r.id,idx+1))
+
+ const visiblePending=adminBuckets.pending.filter(r=>{
+  if(adminSubFilter==='waiting')return r.status==='pending'
+  if(adminSubFilter==='assigned')return r.status==='accepted'
+  return true
+ })
+ const visibleCompleted=adminBuckets.completed.filter(r=>{
+  if(adminSubFilter==='pending_approval')return isPendingAdminApproval(r)
+  if(adminSubFilter==='approved')return isApprovedRequest(r)
+  if(adminSubFilter==='rejected')return r.approvalStatus==='rejected'
+  return true
+ })
 
  const visible=(()=>{
   if(mode==='technician'){
@@ -333,21 +346,15 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    if(techTab==='history')return myHistory.slice().sort((a,b)=>(b.completedAt||b.requestedAt).localeCompare(a.completedAt||a.requestedAt))
    return wardQueue
   }
-  const filtered=allRequests.filter(r=>{
-   if(adminTab==='all')return true
-   if(adminTab==='pending_approval')return isPendingAdminApproval(r)
-   if(adminTab==='pending')return r.status==='pending'
-   if(adminTab==='accepted')return r.status==='accepted'
-   return isApprovedRequest(r)
-  })
-  return filtered.slice().sort((a,b)=>{
-   const rank=(r:TechnicianRequest)=>isPendingAdminApproval(r)?0:r.status==='pending'?1:r.status==='accepted'?2:3
-   const diff=rank(a)-rank(b)
-   if(diff!==0)return diff
-   if(a.status==='pending'&&b.status==='pending')return a.requestedAt.localeCompare(b.requestedAt)
-   return b.requestedAt.localeCompare(a.requestedAt)
-  })
+  if(adminTab==='pending_group')return visiblePending
+  if(adminTab==='completed_group')return visibleCompleted
+  return [...adminBuckets.pending,...adminBuckets.completed]
  })()
+
+ const selectAdminTab=(next:AdminTab)=>{
+  setAdminTab(next)
+  setAdminSubFilter('all')
+ }
 
  function recordSecurityAlert(req:TechnicianRequest,integrity:LocationIntegrity,point?:VerifiedGeoPoint){
   const alert:LocationSecurityAlert={
@@ -647,58 +654,107 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    <button type="button" className={techTab==='history'?'chip chosen':'chip'} onClick={()=>setTechTab('history')}>
     {tr('इतिहास','History')} ({myHistory.length})
    </button>
-  </div>:<div className="chips">
-   <button type="button" className={adminTab==='all'?'chip chosen':'chip'} onClick={()=>setAdminTab('all')}>
-    {tr('सबै लाइभ','All live')} ({allRequests.length})
-   </button>
-   <button type="button" className={adminTab==='pending_approval'?'chip chosen':'chip'} onClick={()=>setAdminTab('pending_approval')}>
-    {tr('स्वीकृति बाँकी','Pending approval')} ({pendingApprovalCount})
-   </button>
-   <button type="button" className={adminTab==='pending'?'chip chosen':'chip'} onClick={()=>setAdminTab('pending')}>
-    {tr('प्रतीक्षामा','Waiting')} ({openWaitingCount})
-   </button>
-   <button type="button" className={adminTab==='accepted'?'chip chosen':'chip'} onClick={()=>setAdminTab('accepted')}>
-    {tr('जिम्मा लिइएको','Assigned')} ({assignedCount})
-   </button>
-   <button type="button" className={adminTab==='approved'?'chip chosen':'chip'} onClick={()=>setAdminTab('approved')}>
-    {tr('स्वीकृत','Approved')} ({approvedCount})
-   </button>
-  </div>}
+  </div>:<>
+   <div className="admin-req-buckets" role="group" aria-label={tr('अनुरोध समूह','Request groups')}>
+    <button
+     type="button"
+     className={'req-bucket-card bucket-pending'+(adminTab==='pending_group'?' active':'')}
+     aria-pressed={adminTab==='pending_group'}
+     onClick={()=>selectAdminTab('pending_group')}
+    >
+     <span className="req-bucket-label">{tr('बाँकी किसान अनुरोधहरू','Pending farmer requests')}</span>
+     <strong className="req-bucket-count">{adminBuckets.counts.pendingTotal}</strong>
+     <small className="req-bucket-meta">
+      {tr('प्रतीक्षामा','Waiting')}: {adminBuckets.counts.waiting} · {tr('जिम्मा लिइएको','Assigned')}: {adminBuckets.counts.assigned}
+     </small>
+    </button>
+    <button
+     type="button"
+     className={'req-bucket-card bucket-completed'+(adminTab==='completed_group'?' active':'')}
+     aria-pressed={adminTab==='completed_group'}
+     onClick={()=>selectAdminTab('completed_group')}
+    >
+     <span className="req-bucket-label">{tr('सम्पन्न अनुरोधहरू','Completed requests')}</span>
+     <strong className="req-bucket-count">{adminBuckets.counts.completedTotal}</strong>
+     <small className="req-bucket-meta">
+      {tr('समीक्षा बाँकी','Needs review')}: {adminBuckets.counts.pendingApproval} · {tr('स्वीकृत','Approved')}: {adminBuckets.counts.approved} · {tr('अस्वीकृत','Rejected')}: {adminBuckets.counts.rejected}
+     </small>
+    </button>
+   </div>
+   <div className="admin-toolbar admin-req-toolbar">
+    <div className="admin-period-chips" role="group" aria-label={tr('अनुरोध स्थिति','Request stage')}>
+     <button type="button" className={adminTab==='all'?'chip chosen':'chip'} aria-pressed={adminTab==='all'} onClick={()=>selectAdminTab('all')}>
+      {tr('सबै','All')} ({adminBuckets.counts.total})
+     </button>
+     <button type="button" className={adminTab==='pending_group'?'chip chosen':'chip'} aria-pressed={adminTab==='pending_group'} onClick={()=>selectAdminTab('pending_group')}>
+      {tr('बाँकी अनुरोध','Pending requests')} ({adminBuckets.counts.pendingTotal})
+     </button>
+     <button type="button" className={adminTab==='completed_group'?'chip chosen':'chip'} aria-pressed={adminTab==='completed_group'} onClick={()=>selectAdminTab('completed_group')}>
+      {tr('सम्पन्न','Completed')} ({adminBuckets.counts.completedTotal})
+     </button>
+    </div>
+    {adminTab==='pending_group'&&<div className="chips admin-sub-chips">
+     <button type="button" className={adminSubFilter==='all'?'chip chosen':'chip'} onClick={()=>setAdminSubFilter('all')}>
+      {tr('सबै बाँकी','All pending')} ({adminBuckets.counts.pendingTotal})
+     </button>
+     <button type="button" className={adminSubFilter==='waiting'?'chip chosen':'chip'} onClick={()=>setAdminSubFilter('waiting')}>
+      {tr('प्रतीक्षामा','Waiting')} ({adminBuckets.counts.waiting})
+     </button>
+     <button type="button" className={adminSubFilter==='assigned'?'chip chosen':'chip'} onClick={()=>setAdminSubFilter('assigned')}>
+      {tr('जिम्मा लिइएको','Assigned')} ({adminBuckets.counts.assigned})
+     </button>
+    </div>}
+    {adminTab==='completed_group'&&<div className="chips admin-sub-chips">
+     <button type="button" className={adminSubFilter==='all'?'chip chosen':'chip'} onClick={()=>setAdminSubFilter('all')}>
+      {tr('सबै सम्पन्न','All completed')} ({adminBuckets.counts.completedTotal})
+     </button>
+     <button type="button" className={adminSubFilter==='pending_approval'?'chip chosen':'chip'} onClick={()=>setAdminSubFilter('pending_approval')}>
+      {tr('समीक्षा बाँकी','Needs review')} ({adminBuckets.counts.pendingApproval})
+     </button>
+     <button type="button" className={adminSubFilter==='approved'?'chip chosen':'chip'} onClick={()=>setAdminSubFilter('approved')}>
+      {tr('स्वीकृत','Approved')} ({adminBuckets.counts.approved})
+     </button>
+     <button type="button" className={adminSubFilter==='rejected'?'chip chosen':'chip'} onClick={()=>setAdminSubFilter('rejected')}>
+      {tr('अस्वीकृत','Rejected')} ({adminBuckets.counts.rejected})
+     </button>
+    </div>}
+   </div>
+  </>}
 
-  {!visible.length&&<p>
-   {mode==='technician'
-    ?(techTab==='completed_tab'
-      ?tr('आज स्वीकार गरिएको चालु अनुरोध छैन।','No accepted requests for today.')
-      :techTab==='history'
-      ?tr('अहिलेसम्म सम्पन्न अनुरोध छैन।','No completed requests yet.')
-      :tr('आज तपाईंको वडामा कुनै सेवा अनुरोध छैन। (हरेक रात १२:०० बजे स्वतः खाली हुन्छ।)','No service requests in your ward today. (Resets daily at 12:00 AM.)'))
-    :tr('यस श्रेणीमा कुनै अनुरोध छैन।','No requests in this view.')}
-  </p>}
-
-  <div className="follow-up-list">
-   {visible.map(req=>{
+  {(()=>{
+   const renderAdminRequestCard=(req:TechnicianRequest)=>{
     const farmer=farmerMap.get(req.farmerId)
     const techUser=state.users.find(u=>u.id===(req.completedByUserId||req.acceptedByUserId))
-    const acceptedBy=state.users.find(u=>u.id===req.acceptedByUserId)
-    const blocked=blockedAttempts[req.id]
-    const noteErr=noteErrors[req.id]
     const approved=isApprovedRequest(req)
     const pendingReview=isPendingAdminApproval(req)
     const rejected=req.status==='completed'&&req.approvalStatus==='rejected'
-    const assignedToOther=req.status==='accepted'&&req.acceptedByUserId!==activeUserId
-    const assignedToMe=req.status==='accepted'&&req.acceptedByUserId===activeUserId
-
-    const statusClass=rejected?'rejected':approved?'approved':'pending'
-    const statusText=req.status==='pending'
-     ?tr('प्रतीक्षामा','Waiting')
+    const statusClass=req.status==='pending'
+     ?'pending'
      :req.status==='accepted'
-     ?(assignedToMe?tr('स्वीकार गरिएको','Accepted by you'):tr('जिम्मा लिइएको','Assigned'))
+     ?'in-progress'
      :approved
-     ?tr('स्वीकृत','Approved')
+     ?'approved'
      :rejected
-     ?tr('अस्वीकृत','Rejected')
-     :tr('प्रशासन स्वीकृति बाँकी','Pending admin approval')
-
+     ?'rejected'
+     :'pending'
+    const statusText=req.status==='pending'
+     ?tr('बाँकी · प्रतीक्षामा','Pending · Waiting')
+     :req.status==='accepted'
+     ?tr('बाँकी · जिम्मा लिइएको','Pending · Assigned')
+     :approved
+     ?(req.autoApproved?tr('सम्पन्न · स्वतः स्वीकृत','Completed · Auto-approved'):tr('सम्पन्न · स्वीकृत','Completed · Approved'))
+     :rejected
+     ?tr('सम्पन्न · अस्वीकृत','Completed · Rejected')
+     :tr('सम्पन्न · समीक्षा बाँकी','Completed · Needs review')
+    const cardToneClass=req.status==='pending'
+     ?' request-card-waiting'
+     :req.status==='accepted'
+     ?' request-card-assigned'
+     :pendingReview
+     ?' request-card-flagged'
+     :rejected
+     ?' request-card-rejected'
+     :' request-card-completed'
     const secondary=req.status==='completed'&&req.completionLocation
      ?{
       lat:req.completionLocation.lat,
@@ -706,205 +762,277 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       label:tr('सम्पन्न स्थान','Completed location'),
       matched:approved
      }
-     :blocked?.point
-     ?{lat:blocked.point.lat,lng:blocked.point.lng,label:tr('रोकिएको स्थान','Blocked location'),matched:false}
      :null
-
     const fifoPos=fifoOrderMap.get(req.id)
     const distanceLabel=req.status==='completed'&&req.completionDistanceMeters!=null
      ?formatDistance(req.completionDistanceMeters,lang)
      :undefined
-
-    /* ADMIN VIEW: Left = Farmer, Right = Technician, Below = Full Green/Red Map */
-    if(mode==='admin'){
-     const techName=techUser?displayName(techUser,lang):(req.completedByName||req.acceptedByName||'')
-     const techPhone=techUser?.phone||req.completedByPhone||req.acceptedByPhone||''
-     const techTel=buildTelHref(techPhone)
-     const farmerTel=buildTelHref(farmer?.phone)
-     const cleanFarmerNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
-     const techNote=req.completionProblemNote||''
-     const integrityFlags=(req.completionIntegrity?.flags||[]).filter(f=>f!=='web_fallback_unverified_os')
-     return <article className={'follow-up-card request-card'+(pendingReview?' request-card-flagged':'')} key={req.id}>
-      <div className="row-between">
-       <small>
-        {fifoPos&&<span className="fifo-badge">#{fifoPos}</span>}
-        {req.requestedDate} · {new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
-       </small>
-       <span className={'status '+statusClass}>{statusText}</span>
-      </div>
-
-      <div className="admin-req-split">
-       {/* LEFT SIDE: FARMER */}
-       <div className="req-party-card party-farmer">
-        <span className="party-kicker"><UserRound size={14}/> {tr('किसान','Farmer')}</span>
-        <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(farmer,lang)}</span></p>
-        <p className="party-row"><strong>{tr('ठेगाना','Address')}:</strong> <span>{farmer?`${wardLabel(farmer.ward,lang)}${farmer.tole?` · ${farmer.tole}`:''}`:'—'}</span></p>
-        <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {farmerTel&&farmer?.phone?<a className="call-action-pill" href={farmerTel}><PhoneCall size={12}/> <span>{farmer.phone}</span></a>:<span>—</span>}</p>
-        <p className="party-row">
-         <strong>{tr('सेवा','Service')}:</strong>{' '}
-         <span>{t(req.serviceType)}{req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}{req.animalTag?` · ${req.animalTag}`:''}</span>
-        </p>
-        {cleanFarmerNote&&<div className="party-note-box">{cleanFarmerNote}</div>}
-       </div>
-
-       {/* RIGHT SIDE: TECHNICIAN */}
-       <div className="req-party-card party-tech">
-        <span className="party-kicker"><UserCheck size={14}/> {tr('प्राविधिक','Technician')}</span>
-        <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{techName||tr('जिम्मा बाँकी','Not assigned yet')}</span></p>
-        <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {techTel&&techPhone?<a className="call-action-pill" href={techTel}><PhoneCall size={12}/> <span>{techPhone}</span></a>:<span>—</span>}</p>
-        <p className="party-row"><strong>{tr('लाइसेन्स नं.','License no.')}:</strong> <span>{techUser?.licenseNumber||'—'}</span></p>
-        <p className="party-row"><strong>{tr('टिपोट','Note')}:</strong> <span>{techNote||'—'}</span></p>
-        {req.completedAt&&<small>{tr('सम्पन्न समय','Completed')}: {new Date(req.completedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</small>}
-        {integrityFlags.length>0&&<p className="problem-note-line">
-         <b>{tr('सुरक्षा संकेत','Alert')}:</b> {integrityFlags.map(f=>integrityFlagLabel(f,lang)).join(' · ')}
-        </p>}
-        {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
-       </div>
-      </div>
-
-      {/* FULL MAP BELOW: Request location in GREEN, Completed GPS location in RED */}
-      <MapPreview
-       lat={req.applicantLocation.lat}
-       lng={req.applicantLocation.lng}
-       radiusMeters={DEFAULT_HOUSE_AREA_RADIUS_METERS}
-       primaryLabel={tr('अनुरोध स्थान','Request location')}
-       secondary={secondary}
-       distanceLabel={distanceLabel}
-       noSecondaryNote={req.status==='completed'&&!req.completionLocation?tr('सम्पन्न स्थान उपलब्ध भएन','Completed location unavailable'):undefined}
-       height={250}
-      />
-
-      {pendingReview&&<div className="admin-manual-review">
-       <label>
-        <small>{tr('प्रशासन कैफियत (अस्वीकृत गर्दा अनिवार्य)','Admin verification note (required if rejecting)')}</small>
-        <input
-         value={adminNotes[req.id]||''}
-         onChange={e=>setAdminNotes(prev=>({...prev,[req.id]:e.target.value}))}
-         placeholder={tr('कैफियत लेख्नुहोस्','Enter verification note')}
-        />
-       </label>
-       <div className="inline-actions">
-        <button type="button" className="primary compact" onClick={()=>handleAdminReview(req,'approved')}>
-         <CircleCheck size={16}/> {tr('स्वीकृत गर्नुहोस्','Approve')}
-        </button>
-        <button type="button" className="danger compact" disabled={!(adminNotes[req.id]||'').trim()} onClick={()=>handleAdminReview(req,'rejected')}>
-         <CircleX size={16}/> {tr('अस्वीकृत गर्नुहोस्','Reject')}
-        </button>
-       </div>
-      </div>}
-     </article>
-    }
-
-    /* TECHNICIAN VIEW: Compact, scannable farmer name + phone call pill + requested service */
-    const showTechMap=Boolean(mapOverrides[req.id])
+    const techName=techUser?displayName(techUser,lang):(req.completedByName||req.acceptedByName||'')
+    const techPhone=techUser?.phone||req.completedByPhone||req.acceptedByPhone||''
+    const techTel=buildTelHref(techPhone)
     const farmerTel=buildTelHref(farmer?.phone)
-    const cleanNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
-    const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
-    return <article className={'follow-up-card request-card request-card-compact'+(pendingReview?' request-card-flagged':'')} key={req.id}>
-     <div className="req-compact-head">
-      <div className="req-farmer-identity">
-       <b>{fifoPos&&<span className="fifo-badge">#{fifoPos}</span>}{displayName(farmer,lang)}</b>
-       {farmer&&<small className="req-ward-inline">{wardLabel(farmer.ward,lang)}{farmer.tole?` · ${farmer.tole}`:''}</small>}
-      </div>
+    const cleanFarmerNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
+    const techNote=req.completionProblemNote||''
+    const integrityFlags=(req.completionIntegrity?.flags||[]).filter(f=>f!=='web_fallback_unverified_os')
+    return <article className={'follow-up-card request-card'+cardToneClass} key={req.id}>
+     <div className="row-between">
+      <small>
+       {fifoPos&&<span className="fifo-badge">#{fifoPos}</span>}
+       {req.requestedDate} · {new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+      </small>
       <span className={'status '+statusClass}>{statusText}</span>
      </div>
 
-     <div className="req-contact-row">
-      <span className="req-service-inline">
-       <b>{t(req.serviceType)}</b>
-       {req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}
-       {req.animalTag?` · ${req.animalTag}`:''}
-       <small> · {timeStr}</small>
-      </span>
-      {farmerTel&&farmer?.phone&&<a className="call-action-pill" href={farmerTel} aria-label={tr(`किसानलाई फोन गर्नुहोस् ${farmer.phone}`,`Call farmer ${farmer.phone}`)}>
-       <PhoneCall size={13}/> <span>{farmer.phone}</span>
-      </a>}
+     <div className="admin-req-split">
+      {/* LEFT SIDE: FARMER */}
+      <div className="req-party-card party-farmer">
+       <span className="party-kicker"><UserRound size={14}/> {tr('किसान','Farmer')}</span>
+       <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(farmer,lang)}</span></p>
+       <p className="party-row"><strong>{tr('ठेगाना','Address')}:</strong> <span>{farmer?`${wardLabel(farmer.ward,lang)}${farmer.tole?` · ${farmer.tole}`:''}`:'—'}</span></p>
+       <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {farmerTel&&farmer?.phone?<a className="call-action-pill" href={farmerTel}><PhoneCall size={12}/> <span>{farmer.phone}</span></a>:<span>—</span>}</p>
+       <p className="party-row">
+        <strong>{tr('सेवा','Service')}:</strong>{' '}
+        <span>{t(req.serviceType)}{req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}{req.animalTag?` · ${req.animalTag}`:''}</span>
+       </p>
+       {cleanFarmerNote&&<div className="party-note-box">{cleanFarmerNote}</div>}
+      </div>
+
+      {/* RIGHT SIDE: TECHNICIAN */}
+      <div className="req-party-card party-tech">
+       <span className="party-kicker"><UserCheck size={14}/> {tr('प्राविधिक','Technician')}</span>
+       <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{techName||tr('जिम्मा बाँकी','Not assigned yet')}</span></p>
+       <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {techTel&&techPhone?<a className="call-action-pill" href={techTel}><PhoneCall size={12}/> <span>{techPhone}</span></a>:<span>—</span>}</p>
+       <p className="party-row"><strong>{tr('लाइसेन्स नं.','License no.')}:</strong> <span>{techUser?.licenseNumber||'—'}</span></p>
+       <p className="party-row"><strong>{tr('टिपोट','Note')}:</strong> <span>{techNote||'—'}</span></p>
+       {req.completedAt&&<small>{tr('सम्पन्न समय','Completed')}: {new Date(req.completedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</small>}
+       {integrityFlags.length>0&&<p className="problem-note-line">
+        <b>{tr('सुरक्षा संकेत','Alert')}:</b> {integrityFlags.map(f=>integrityFlagLabel(f,lang)).join(' · ')}
+       </p>}
+       {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
+      </div>
      </div>
-     {cleanNote&&<p className="req-compact-note">{cleanNote}</p>}
 
-     {/* TECHNICIAN ACTIONS: Accept OR Assigned OR Completed */}
-     {req.status==='pending'&&<div className="inline-actions req-compact-actions">
-      <button type="button" className="primary compact" disabled={acceptingId===req.id} onClick={()=>void handleAccept(req)}>
-       <Check size={16}/> {acceptingId===req.id?tr('स्वीकार हुँदैछ…','Accepting…'):tr('स्वीकार गर्नुहोस्','Accept')}
-      </button>
-      <button type="button" className="text-button" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
-       <MapPin size={14}/> {showTechMap?tr('नक्सा लुकाउनुहोस्','Hide map'):tr('नक्सा','Map')}
-      </button>
-     </div>}
-
-     {assignedToOther&&<div className="inline-actions req-compact-actions">
-      <span className="assigned-locked-badge" role="status" aria-label={tr('जिम्मा लिइएको','Assigned')}>
-       <Lock size={14}/> <UserCheck size={15}/> {tr('जिम्मा लिइएको','Assigned')}{(acceptedBy?` · ${displayName(acceptedBy,lang)}`:req.acceptedByName?` · ${req.acceptedByName}`:'')}
-      </span>
-     </div>}
-
-     {assignedToMe&&<div className="tick-complete-area">
-      <label className="completion-note-field">
-       <span>{tr('प्राविधिक टिपोट (अनिवार्य)','Technician note (required)')}</span>
-       <textarea
-        rows={2}
-        required
-        value={completionNotes[req.id]||''}
-        onChange={e=>{
-         const nextVal=e.target.value
-         setCompletionNotes(prev=>({...prev,[req.id]:nextVal}))
-         if(nextVal.trim()&&noteErr){
-          setNoteErrors(prev=>{const copy={...prev};delete copy[req.id];return copy})
-         }
-        }}
-        placeholder={tr('गरिएको सेवा, औषधी/सिमेन विवरण वा कारण लेख्नुहोस्','Write service details, medicine/straw info, or remarks')}
-       />
-      </label>
-      {noteErr&&<p className="field-error" role="alert">{noteErr}</p>}
-      <div className="inline-actions req-compact-actions full">
-       <button
-        type="button"
-        className="primary"
-        style={{flex:1}}
-        disabled={checkingId===req.id}
-        onClick={()=>void handleComplete(req)}
-       >
-        <SquareCheck size={18}/>
-        <span>{checkingId===req.id?tr('प्रक्रिया हुँदैछ…','Submitting…'):tr('सम्पन्न भयो','Completed')}</span>
-       </button>
-       <button type="button" className="secondary compact" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
-        <MapPin size={14}/> {showTechMap?tr('लुकाउनुहोस्','Hide'):tr('नक्सा','Map')}
-       </button>
-      </div>
-     </div>}
-
-     {blocked&&req.status!=='completed'&&<div className="security-alert-box" role="alert">
-      <div className="location-mismatch">
-       <ShieldBan size={20}/>
-       <div><strong>{blocked.message}</strong></div>
-      </div>
-     </div>}
-
-     {req.status==='completed'&&<div className={approved?'verified-complete-box':'flagged-complete-box'}>
-      <div className="row-between">
-       <div className={approved?'verified-note':'flagged-note'}>
-        {approved?<CircleCheck size={16}/>:<TriangleAlert size={16}/>}
-        <span>{approved?tr('स्वीकृत भयो','Approved'):rejected?tr('अस्वीकृत','Rejected'):tr('प्रशासन जाँचमा','Pending admin approval')}</span>
-       </div>
-       <button type="button" className="text-button" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
-        <MapPin size={13}/> {showTechMap?tr('लुकाउनुहोस्','Hide'):tr('नक्सा','Map')}
-       </button>
-      </div>
-      {req.completionProblemNote&&<p className="problem-note-line"><b>{tr('टिपोट','Note')}:</b> {req.completionProblemNote}</p>}
-      {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
-     </div>}
-     {showTechMap&&<MapPreview
+     {/* FULL MAP BELOW: Request location in GREEN, Completed GPS location in RED */}
+     <MapPreview
       lat={req.applicantLocation.lat}
       lng={req.applicantLocation.lng}
       radiusMeters={DEFAULT_HOUSE_AREA_RADIUS_METERS}
       primaryLabel={tr('अनुरोध स्थान','Request location')}
       secondary={secondary}
       distanceLabel={distanceLabel}
-      height={190}
-     />}
+      noSecondaryNote={req.status==='completed'&&!req.completionLocation?tr('सम्पन्न स्थान उपलब्ध भएन','Completed location unavailable'):undefined}
+      height={250}
+     />
+
+     {pendingReview&&<div className="admin-manual-review">
+      <label>
+       <small>{tr('प्रशासन कैफियत (अस्वीकृत गर्दा अनिवार्य)','Admin verification note (required if rejecting)')}</small>
+       <input
+        value={adminNotes[req.id]||''}
+        onChange={e=>setAdminNotes(prev=>({...prev,[req.id]:e.target.value}))}
+        placeholder={tr('कैफियत लेख्नुहोस्','Enter verification note')}
+       />
+      </label>
+      <div className="inline-actions">
+       <button type="button" className="primary compact" onClick={()=>handleAdminReview(req,'approved')}>
+        <CircleCheck size={16}/> {tr('स्वीकृत गर्नुहोस्','Approve')}
+       </button>
+       <button type="button" className="danger compact" disabled={!(adminNotes[req.id]||'').trim()} onClick={()=>handleAdminReview(req,'rejected')}>
+        <CircleX size={16}/> {tr('अस्वीकृत गर्नुहोस्','Reject')}
+       </button>
+      </div>
+     </div>}
     </article>
-   })}
-  </div>
+   }
+
+   if(mode==='admin'){
+    const showPendingSection=adminTab==='all'||adminTab==='pending_group'
+    const showCompletedSection=adminTab==='all'||adminTab==='completed_group'
+    return <>
+     {showPendingSection&&<div className="admin-req-section req-section-pending">
+      <div className="admin-req-section-head">
+       <div>
+        <h3>{tr('बाँकी किसान अनुरोधहरू','Pending farmer requests')} <span className="inline-count-pill">{visiblePending.length}</span></h3>
+        <small className="panel-sub">{tr('प्राविधिकको प्रतीक्षामा वा सेवा चलिरहेको','Waiting for technician or visit in progress')}</small>
+       </div>
+      </div>
+      {visiblePending.length
+       ?<div className="follow-up-list">{visiblePending.map(renderAdminRequestCard)}</div>
+       :<p className="chart-caption">{tr('अहिले कुनै बाँकी किसान अनुरोध छैन।','No pending farmer requests right now.')}</p>}
+     </div>}
+     {showCompletedSection&&<div className="admin-req-section req-section-completed">
+      <div className="admin-req-section-head">
+       <div>
+        <h3>{tr('सम्पन्न अनुरोधहरू','Completed requests')} <span className="inline-count-pill pill-completed">{visibleCompleted.length}</span></h3>
+        <small className="panel-sub">{tr('प्राविधिकले सेवा सम्पन्न गरिसकेका अनुरोधहरू','Service completed by technician')}</small>
+       </div>
+      </div>
+      {visibleCompleted.length
+       ?<div className="follow-up-list">{visibleCompleted.map(renderAdminRequestCard)}</div>
+       :<p className="chart-caption">{tr('यस श्रेणीमा कुनै सम्पन्न अनुरोध छैन।','No completed requests in this view.')}</p>}
+     </div>}
+    </>
+   }
+
+   return <>
+    {!visible.length&&<p>
+     {techTab==='completed_tab'
+      ?tr('आज स्वीकार गरिएको चालु अनुरोध छैन।','No accepted requests for today.')
+      :techTab==='history'
+      ?tr('अहिलेसम्म सम्पन्न अनुरोध छैन।','No completed requests yet.')
+      :tr('आज तपाईंको वडामा कुनै सेवा अनुरोध छैन। (हरेक रात १२:०० बजे स्वतः खाली हुन्छ।)','No service requests in your ward today. (Resets daily at 12:00 AM.)')}
+    </p>}
+    <div className="follow-up-list">
+     {visible.map(req=>{
+      const farmer=farmerMap.get(req.farmerId)
+      const acceptedBy=state.users.find(u=>u.id===req.acceptedByUserId)
+      const blocked=blockedAttempts[req.id]
+      const noteErr=noteErrors[req.id]
+      const approved=isApprovedRequest(req)
+      const pendingReview=isPendingAdminApproval(req)
+      const rejected=req.status==='completed'&&req.approvalStatus==='rejected'
+      const assignedToOther=req.status==='accepted'&&req.acceptedByUserId!==activeUserId
+      const assignedToMe=req.status==='accepted'&&req.acceptedByUserId===activeUserId
+
+      const statusClass=rejected?'rejected':approved?'approved':'pending'
+      const statusText=req.status==='pending'
+       ?tr('प्रतीक्षामा','Waiting')
+       :req.status==='accepted'
+       ?(assignedToMe?tr('स्वीकार गरिएको','Accepted by you'):tr('जिम्मा लिइएको','Assigned'))
+       :approved
+       ?tr('स्वीकृत','Approved')
+       :rejected
+       ?tr('अस्वीकृत','Rejected')
+       :tr('प्रशासन स्वीकृति बाँकी','Pending admin approval')
+
+      const secondary=req.status==='completed'&&req.completionLocation
+       ?{
+        lat:req.completionLocation.lat,
+        lng:req.completionLocation.lng,
+        label:tr('सम्पन्न स्थान','Completed location'),
+        matched:approved
+       }
+       :blocked?.point
+       ?{lat:blocked.point.lat,lng:blocked.point.lng,label:tr('रोकिएको स्थान','Blocked location'),matched:false}
+       :null
+
+      const fifoPos=fifoOrderMap.get(req.id)
+      const distanceLabel=req.status==='completed'&&req.completionDistanceMeters!=null
+       ?formatDistance(req.completionDistanceMeters,lang)
+       :undefined
+
+      /* TECHNICIAN VIEW: Compact, scannable farmer name + phone call pill + requested service */
+      const showTechMap=Boolean(mapOverrides[req.id])
+      const farmerTel=buildTelHref(farmer?.phone)
+      const cleanNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
+      const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+      return <article className={'follow-up-card request-card request-card-compact'+(pendingReview?' request-card-flagged':'')} key={req.id}>
+       <div className="req-compact-head">
+        <div className="req-farmer-identity">
+         <b>{fifoPos&&<span className="fifo-badge">#{fifoPos}</span>}{displayName(farmer,lang)}</b>
+         {farmer&&<small className="req-ward-inline">{wardLabel(farmer.ward,lang)}{farmer.tole?` · ${farmer.tole}`:''}</small>}
+        </div>
+        <span className={'status '+statusClass}>{statusText}</span>
+       </div>
+
+       <div className="req-contact-row">
+        <span className="req-service-inline">
+         <b>{t(req.serviceType)}</b>
+         {req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}
+         {req.animalTag?` · ${req.animalTag}`:''}
+         <small> · {timeStr}</small>
+        </span>
+        {farmerTel&&farmer?.phone&&<a className="call-action-pill" href={farmerTel} aria-label={tr(`किसानलाई फोन गर्नुहोस् ${farmer.phone}`,`Call farmer ${farmer.phone}`)}>
+         <PhoneCall size={13}/> <span>{farmer.phone}</span>
+        </a>}
+       </div>
+       {cleanNote&&<p className="req-compact-note">{cleanNote}</p>}
+
+       {/* TECHNICIAN ACTIONS: Accept OR Assigned OR Completed */}
+       {req.status==='pending'&&<div className="inline-actions req-compact-actions">
+        <button type="button" className="primary compact" disabled={acceptingId===req.id} onClick={()=>void handleAccept(req)}>
+         <Check size={16}/> {acceptingId===req.id?tr('स्वीकार हुँदैछ…','Accepting…'):tr('स्वीकार गर्नुहोस्','Accept')}
+        </button>
+        <button type="button" className="text-button" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
+         <MapPin size={14}/> {showTechMap?tr('नक्सा लुकाउनुहोस्','Hide map'):tr('नक्सा','Map')}
+        </button>
+       </div>}
+
+       {assignedToOther&&<div className="inline-actions req-compact-actions">
+        <span className="assigned-locked-badge" role="status" aria-label={tr('जिम्मा लिइएको','Assigned')}>
+         <Lock size={14}/> <UserCheck size={15}/> {tr('जिम्मा लिइएको','Assigned')}{(acceptedBy?` · ${displayName(acceptedBy,lang)}`:req.acceptedByName?` · ${req.acceptedByName}`:'')}
+        </span>
+       </div>}
+
+       {assignedToMe&&<div className="tick-complete-area">
+        <label className="completion-note-field">
+         <span>{tr('प्राविधिक टिपोट (अनिवार्य)','Technician note (required)')}</span>
+         <textarea
+          rows={2}
+          required
+          value={completionNotes[req.id]||''}
+          onChange={e=>{
+           const nextVal=e.target.value
+           setCompletionNotes(prev=>({...prev,[req.id]:nextVal}))
+           if(nextVal.trim()&&noteErr){
+            setNoteErrors(prev=>{const copy={...prev};delete copy[req.id];return copy})
+           }
+          }}
+          placeholder={tr('गरिएको सेवा, औषधी/सिमेन विवरण वा कारण लेख्नुहोस्','Write service details, medicine/straw info, or remarks')}
+         />
+        </label>
+        {noteErr&&<p className="field-error" role="alert">{noteErr}</p>}
+        <div className="inline-actions req-compact-actions full">
+         <button
+          type="button"
+          className="primary"
+          style={{flex:1}}
+          disabled={checkingId===req.id}
+          onClick={()=>void handleComplete(req)}
+         >
+          <SquareCheck size={18}/>
+          <span>{checkingId===req.id?tr('प्रक्रिया हुँदैछ…','Submitting…'):tr('सम्पन्न भयो','Completed')}</span>
+         </button>
+         <button type="button" className="secondary compact" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
+          <MapPin size={14}/> {showTechMap?tr('लुकाउनुहोस्','Hide'):tr('नक्सा','Map')}
+         </button>
+        </div>
+       </div>}
+
+       {blocked&&req.status!=='completed'&&<div className="security-alert-box" role="alert">
+        <div className="location-mismatch">
+         <ShieldBan size={20}/>
+         <div><strong>{blocked.message}</strong></div>
+        </div>
+       </div>}
+
+       {req.status==='completed'&&<div className={approved?'verified-complete-box':'flagged-complete-box'}>
+        <div className="row-between">
+         <div className={approved?'verified-note':'flagged-note'}>
+          {approved?<CircleCheck size={16}/>:<TriangleAlert size={16}/>}
+          <span>{approved?tr('स्वीकृत भयो','Approved'):rejected?tr('अस्वीकृत','Rejected'):tr('प्रशासन जाँचमा','Pending admin approval')}</span>
+         </div>
+         <button type="button" className="text-button" onClick={()=>setMapOverrides(prev=>({...prev,[req.id]:!showTechMap}))}>
+          <MapPin size={13}/> {showTechMap?tr('लुकाउनुहोस्','Hide'):tr('नक्सा','Map')}
+         </button>
+        </div>
+        {req.completionProblemNote&&<p className="problem-note-line"><b>{tr('टिपोट','Note')}:</b> {req.completionProblemNote}</p>}
+        {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
+       </div>}
+       {showTechMap&&<MapPreview
+        lat={req.applicantLocation.lat}
+        lng={req.applicantLocation.lng}
+        radiusMeters={DEFAULT_HOUSE_AREA_RADIUS_METERS}
+        primaryLabel={tr('अनुरोध स्थान','Request location')}
+        secondary={secondary}
+        distanceLabel={distanceLabel}
+        height={190}
+       />}
+      </article>
+     })}
+    </div>
+   </>
+  })()}
  </section>
 }
 

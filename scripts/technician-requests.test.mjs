@@ -14,6 +14,7 @@ import {
  isApprovedRequest,
  isFlaggedCompletion,
  isPendingAdminApproval,
+ partitionAdminRequests,
  reviewCompletedRequest,
  validateFarmerCallForm,
  verifyCompletionLocation
@@ -210,4 +211,32 @@ test('validateFarmerCallForm requires animal name for Other species and call des
   validateFarmerCallForm({serviceType:'other',animalSpecies:'other',animalTag:'',notes:'Need hoof trimming and shed advice'}),
   {ok:true,cleanedNotes:'Need hoof trimming and shed advice',cleanedTag:''}
  )
+})
+
+test('partitionAdminRequests separates pending and completed requests accurately',()=>{
+ const base={
+  farmerId:'f1',requestedByUserId:'u-farmer',serviceType:'treatment',notes:'',
+  requestedDate:'2026-12-20',applicantLocation:farmerHouse,permittedRadiusMeters:100
+ }
+ const rWaitOld={...base,id:'w1',requestedAt:'2026-12-20T08:00:00Z',status:'pending'}
+ const rWaitNew={...base,id:'w2',requestedAt:'2026-12-20T09:00:00Z',status:'pending'}
+ const rAssigned={...base,id:'a1',requestedAt:'2026-12-20T07:30:00Z',status:'accepted',acceptedByUserId:'tech-1'}
+ const rReview={...base,id:'c-review',requestedAt:'2026-12-20T07:00:00Z',completedAt:'2026-12-20T10:00:00Z',status:'completed',approvalStatus:'pending',autoApproved:false}
+ const rApproved={...base,id:'c-ok',requestedAt:'2026-12-20T06:00:00Z',completedAt:'2026-12-20T11:00:00Z',status:'completed',approvalStatus:'approved',autoApproved:true}
+ const rRejected={...base,id:'c-rej',requestedAt:'2026-12-20T05:00:00Z',completedAt:'2026-12-20T09:30:00Z',status:'completed',approvalStatus:'rejected',autoApproved:false}
+ const rCancelled={...base,id:'x1',requestedAt:'2026-12-20T04:00:00Z',status:'cancelled'}
+
+ const result=partitionAdminRequests([rApproved,rCancelled,rAssigned,rWaitNew,rRejected,rReview,rWaitOld])
+ assert.deepEqual(result.pending.map(r=>r.id),['w1','w2','a1'])
+ assert.deepEqual(result.completed.map(r=>r.id),['c-review','c-ok','c-rej'])
+ assert.deepEqual(result.counts,{
+  total:6,
+  pendingTotal:3,
+  waiting:2,
+  assigned:1,
+  completedTotal:3,
+  pendingApproval:1,
+  approved:1,
+  rejected:1
+ })
 })

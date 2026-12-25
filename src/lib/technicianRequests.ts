@@ -419,3 +419,58 @@ export function isFlaggedCompletion(
  if(request.completionLocationStatus==='out_of_range_override'||request.completionLocationStatus==='gps_unavailable_override')return true
  return isSuspiciousIntegrity(request.completionIntegrity)
 }
+
+export interface AdminRequestBuckets {
+ pending:TechnicianRequest[]
+ completed:TechnicianRequest[]
+ counts:{
+  total:number
+  pendingTotal:number
+  waiting:number
+  assigned:number
+  completedTotal:number
+  pendingApproval:number
+  approved:number
+  rejected:number
+ }
+}
+
+export function partitionAdminRequests(requests:TechnicianRequest[]):AdminRequestBuckets{
+ const active=requests.filter(r=>r.status!=='cancelled')
+ const pending=active
+  .filter(r=>r.status==='pending'||r.status==='accepted')
+  .sort((a,b)=>{
+   const rank=(r:TechnicianRequest)=>r.status==='pending'?0:1
+   const diff=rank(a)-rank(b)
+   if(diff!==0)return diff
+   if(a.status==='pending'&&b.status==='pending')return a.requestedAt.localeCompare(b.requestedAt)
+   return b.requestedAt.localeCompare(a.requestedAt)
+  })
+ const completed=active
+  .filter(r=>r.status==='completed')
+  .sort((a,b)=>{
+   const rank=(r:TechnicianRequest)=>isPendingAdminApproval(r)?0:1
+   const diff=rank(a)-rank(b)
+   if(diff!==0)return diff
+   return (b.completedAt||b.requestedAt).localeCompare(a.completedAt||a.requestedAt)
+  })
+ const waiting=pending.filter(r=>r.status==='pending').length
+ const assigned=pending.filter(r=>r.status==='accepted').length
+ const pendingApproval=completed.filter(r=>isPendingAdminApproval(r)).length
+ const approved=completed.filter(r=>isApprovedRequest(r)).length
+ const rejected=completed.filter(r=>r.approvalStatus==='rejected').length
+ return {
+  pending,
+  completed,
+  counts:{
+   total:active.length,
+   pendingTotal:pending.length,
+   waiting,
+   assigned,
+   completedTotal:completed.length,
+   pendingApproval,
+   approved,
+   rejected
+  }
+ }
+}

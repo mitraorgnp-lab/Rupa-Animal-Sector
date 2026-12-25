@@ -23,7 +23,7 @@ import {buildAdminDashboardStats,type DashboardPeriod} from '../lib/adminDashboa
 import {buildDemoSeedState} from '../lib/demoSeed'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {checkoutTime} from '../lib/checkout'
-import {formatDistance,isApprovedRequest,type TechnicianRequest} from '../lib/technicianRequests'
+import {formatDistance,isApprovedRequest,partitionAdminRequests,type TechnicianRequest} from '../lib/technicianRequests'
 import {ActivityTrendChart,ServiceDonutChart} from './AdminCharts'
 import {AgriHero} from './AgriHero'
 import {AnimatedNumber} from './AnimatedNumber'
@@ -80,7 +80,10 @@ export function AdminOverview({
  const pendingTechApps=usePendingTechApplicationsCount(Boolean(shared))
  const [period,setPeriod]=useState<DashboardPeriod>('bs_this_month')
  const [pendingFilter,setPendingFilter]=useState<'all'|'flagged'>('all')
+ const [reqView,setReqView]=useState<'all'|'pending'|'completed'>('all')
  const [demoVariant,setDemoVariant]=useState(1)
+
+ const requestBuckets=useMemo(()=>partitionAdminRequests(state.technicianRequests||[]),[state.technicianRequests])
 
  const stats=useMemo(()=>buildAdminDashboardStats({
   farmers:state.farmers,
@@ -130,12 +133,26 @@ export function AdminOverview({
  }
 
  const reqStatusBadge=(req:TechnicianRequest)=>{
-  if(req.status==='pending')return <span className="status pending">{tr('स्वीकार बाँकी','Waiting')}</span>
-  if(req.status==='accepted')return <span className="status approved">{tr('जिम्मा लिइएको','Assigned')}</span>
-  if(isApprovedRequest(req))return <span className="status approved">{req.autoApproved?tr('स्वतः स्वीकृत','Auto-approved'):tr('स्वीकृत','Approved')}</span>
-  if(req.approvalStatus==='rejected')return <span className="status rejected">{tr('अस्वीकृत','Rejected')}</span>
-  return <span className="status pending">{tr('समीक्षा बाँकी','Needs review')}</span>
+  if(req.status==='pending')return <span className="status pending">{tr('बाँकी · प्रतीक्षामा','Pending · Waiting')}</span>
+  if(req.status==='accepted')return <span className="status in-progress">{tr('बाँकी · जिम्मा लिइएको','Pending · Assigned')}</span>
+  if(isApprovedRequest(req))return <span className="status approved">{req.autoApproved?tr('सम्पन्न · स्वतः स्वीकृत','Completed · Auto-approved'):tr('सम्पन्न · स्वीकृत','Completed · Approved')}</span>
+  if(req.approvalStatus==='rejected')return <span className="status rejected">{tr('सम्पन्न · अस्वीकृत','Completed · Rejected')}</span>
+  return <span className="status pending">{tr('सम्पन्न · समीक्षा बाँकी','Completed · Needs review')}</span>
  }
+
+ const reqToneClass=(req:TechnicianRequest)=>{
+  if(req.status==='pending')return ' recent-req-waiting'
+  if(req.status==='accepted')return ' recent-req-assigned'
+  if(isApprovedRequest(req))return ' recent-req-completed'
+  if(req.approvalStatus==='rejected')return ' recent-req-rejected'
+  return ' recent-req-review'
+ }
+
+ const shownRecentRequests=reqView==='pending'
+  ?requestBuckets.pending.slice(0,6)
+  :reqView==='completed'
+  ?requestBuckets.completed.slice(0,6)
+  :stats.requests.recentRequests
 
  const attentionItems=[
   stats.requests.waitingNow>0&&{
@@ -355,10 +372,23 @@ export function AdminOverview({
       {tr('सबै अनुरोध','All requests')} <ArrowUpRight size={14}/>
      </button>}
     </div>
-    {stats.requests.recentRequests.length?<div className="recent-req-list">
-     {stats.requests.recentRequests.map(req=>{
+    <div className="recent-req-controls">
+     <div className="admin-period-chips" role="group" aria-label={tr('अनुरोध फिल्टर','Request filter')}>
+      <button type="button" className={reqView==='all'?'chip chosen':'chip'} aria-pressed={reqView==='all'} onClick={()=>setReqView('all')}>
+       {tr('सबै','All')}
+      </button>
+      <button type="button" className={reqView==='pending'?'chip chosen':'chip'} aria-pressed={reqView==='pending'} onClick={()=>setReqView('pending')}>
+       {tr('बाँकी','Pending')} ({requestBuckets.counts.pendingTotal})
+      </button>
+      <button type="button" className={reqView==='completed'?'chip chosen':'chip'} aria-pressed={reqView==='completed'} onClick={()=>setReqView('completed')}>
+       {tr('सम्पन्न','Completed')} ({requestBuckets.counts.completedTotal})
+      </button>
+     </div>
+    </div>
+    {shownRecentRequests.length?<div className="recent-req-list">
+     {shownRecentRequests.map(req=>{
       const assignedTech=req.completedByUserId||req.acceptedByUserId
-      return <article className="recent-req-item" key={req.id}>
+      return <article className={'recent-req-item'+reqToneClass(req)} key={req.id}>
        <div className="recent-req-main">
         <div className="recent-req-title">
          <strong>{farmerName(req.farmerId)}</strong>
