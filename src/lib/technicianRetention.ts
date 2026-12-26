@@ -36,15 +36,17 @@ export function requestCompletionDate(req:Pick<TechnicianRequest,'completedAt'|'
  return localDateFromIso(req.completedAt)||requestCalendarDate(req)
 }
 
-// Ward requests in the technician panel flush every day at 12:00 AM local time so older
-// days' open requests do not stack across days. Admin retains full history.
+// Open & accepted ward requests stay visible on the technician panel for 30 days
+// instead of resetting daily at 12:00 AM. Admin retains full history.
+export const WARD_REQUEST_RETENTION_DAYS=30
+
 export function isActiveTodayWardRequest(
  req:Pick<TechnicianRequest,'requestedDate'|'requestedAt'>,
  todayAd:string=formatLocalDate()
 ):boolean{
  const reqDate=requestCalendarDate(req)
  if(!reqDate||!ISO_DATE_RE.test(todayAd))return false
- return reqDate>=todayAd
+ return reqDate>=subtractAdDays(todayAd,WARD_REQUEST_RETENTION_DAYS)
 }
 
 function subtractAdDays(adDate:string,days:number):string{

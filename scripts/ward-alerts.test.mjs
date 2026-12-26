@@ -9,7 +9,7 @@ import {
  getResponsiblePendingRequests
 } from '../src/lib/wardAlertLogic.ts'
 
-test('ward alert matching scopes strictly to technician assigned wards, today only, and pending status',()=>{
+test('ward alert matching scopes strictly to technician assigned wards, last 30 days, and pending status',()=>{
  const farmers=[
   {id:'f-w1',name:'Ram Gurung',nameNe:'राम गुरुङ',phone:'9846000001',ward:1,tole:'Khume',animals:['C-01']},
   {id:'f-w3',name:'Maya Thapa',nameNe:'माया थापा',phone:'9846000002',ward:3,tole:'Polyang',animals:['B-02']}
@@ -27,8 +27,10 @@ test('ward alert matching scopes strictly to technician assigned wards, today on
   {id:'r1',farmerId:'f-w1',requestedByUserId:'u1',serviceType:'treatment',notes:'Fever',requestedDate:today,requestedAt:'2026-12-23T04:59:30.000Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:6},permittedRadiusMeters:100,status:'pending'},
   // Outside technician's assigned wards (Ward 3) -> EXCLUDE
   {id:'r2',farmerId:'f-w3',requestedByUserId:'u2',serviceType:'ai',notes:'AI needed',requestedDate:today,requestedAt:'2026-12-23T04:59:40.000Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:6},permittedRadiusMeters:100,status:'pending'},
-  // Yesterday's request (flushed at 12:00 AM) -> EXCLUDE
+  // Yesterday's request (within 30-day window) -> INCLUDE in queue, skip initial alert burst
   {id:'r3',farmerId:'f-w1',requestedByUserId:'u1',serviceType:'vaccination',notes:'Yesterday',requestedDate:'2026-12-22',requestedAt:'2026-12-22T12:00:00.000Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:6},permittedRadiusMeters:100,status:'pending'},
+  // Expired request (>30 days old) -> EXCLUDE
+  {id:'rExpired',farmerId:'f-w1',requestedByUserId:'u1',serviceType:'other',notes:'Expired',requestedDate:'2026-11-22',requestedAt:'2026-11-22T12:00:00.000Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:6},permittedRadiusMeters:100,status:'pending'},
   // Already accepted -> EXCLUDE
   {id:'r4',farmerId:'f-w1',requestedByUserId:'u1',serviceType:'pd',notes:'Taken',requestedDate:today,requestedAt:'2026-12-23T04:59:00.000Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:6},permittedRadiusMeters:100,status:'accepted',acceptedByUserId:'t2'},
   // Older request from 30 minutes ago today -> skipped only during initial hydration
@@ -36,22 +38,22 @@ test('ward alert matching scopes strictly to technician assigned wards, today on
  ]
 
  const allResp=getResponsiblePendingRequests({requests,farmers,technician:techWard1And2,todayAd:today})
- assert.deepEqual(allResp.map(r=>r.id),['r5','r1'])
+ assert.deepEqual(allResp.map(r=>r.id),['r3','r5','r1'])
 
  // Inactive technician receives no alerts
  assert.equal(getResponsiblePendingRequests({requests,farmers,technician:inactiveTech,todayAd:today}).length,0)
 
- // Initial hydration alerts only brand-new (<2 min) request r1, not stale 40-min-old r5
+ // Initial hydration alerts only brand-new (<2 min) request r1, not stale r3 or 40-min-old r5
  const initialAlerts=findNewWardRequestsForTechnician({
   requests,farmers,technician:techWard1And2,todayAd:today,
   seenIds:new Set(),isInitialHydration:true,nowMs
  })
  assert.deepEqual(initialAlerts.map(r=>r.id),['r1'])
 
- // After marking r1 and r5 seen, no duplicate alert fires
+ // After marking r3, r1 and r5 seen, no duplicate alert fires
  const afterSeen=findNewWardRequestsForTechnician({
   requests,farmers,technician:techWard1And2,todayAd:today,
-  seenIds:new Set(['r1','r5']),isInitialHydration:false,nowMs
+  seenIds:new Set(['r3','r1','r5']),isInitialHydration:false,nowMs
  })
  assert.equal(afterSeen.length,0)
 
@@ -62,16 +64,16 @@ test('ward alert matching scopes strictly to technician assigned wards, today on
  ]
  const liveAlerts=findNewWardRequestsForTechnician({
   requests:withNew,farmers,technician:techWard1And2,todayAd:today,
-  seenIds:new Set(['r1','r5']),isInitialHydration:false,nowMs:nowMs+60_000
+  seenIds:new Set(['r3','r1','r5']),isInitialHydration:false,nowMs:nowMs+60_000
  })
  assert.deepEqual(liveAlerts.map(r=>r.id),['r6'])
 
  // Bilingual alert payload formatting
- const enPayload=buildWardAlertPayload(withNew[5],farmers[0],'en')
+ const enPayload=buildWardAlertPayload(withNew[withNew.length-1],farmers[0],'en')
  assert.match(enPayload.title,/Ward 1/)
  assert.match(enPayload.body,/Ram Gurung/)
  assert.match(enPayload.body,/Artificial insemination/)
- const nePayload=buildWardAlertPayload(withNew[5],farmers[0],'ne')
+ const nePayload=buildWardAlertPayload(withNew[withNew.length-1],farmers[0],'ne')
  assert.match(nePayload.title,/वडा १/)
  assert.match(nePayload.body,/राम गुरुङ/)
 })

@@ -109,7 +109,7 @@ export function TechnicianOverview({
    key:'waiting',
    tone:'info',
    icon:<PhoneCall size={14}/>,
-   text:tr(`${stats.calls.waitingInMyWardsToday} आजका अनुरोध स्वीकार बाँकी`,`${stats.calls.waitingInMyWardsToday} waiting call${stats.calls.waitingInMyWardsToday>1?'s':''} today`),
+   text:tr(`${stats.calls.waitingInMyWardsToday} अनुरोध स्वीकार बाँकी`,`${stats.calls.waitingInMyWardsToday} waiting call${stats.calls.waitingInMyWardsToday>1?'s':''}`),
    onClick:()=>scrollTo('tech-ward-calls')
   },
   stats.calls.assignedToMeToday>0&&{
@@ -267,7 +267,7 @@ export function TechnicianOverview({
        <strong>{activeWardRow.farmers}</strong>
       </div>
       <div className="ward-inspector-cell">
-       <small>{tr('आजका खुला अनुरोध','Open calls today')}</small>
+       <small>{tr('खुला अनुरोध','Open calls')}</small>
        <strong>{activeWardRow.openCallsToday}</strong>
       </div>
       <div className="ward-inspector-cell">

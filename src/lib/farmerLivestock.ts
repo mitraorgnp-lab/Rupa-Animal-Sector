@@ -218,6 +218,139 @@ export function animalCardPhoto(species:AnimalSpecies,customName?:string|null):s
  return '/animals/other-photo.jpg'
 }
 
+export interface CustomAnimalCountEntry {
+ name:string
+ count:number
+}
+
+function normalizeNepaliDigitsLocal(raw:string):string{
+ return raw.replace(/[०-९]/g,ch=>String('०१२३४५६७८९'.indexOf(ch)))
+}
+
+function parseCustomNoteToken(part:string):{name:string;explicitCount:number|null}|null{
+ const trimmed=normalizeNepaliDigitsLocal(part).trim()
+ if(!trimmed)return null
+ let rawName=trimmed
+ let explicitCount:number|null=null
+ const trailing=/^(.+?)\s*[:=-]?\s*(\d+)$/.exec(trimmed)
+ if(trailing){
+  rawName=trailing[1]
+  explicitCount=clampCount(trailing[2])
+ }else{
+  const leading=/^(\d+)\s*[:=-]?\s*(.+)$/.exec(trimmed)
+  if(leading){
+   rawName=leading[2]
+   explicitCount=clampCount(leading[1])
+  }
+ }
+ const stripped=rawName.replace(/^[\s.:-]+|[\s.:-]+$/g,'').trim()
+ const name=normalizeCustomAnimalName(stripped)
+ if(!name)return null
+ return {name,explicitCount}
+}
+
+export function extractCustomAnimalCounts(
+ farmer?:Farmer|null,
+ draftCounts?:Partial<LivestockCounts>|null
+):{entries:CustomAnimalCountEntry[];unnamedOther:number}{
+ const counts=draftCounts
+  ?normalizeLivestockCounts(draftCounts)
+  :initialLivestockCountsForFarmer(farmer)
+ const registeredMap=new Map<string,{name:string;count:number}>()
+ if(farmer?.animalDetails?.length){
+  for(const item of farmer.animalDetails){
+   if(item.species!=='other')continue
+   const name=normalizeCustomAnimalName(item.breed)
+   if(!name)continue
+   const key=name.toLowerCase()
+   const prev=registeredMap.get(key)
+   if(prev)prev.count++
+   else registeredMap.set(key,{name,count:1})
+  }
+ }
+ const noteMap=new Map<string,{name:string;explicitCount:number|null}>()
+ if(counts.other>0&&typeof counts.otherNote==='string'&&counts.otherNote.trim()){
+  for(const part of counts.otherNote.split(/[,/&;\n]+/)){
+   const parsed=parseCustomNoteToken(part)
+   if(!parsed)continue
+   const key=parsed.name.toLowerCase()
+   const prev=noteMap.get(key)
+   if(!prev)noteMap.set(key,parsed)
+   else if(parsed.explicitCount!==null)noteMap.set(key,{name:prev.name,explicitCount:parsed.explicitCount})
+  }
+ }
+ const entries:CustomAnimalCountEntry[]=[]
+ const seen=new Set<string>()
+ for(const [key,info] of registeredMap.entries()){
+  const noteEntry=noteMap.get(key)
+  const count=noteEntry&&noteEntry.explicitCount!==null?noteEntry.explicitCount:info.count
+  entries.push({name:info.name,count:clampCount(count)})
+  seen.add(key)
+ }
+ for(const [key,info] of noteMap.entries()){
+  if(seen.has(key))continue
+  entries.push({name:info.name,count:clampCount(info.explicitCount??1)})
+  seen.add(key)
+ }
+ const namedTotal=entries.reduce((sum,e)=>sum+e.count,0)
+ const unnamedOther=Math.max(0,counts.other-namedTotal)
+ return {entries,unnamedOther}
+}
+
+export function serializeCustomAnimalCounts(entries:CustomAnimalCountEntry[],maxLen=120):string{
+ if(!entries.length)return ''
+ const prioritized=[
+  ...entries.filter(e=>clampCount(e.count)>0),
+  ...entries.filter(e=>clampCount(e.count)===0)
+ ]
+ const parts:string[]=[]
+ for(const entry of prioritized){
+  const token=`${entry.name}: ${clampCount(entry.count)}`
+  const candidate=parts.length?`${parts.join(', ')}, ${token}`:token
+  if(candidate.length>maxLen)break
+  parts.push(token)
+ }
+ return parts.join(', ')
+}
+
+export function setCustomAnimalCountInLivestockCounts(
+ farmer:Farmer|null|undefined,
+ draftCounts:Partial<LivestockCounts>|null|undefined,
+ rawName:string,
+ nextCount:number
+):LivestockCounts{
+ const name=normalizeCustomAnimalName(rawName)
+ const base=normalizeLivestockCounts(draftCounts)
+ if(!name)return base
+ const {entries,unnamedOther}=extractCustomAnimalCounts(farmer,base)
+ const clamped=clampCount(nextCount)
+ const key=name.toLowerCase()
+ const idx=entries.findIndex(e=>e.name.toLowerCase()===key)
+ const nextEntries=idx>=0
+  ?entries.map((e,i)=>i===idx?{...e,count:clamped}:e)
+  :[...entries,{name,count:clamped}]
+ const namedTotal=nextEntries.reduce((sum,e)=>sum+e.count,0)
+ const nextOther=Math.min(MAX_LIVESTOCK_PER_SPECIES,namedTotal+unnamedOther)
+ const otherNote=nextOther>0?serializeCustomAnimalCounts(nextEntries):''
+ return normalizeLivestockCounts({...base,other:nextOther,otherNote})
+}
+
+export function setUnnamedOtherCountInLivestockCounts(
+ farmer:Farmer|null|undefined,
+ draftCounts:Partial<LivestockCounts>|null|undefined,
+ nextUnnamed:number
+):LivestockCounts{
+ const base=normalizeLivestockCounts(draftCounts)
+ const {entries}=extractCustomAnimalCounts(farmer,base)
+ const namedTotal=entries.reduce((sum,e)=>sum+e.count,0)
+ const clampedUnnamed=clampCount(nextUnnamed)
+ const nextOther=Math.min(MAX_LIVESTOCK_PER_SPECIES,namedTotal+clampedUnnamed)
+ const otherNote=nextOther>0
+  ?(entries.length?serializeCustomAnimalCounts(entries):(base.otherNote||''))
+  :''
+ return normalizeLivestockCounts({...base,other:nextOther,otherNote})
+}
+
 export function livestockDisplayEntries(
  farmer?:Farmer|null
 ):{key:string;species:AnimalSpecies;count:number;customName?:string}[]{
@@ -226,42 +359,14 @@ export function livestockDisplayEntries(
  for(const sp of ['cow','buffalo','goat'] as const){
   if(counts[sp]>0)entries.push({key:sp,species:sp,count:counts[sp]})
  }
- const customCounts=new Map<string,{name:string;count:number}>()
- let registeredCustomTotal=0
- if(farmer?.animalDetails?.length){
-  for(const item of farmer.animalDetails){
-   if(item.species!=='other')continue
-   const name=normalizeCustomAnimalName(item.breed)
-   if(!name)continue
-   const key=name.toLowerCase()
-   const prev=customCounts.get(key)
-   if(prev)prev.count++
-   else customCounts.set(key,{name,count:1})
-   registeredCustomTotal++
+ const {entries:customEntries,unnamedOther}=extractCustomAnimalCounts(farmer,counts)
+ for(const item of customEntries){
+  if(item.count>0){
+   entries.push({key:'custom:'+item.name.toLowerCase(),species:'other',count:item.count,customName:item.name})
   }
  }
- const note=farmer?.livestockCounts?.otherNote
- let extraCountBudget=Math.max(0,counts.other-registeredCustomTotal)
- if(counts.other>0&&typeof note==='string'&&note.trim()){
-  for(const part of note.split(/[,/&;\n]+/)){
-   const stripped=part.replace(/^[\d०-९\s.:-]+|[\d०-९\s.:-]+$/g,'').trim()
-   const name=normalizeCustomAnimalName(stripped)
-   if(!name)continue
-   const key=name.toLowerCase()
-   if(customCounts.has(key))continue
-   const count=extraCountBudget>0?1:1
-   customCounts.set(key,{name,count})
-   if(extraCountBudget>0)extraCountBudget--
-  }
- }
- let emittedCustomTotal=0
- for(const [key,info] of customCounts.entries()){
-  entries.push({key:'custom:'+key,species:'other',count:info.count,customName:info.name})
-  emittedCustomTotal+=info.count
- }
- const remainingOther=counts.other-emittedCustomTotal
- if(remainingOther>0){
-  entries.push({key:'other',species:'other',count:remainingOther})
+ if(unnamedOther>0){
+  entries.push({key:'other',species:'other',count:unnamedOther})
  }
  return entries
 }

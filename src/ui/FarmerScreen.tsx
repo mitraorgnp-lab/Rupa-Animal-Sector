@@ -6,6 +6,7 @@ import {shortWardLabel,wardLabel,type AnimalSpecies,type LivestockCounts} from '
 import {
  animalCardPhoto,
  animalDisplayLabel,
+ extractCustomAnimalCounts,
  extractCustomAnimalTypes,
  getWardTechniciansForFarmer,
  incrementLivestockCountForRegistration,
@@ -14,7 +15,8 @@ import {
  normalizeCustomAnimalName,
  normalizeLivestockCounts,
  registeredSpeciesCounts,
- sumLivestockCounts,
+ setCustomAnimalCountInLivestockCounts,
+ setUnnamedOtherCountInLivestockCounts,
  totalLivestockHeadcount
 } from '../lib/farmerLivestock'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
@@ -77,7 +79,8 @@ export function FarmerScreen({
  },[savedCountsKey])
 
  const headcount=totalLivestockHeadcount(farmer)
- const draftTotal=sumLivestockCounts(counts)
+ const customCountState=useMemo(()=>extractCustomAnimalCounts(farmer,counts),[farmer,counts])
+ const draftTotal=(counts.cow||0)+(counts.buffalo||0)+(counts.goat||0)+customCountState.entries.reduce((sum,e)=>sum+e.count,0)+customCountState.unnamedOther
  const countsDirty=JSON.stringify(normalizeLivestockCounts(counts))!==JSON.stringify(savedCounts)
  const customAnimalTypes=useMemo(()=>extractCustomAnimalTypes(farmer),[farmer])
  const displayBreakdown=useMemo(()=>livestockDisplayEntries(farmer),[farmer])
@@ -87,6 +90,7 @@ export function FarmerScreen({
  const [registeringSpecies,setRegisteringSpecies]=useState<string|null>(null)
  const [addingOtherAnimal,setAddingOtherAnimal]=useState(false)
  const [otherAnimalInput,setOtherAnimalInput]=useState('')
+ const [newOtherCountName,setNewOtherCountName]=useState('')
  function beginProfileEdit(){
   setProfileDraft({phone:farmer?.phone||user?.phone||'',tole:farmer?.tole||'',ward:String(farmer?.ward||'')})
   setProfileEditing(true)
@@ -183,6 +187,31 @@ export function FarmerScreen({
   setCounts(prev=>({...prev,[key]:num}))
  }
 
+ function adjustCustomAnimal(name:string,delta:number){
+  setCounts(prev=>{
+   const {entries}=extractCustomAnimalCounts(farmer,prev)
+   const current=entries.find(e=>e.name.toLowerCase()===name.toLowerCase())?.count||0
+   return setCustomAnimalCountInLivestockCounts(farmer,prev,name,Math.max(0,current+delta))
+  })
+ }
+
+ function setCustomAnimalDirect(name:string,raw:string){
+  const digits=raw.replace(/[^\d]/g,'')
+  const num=digits?Math.min(9999,parseInt(digits,10)):0
+  setCounts(prev=>setCustomAnimalCountInLivestockCounts(farmer,prev,name,num))
+ }
+
+ function addOtherAnimalToCounts(){
+  const cleaned=normalizeCustomAnimalName(newOtherCountName)
+  if(!cleaned)return
+  setCounts(prev=>{
+   const {entries}=extractCustomAnimalCounts(farmer,prev)
+   const current=entries.find(e=>e.name.toLowerCase()===cleaned.toLowerCase())?.count||0
+   return setCustomAnimalCountInLivestockCounts(farmer,prev,cleaned,current+1)
+  })
+  setNewOtherCountName('')
+ }
+
  function saveLivestockCounts(e:React.FormEvent){
   e.preventDefault()
   if(!farmerId||savingCounts)return
@@ -222,7 +251,7 @@ export function FarmerScreen({
 
     {farmerId?<form className="livestock-count-form" onSubmit={saveLivestockCounts}>
      <div className="livestock-counter-grid">
-      {SPECIES_META.map(item=><div className="livestock-species-card" key={item.key}>
+      {SPECIES_META.filter(item=>item.key!=='other').map(item=><div className="livestock-species-card" key={item.key}>
        <div className="livestock-species-head">
         <img className={item.photo?'livestock-species-photo':'livestock-species-icon'} src={item.photo||item.icon} alt="" aria-hidden="true"/>
         <strong>{lang==='ne'?item.ne:item.en}</strong>
@@ -252,27 +281,94 @@ export function FarmerScreen({
         ><Plus size={16}/></button>
        </div>
       </div>)}
+      {customCountState.entries.map(entry=><div className="livestock-species-card" key={'custom-'+entry.name.toLowerCase()}>
+       <div className="livestock-species-head">
+        <img className="livestock-species-photo" src={animalCardPhoto('other',entry.name)} alt="" aria-hidden="true"/>
+        <strong>{entry.name}</strong>
+       </div>
+       <div className="livestock-stepper">
+        <button
+         type="button"
+         className="secondary stepper-btn"
+         aria-label={tr(`${entry.name} घटाउनुहोस्`,`Decrease ${entry.name}`)}
+         disabled={entry.count<=0}
+         onClick={()=>adjustCustomAnimal(entry.name,-1)}
+        ><Minus size={16}/></button>
+        <input
+         type="number"
+         inputMode="numeric"
+         min={0}
+         max={9999}
+         aria-label={entry.name}
+         value={String(entry.count)}
+         onChange={e=>setCustomAnimalDirect(entry.name,e.target.value)}
+        />
+        <button
+         type="button"
+         className="secondary stepper-btn"
+         aria-label={tr(`${entry.name} थप्नुहोस्`,`Increase ${entry.name}`)}
+         onClick={()=>adjustCustomAnimal(entry.name,1)}
+        ><Plus size={16}/></button>
+       </div>
+      </div>)}
+      {(customCountState.entries.length===0||customCountState.unnamedOther>0)&&<div className="livestock-species-card" key="other-unnamed">
+       <div className="livestock-species-head">
+        <img className="livestock-species-photo" src="/animals/other-photo.jpg" alt="" aria-hidden="true"/>
+        <strong>{tr('अन्य','Others')}</strong>
+       </div>
+       <div className="livestock-stepper">
+        <button
+         type="button"
+         className="secondary stepper-btn"
+         aria-label={tr('अन्य घटाउनुहोस्','Decrease Others')}
+         disabled={customCountState.unnamedOther<=0}
+         onClick={()=>setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,customCountState.unnamedOther-1))}
+        ><Minus size={16}/></button>
+        <input
+         type="number"
+         inputMode="numeric"
+         min={0}
+         max={9999}
+         aria-label={tr('अन्य','Others')}
+         value={String(customCountState.unnamedOther)}
+         onChange={e=>{
+          const digits=e.target.value.replace(/[^\d]/g,'')
+          const num=digits?Math.min(9999,parseInt(digits,10)):0
+          setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,num))
+         }}
+        />
+        <button
+         type="button"
+         className="secondary stepper-btn"
+         aria-label={tr('अन्य थप्नुहोस्','Increase Others')}
+         onClick={()=>setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,customCountState.unnamedOther+1))}
+        ><Plus size={16}/></button>
+       </div>
+      </div>}
      </div>
 
-     {counts.other>0&&<label className="livestock-other-note">
-      {tr('अन्य पशुको नाम / विवरण (ऐच्छिक)','Other animal names / details (optional)')}
-      <input
-       maxLength={120}
-       value={counts.otherNote||''}
-       onChange={e=>setCounts(prev=>({...prev,otherNote:e.target.value}))}
-       placeholder={tr('जस्तै: कुकुर, बङ्गुर २, कुखुरा १०','e.g. Dog, Pig 2, Poultry 10')}
-      />
-     </label>}
-
-     {customAnimalTypes.length>0&&<div className="livestock-summary-pills" style={{justifyContent:'flex-start'}}>
-      {customAnimalTypes.map(name=>{
-       const matched=displayBreakdown.find(entry=>entry.customName?.toLowerCase()===name.toLowerCase())
-       return <span className="livestock-mini-pill" key={name}>
-        <img src="/animals/other.svg" alt="" aria-hidden="true"/>
-        <span>{name}{matched?<>: <b>{lang==='ne'?toNepaliDigits(String(matched.count)):matched.count}</b></>:null}</span>
-       </span>
-      })}
-     </div>}
+     <div className="livestock-other-note">
+      <label htmlFor="add-other-animal-count">
+       {tr('अन्य पशु थप्नुहोस् (जस्तै: कुकुर, बङ्गुर, कुखुरा)','Add other animal (e.g. Dog, Pig, Hen, Duck)')}
+      </label>
+      <div className="inline-actions" style={{margin:0}}>
+       <input
+        id="add-other-animal-count"
+        maxLength={60}
+        style={{flex:'1 1 200px'}}
+        value={newOtherCountName}
+        onChange={e=>setNewOtherCountName(e.target.value)}
+        onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addOtherAnimalToCounts()}}}
+        placeholder={tr('जस्तै: कुकुर, बङ्गुर, कुखुरा','e.g. Dog, Pig, Hen, Duck')}
+       />
+       <button
+        type="button"
+        className="secondary compact"
+        disabled={!normalizeCustomAnimalName(newOtherCountName)}
+        onClick={addOtherAnimalToCounts}
+       ><Plus size={16}/> {tr('थप्नुहोस्','Add')}</button>
+      </div>
+     </div>
 
      <button type="submit" className="primary full" disabled={savingCounts||!countsDirty}>
       <Check size={18}/> {savingCounts?tr('सुरक्षित हुँदैछ…','Saving…'):countsDirty?tr('पशु संख्या सुरक्षित गर्नुहोस्','Save livestock counts'):tr('सुरक्षित छ','Saved')}
