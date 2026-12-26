@@ -4,6 +4,7 @@ import {Status,Empty,Heading,Modal} from './common'
 import {useApp,displayName} from './store'
 import {shortWardLabel,wardLabel,type AnimalRecord,type AnimalSpecies,type LivestockCounts} from '../data/records'
 import {
+ addRegisteredAnimalToFarmer,
  animalCardPhoto,
  animalDisplayLabel,
  extractCustomAnimalCounts,
@@ -11,6 +12,7 @@ import {
  getWardTechniciansForFarmer,
  initialLivestockCountsForFarmer,
  livestockDisplayEntries,
+ normalizeAnimalTagInput,
  normalizeCustomAnimalName,
  normalizeLivestockCounts,
  removeRegisteredAnimalFromFarmer,
@@ -86,6 +88,11 @@ export function FarmerScreen({
  const [profileDraft,setProfileDraft]=useState({phone:'',tole:'',ward:''})
  const [addingOtherCount,setAddingOtherCount]=useState(false)
  const [newOtherCountName,setNewOtherCountName]=useState('')
+ const [newOtherCountTag,setNewOtherCountTag]=useState('')
+ const [addPrompt,setAddPrompt]=useState<{species:AnimalSpecies;customName?:string;label:string}|null>(null)
+ const [addTagInput,setAddTagInput]=useState('')
+ const [addError,setAddError]=useState('')
+ const [addingAnimalBusy,setAddingAnimalBusy]=useState(false)
  const [removePrompt,setRemovePrompt]=useState<{species:AnimalSpecies;customName?:string;label:string;targetCount:number}|null>(null)
  const [removingAnimalTag,setRemovingAnimalTag]=useState<string|null>(null)
  function beginProfileEdit(){
@@ -252,7 +259,105 @@ export function FarmerScreen({
   }
  }
 
- function addOtherAnimalToCounts(){
+ async function submitRegisterAndIncrement(opts:{
+  species:AnimalSpecies
+  customName?:string
+  label:string
+  rawTag:string
+  nextCounts:LivestockCounts
+ }):Promise<{ok:true;tagLabel:string}|{ok:false;error:string}>{
+  if(!farmerId||!farmer)return {ok:false,error:tr('किसान अभिलेख भेटिएन।','Farmer record not found.')}
+  const cleanTag=normalizeAnimalTagInput(opts.rawTag)
+  const existingTags=new Set([
+   ...(farmer.animals||[]).map(tag=>normalizeAnimalTagInput(tag).toLowerCase()),
+   ...(farmer.animalDetails||[]).map(a=>normalizeAnimalTagInput(a.tag).toLowerCase())
+  ].filter(Boolean))
+  if(cleanTag&&existingTags.has(cleanTag.toLowerCase())){
+   return {ok:false,error:tr('यो पशु ID पहिले नै दर्ता भइसकेको छ। अर्को ID लेख्नुहोस् वा खाली छाड्नुहोस्।','This animal ID already exists. Enter another ID or leave blank for Auto ID.')}
+  }
+  const custom=opts.species==='other'?normalizeCustomAnimalName(opts.customName):''
+  setAddingAnimalBusy(true)
+  try{
+   if(shared&&client){
+    const {error}=await client.rpc('register_farmer_animal',{
+     p_farmer_id:farmerId,
+     p_species:opts.species,
+     p_farmer_consent:true,
+     ...(custom?{p_custom_name:custom}:{}),
+     ...(cleanTag?{p_animal_tag:cleanTag}:{}),
+     p_livestock_counts:opts.nextCounts
+    })
+    if(error){
+     const msg=String(error.message||'')
+     if(/already exists|duplicate|23505/i.test(msg+String(error.code||''))){
+      return {ok:false,error:tr('यो पशु ID पहिले नै प्रयोग भइसकेको छ। अर्को ID लेख्नुहोस् वा खाली छाड्नुहोस्।','This animal ID already exists. Enter another ID or leave blank for Auto ID.')}
+     }
+     return {ok:false,error:tr('पशु थप्न सकिएन। कृपया इन्टरनेट वा Supabase अपडेट जाँच्नुहोस्।','Could not add animal. Check connection or make sure the latest Supabase SQL is applied.')}
+    }
+    lastSyncedCountsKeyRef.current=JSON.stringify(opts.nextCounts)
+    setCounts(opts.nextCounts)
+    await shared.refresh()
+    return {ok:true,tagLabel:cleanTag||tr('स्वतः ID','Auto ID')}
+   }
+   const localRes=addRegisteredAnimalToFarmer(farmer,{
+    species:opts.species,
+    customName:custom,
+    tag:cleanTag,
+    nextLivestockCounts:opts.nextCounts
+   })
+   if(!localRes.ok){
+    return {ok:false,error:tr('यो पशु ID पहिले नै दर्ता भइसकेको छ।','This animal ID already exists.')}
+   }
+   setState(prev=>({
+    ...prev,
+    farmers:prev.farmers.map(item=>item.id===farmerId?localRes.farmer:item)
+   }))
+   lastSyncedCountsKeyRef.current=JSON.stringify(opts.nextCounts)
+   setCounts(opts.nextCounts)
+   broadcastWorkspaceUpdate('state')
+   return {ok:true,tagLabel:localRes.tag}
+  }catch{
+   return {ok:false,error:tr('पशु थप्न सकिएन। कृपया पुनः प्रयास गर्नुहोस्।','Could not add animal. Please try again.')}
+  }finally{
+   setAddingAnimalBusy(false)
+  }
+ }
+
+ async function confirmAddAnimalModal(e:React.FormEvent){
+  e.preventDefault()
+  if(!addPrompt||addingAnimalBusy)return
+  setAddError('')
+  let nextCounts:LivestockCounts
+  if(addPrompt.species!=='other'){
+   nextCounts=normalizeLivestockCounts({...counts,[addPrompt.species]:Math.min(9999,(counts[addPrompt.species]||0)+1)})
+  }else if(addPrompt.customName){
+   const current=extractCustomAnimalCounts(farmer,counts).entries.find(item=>item.name.toLowerCase()===addPrompt.customName!.toLowerCase())?.count||0
+   nextCounts=setCustomAnimalCountInLivestockCounts(farmer,counts,addPrompt.customName,Math.min(9999,current+1))
+  }else{
+   nextCounts=setUnnamedOtherCountInLivestockCounts(farmer,counts,Math.min(9999,customCountState.unnamedOther+1))
+  }
+  const res=await submitRegisterAndIncrement({
+   species:addPrompt.species,
+   customName:addPrompt.customName,
+   label:addPrompt.label,
+   rawTag:addTagInput,
+   nextCounts
+  })
+  if(!res.ok){
+   setAddError(res.error)
+   return
+  }
+  setAddPrompt(null)
+  setAddTagInput('')
+  setAddError('')
+  notify(tr(
+   `${addPrompt.label} (${res.tagLabel}) थपियो र सुरक्षित गरियो।`,
+   `Added ${addPrompt.label} (${res.tagLabel}) and saved.`
+  ))
+ }
+
+ async function addOtherAnimalToCounts(){
+  if(addingAnimalBusy)return
   const cleaned=normalizeCustomAnimalName(newOtherCountName)
   if(!cleaned)return
   if(/^(cows?|गाई|buffalo(?:es)?|भैंसी|भैँसी|goats?|बाख्रा)$/i.test(cleaned)){
@@ -262,25 +367,27 @@ export function FarmerScreen({
    ))
    return
   }
+  setAddError('')
   const {entries}=extractCustomAnimalCounts(farmer,counts)
   const current=entries.find(e=>e.name.toLowerCase()===cleaned.toLowerCase())?.count||0
-  const nextCounts=setCustomAnimalCountInLivestockCounts(farmer,counts,cleaned,current+1)
-  if(farmerId){
-   lastSyncedCountsKeyRef.current=JSON.stringify(nextCounts)
-   setCounts(nextCounts)
-   setState(prev=>({
-    ...prev,
-    farmers:prev.farmers.map(f=>f.id===farmerId?{...f,livestockCounts:nextCounts}:f)
-   }))
-   broadcastWorkspaceUpdate('state')
-  }else{
-   setCounts(nextCounts)
+  const nextCounts=setCustomAnimalCountInLivestockCounts(farmer,counts,cleaned,Math.min(9999,current+1))
+  const res=await submitRegisterAndIncrement({
+   species:'other',
+   customName:cleaned,
+   label:cleaned,
+   rawTag:newOtherCountTag,
+   nextCounts
+  })
+  if(!res.ok){
+   setAddError(res.error)
+   return
   }
   setNewOtherCountName('')
+  setNewOtherCountTag('')
   setAddingOtherCount(false)
   notify(tr(
-   `${cleaned} थपियो र सुरक्षित गरियो। अब संख्या घटाउन वा बढाउन सक्नुहुन्छ।`,
-   `${cleaned} added and saved. You can now increase or decrease its count.`
+   `${cleaned} (${res.tagLabel}) थपियो र सुरक्षित गरियो। अब संख्या घटाउन वा बढाउन सक्नुहुन्छ।`,
+   `${cleaned} (${res.tagLabel}) added and saved. You can now increase or decrease its count.`
   ))
  }
 
@@ -343,7 +450,8 @@ export function FarmerScreen({
          type="button"
          className="secondary stepper-btn"
          aria-label={tr(`${item.ne} थप्नुहोस्`,`Increase ${item.en}`)}
-         onClick={()=>adjustSpecies(item.key,1)}
+         disabled={addingAnimalBusy}
+         onClick={()=>{setAddError('');setAddTagInput('');setAddPrompt({species:item.key,label:lang==='ne'?item.ne:item.en})}}
         ><Plus size={16}/></button>
        </div>
       </div>)}
@@ -373,7 +481,8 @@ export function FarmerScreen({
          type="button"
          className="secondary stepper-btn"
          aria-label={tr(`${entry.name} थप्नुहोस्`,`Increase ${entry.name}`)}
-         onClick={()=>adjustCustomAnimal(entry.name,1)}
+         disabled={addingAnimalBusy}
+         onClick={()=>{setAddError('');setAddTagInput('');setAddPrompt({species:'other',customName:entry.name,label:entry.name})}}
         ><Plus size={16}/></button>
        </div>
       </div>)}
@@ -401,23 +510,38 @@ export function FarmerScreen({
         id="add-other-animal-count"
         maxLength={60}
         autoFocus
+        disabled={addingAnimalBusy}
         value={newOtherCountName}
-        onChange={e=>setNewOtherCountName(e.target.value)}
-        onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addOtherAnimalToCounts()}}}
+        onChange={e=>{setNewOtherCountName(e.target.value);setAddError('')}}
+        onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void addOtherAnimalToCounts()}}}
         placeholder={tr('जस्तै: कुकुर, बङ्गुर, कुखुरा, हाँस','e.g. Dog, Pig, Hen, Duck')}
        />
       </label>
+      <label htmlFor="add-other-animal-tag">
+       {tr('पशु ID / ट्याग नं. (ऐच्छिक — खाली राखे स्वतः ID बन्छ)','Animal ID / Ear tag (optional — leave blank for Auto ID)')}
+       <input
+        id="add-other-animal-tag"
+        maxLength={40}
+        disabled={addingAnimalBusy}
+        value={newOtherCountTag}
+        onChange={e=>{setNewOtherCountTag(e.target.value);setAddError('')}}
+        onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void addOtherAnimalToCounts()}}}
+        placeholder={tr('जस्तै: D-01 (खाली राख्दा स्वतः बन्छ)','e.g. D-01 (blank = Auto ID)')}
+       />
+      </label>
+      {addError&&<p className="reason" role="alert">{addError}</p>}
       <div className="inline-actions" style={{margin:0}}>
        <button
         type="button"
         className="primary compact"
-        disabled={!normalizeCustomAnimalName(newOtherCountName)}
-        onClick={addOtherAnimalToCounts}
-       ><Plus size={16}/> {tr('थप्नुहोस् र सुरक्षित गर्नुहोस्','Add & save')}</button>
+        disabled={addingAnimalBusy||!normalizeCustomAnimalName(newOtherCountName)}
+        onClick={()=>void addOtherAnimalToCounts()}
+       ><Plus size={16}/> {addingAnimalBusy?'…':(normalizeAnimalTagInput(newOtherCountTag)?tr('यो ID सहित थप्नुहोस्','Add with this ID'):tr('स्वतः ID सहित थप्नुहोस्','Add with Auto ID'))}</button>
        <button
         type="button"
         className="secondary compact"
-        onClick={()=>{setAddingOtherCount(false);setNewOtherCountName('')}}
+        disabled={addingAnimalBusy}
+        onClick={()=>{setAddingOtherCount(false);setNewOtherCountName('');setNewOtherCountTag('');setAddError('')}}
        ><X size={16}/> {tr('रद्द गर्नुहोस्','Cancel')}</button>
       </div>
      </div>}
@@ -447,6 +571,39 @@ export function FarmerScreen({
      </article>
     })}</div>:<p className="chart-caption">{tr('अहिलेसम्म कुनै पशु ट्याग दर्ता भएको छैन। प्राविधिकले सेवा दिँदा ट्याग थप्न सक्नुहुन्छ।','No ear-tagged animals recorded yet. Your ward technician can add tags during visits.')}</p>}
    </section>
+   {addPrompt&&<Modal
+    title={tr(`${addPrompt.label} थप्नुहोस्`,`Add ${addPrompt.label}`)}
+    onClose={()=>{if(!addingAnimalBusy){setAddPrompt(null);setAddTagInput('');setAddError('')}}}
+   >
+    <form className="farmer-custom-animal-box" style={{margin:0,border:0,padding:0,background:'transparent'}} onSubmit={confirmAddAnimalModal}>
+     <p className="chart-caption">
+      {tr(
+       'तपाईंसँग पशुको ID / ट्याग नं. छ भने लेख्नुहोस्। खाली राख्नुभयो भने प्रणालीले आफैँ अद्वितीय ID (RPA-…) बनाइदिन्छ।',
+       'Enter an animal ID / ear tag if you have one. Leave it blank and the system will create an automatic ID (RPA-…) for you.'
+      )}
+     </p>
+     <label>
+      {tr('पशु ID / ट्याग नं. (ऐच्छिक)','Animal ID / Ear tag (optional)')}
+      <input
+       maxLength={40}
+       autoFocus
+       disabled={addingAnimalBusy}
+       value={addTagInput}
+       onChange={e=>{setAddTagInput(e.target.value);setAddError('')}}
+       placeholder={tr('जस्तै: C-101 — खाली राख्दा स्वतः बन्छ','e.g. C-101 — leave blank for Auto ID')}
+      />
+     </label>
+     {addError&&<p className="reason" role="alert">{addError}</p>}
+     <div className="inline-actions" style={{justifyContent:'flex-end',marginBottom:0}}>
+      <button type="button" className="secondary compact" disabled={addingAnimalBusy} onClick={()=>{setAddPrompt(null);setAddTagInput('');setAddError('')}}>
+       {tr('रद्द गर्नुहोस्','Cancel')}
+      </button>
+      <button type="submit" className="primary compact" disabled={addingAnimalBusy}>
+       <Plus size={16}/> {addingAnimalBusy?'…':(normalizeAnimalTagInput(addTagInput)?tr('यो ID सहित थप्नुहोस्','Add with this ID'):tr('स्वतः ID सहित थप्नुहोस्','Add with Auto ID'))}
+      </button>
+     </div>
+    </form>
+   </Modal>}
    {removePrompt&&(()=>{
     const matchingRegistered=getRegisteredAnimalsForRemoval(farmer,removePrompt.species,removePrompt.customName)
     return <Modal

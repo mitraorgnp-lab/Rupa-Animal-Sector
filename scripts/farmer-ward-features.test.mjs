@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
  addCustomAnimalToLivestockCounts,
+ addRegisteredAnimalToFarmer,
  animalCardPhoto,
  animalDisplayLabel,
  buildFarmerAnimalHistory,
@@ -14,6 +15,7 @@ import {
  initialLivestockCountsForFarmer,
  livestockDisplayEntries,
  livestockSpeciesBreakdown,
+ normalizeAnimalTagInput,
  normalizeCustomAnimalName,
  normalizeLivestockCounts,
  registeredSpeciesCounts,
@@ -306,6 +308,48 @@ test('getRegisteredAnimalsForRemoval and removeRegisteredAnimalFromFarmer allow 
  const afterC2=removeRegisteredAnimalFromFarmer(afterC1,'C-2',{cow:0,buffalo:0,goat:0,other:3,otherNote:'Dog: 1, Cow: 1'})
  assert.equal(registeredSpeciesCounts(afterC2).cow,0)
  assert.equal(initialLivestockCountsForFarmer(afterC2).cow,0)
+})
+
+test('addRegisteredAnimalToFarmer supports optional custom ID, blocks duplicates, and generates Auto ID when blank',()=>{
+ assert.equal(normalizeAnimalTagInput('  C-101  '),'C-101')
+ assert.equal(normalizeAnimalTagInput('   '),'')
+ assert.equal(normalizeAnimalTagInput('TAG   99'),'TAG 99')
+
+ const baseFarmer={
+  id:'f-add-id',name:'Sita',nameNe:'सीता',phone:'9846011066',ward:2,tole:'Thumki',
+  animals:[],animalDetails:[],
+  livestockCounts:{cow:0,buffalo:0,goat:0,other:0}
+ }
+
+ // Custom ID
+ const withCustom=addRegisteredAnimalToFarmer(baseFarmer,{
+  species:'cow',
+  tag:'  C-101  ',
+  nextLivestockCounts:{cow:1,buffalo:0,goat:0,other:0}
+ })
+ assert.equal(withCustom.ok,true)
+ if(!withCustom.ok)return
+ assert.equal(withCustom.tag,'C-101')
+ assert.deepEqual(withCustom.farmer.animals,['C-101'])
+ assert.deepEqual(withCustom.farmer.animalDetails,[{tag:'C-101',species:'cow'}])
+ assert.equal(withCustom.farmer.livestockCounts?.cow,1)
+
+ // Duplicate tag (case-insensitive) blocked
+ const dup=addRegisteredAnimalToFarmer(withCustom.farmer,{species:'cow',tag:'c-101'})
+ assert.deepEqual(dup,{ok:false,reason:'duplicate_tag'})
+
+ // Blank tag auto-generates RPA-XXXXXXXXXX ID
+ const withAuto=addRegisteredAnimalToFarmer(withCustom.farmer,{
+  species:'other',
+  customName:'dog',
+  tag:'',
+  nextLivestockCounts:{cow:1,buffalo:0,goat:0,other:1,otherNote:'Dog: 1'}
+ })
+ assert.equal(withAuto.ok,true)
+ if(!withAuto.ok)return
+ assert.match(withAuto.tag,/^RPA-[A-F0-9]{10}$/)
+ assert.equal(withAuto.farmer.animals.length,2)
+ assert.deepEqual(withAuto.farmer.animalDetails?.[1],{tag:withAuto.tag,species:'other',breed:'Dog'})
 })
 
 test('buildFarmerAnimalHistory deduplicates logs & completed requests, matches tags case-insensitively, and orders newest-first',()=>{

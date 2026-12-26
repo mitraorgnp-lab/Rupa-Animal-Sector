@@ -371,6 +371,51 @@ export function livestockDisplayEntries(
  return entries
 }
 
+export function normalizeAnimalTagInput(raw?:string|null):string{
+ if(typeof raw!=='string')return ''
+ return raw.trim().replace(/\s+/g,' ').slice(0,40)
+}
+
+export function generateAutoAnimalTag():string{
+ return 'RPA-'+crypto.randomUUID().replace(/-/g,'').slice(0,10).toUpperCase()
+}
+
+export function addRegisteredAnimalToFarmer(
+ farmer:Farmer,
+ input:{
+  species:AnimalSpecies
+  customName?:string|null
+  tag?:string|null
+  nextLivestockCounts?:LivestockCounts
+ }
+):{ok:true;tag:string;farmer:Farmer}|{ok:false;reason:'duplicate_tag'}{
+ const cleanTag=normalizeAnimalTagInput(input.tag)
+ const existingTags=new Set([
+  ...(farmer.animals||[]).map(t=>normalizeAnimalTagInput(t).toLowerCase()),
+  ...(farmer.animalDetails||[]).map(a=>normalizeAnimalTagInput(a.tag).toLowerCase())
+ ].filter(Boolean))
+ if(cleanTag&&existingTags.has(cleanTag.toLowerCase())){
+  return {ok:false,reason:'duplicate_tag'}
+ }
+ const finalTag=cleanTag||generateAutoAnimalTag()
+ const cleanCustom=input.species==='other'?normalizeCustomAnimalName(input.customName):''
+ const newRecord:AnimalRecord={
+  tag:finalTag,
+  species:input.species,
+  ...(cleanCustom?{breed:cleanCustom}:{})
+ }
+ return {
+  ok:true,
+  tag:finalTag,
+  farmer:{
+   ...farmer,
+   animals:[...(farmer.animals||[]),finalTag],
+   animalDetails:[...(farmer.animalDetails||[]),newRecord],
+   ...(input.nextLivestockCounts?{livestockCounts:normalizeLivestockCounts(input.nextLivestockCounts)}:{})
+  }
+ }
+}
+
 export function getRegisteredAnimalsForRemoval(
  farmer:Farmer|null|undefined,
  species:AnimalSpecies,
