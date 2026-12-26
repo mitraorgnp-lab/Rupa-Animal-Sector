@@ -279,6 +279,7 @@ export function buildTechnicianApprovedExport(input:{
  const approvedRows:Record<string,string|number>[]=approvedLogs.map((log,idx):Record<string,string|number>=>{
   const f=farmerMap.get(log.farmerId)
   const svc=SERVICE_LABELS[log.type]?.[ne?0:1]||log.type
+  const rate=Number(log.rate)||0
   return ne?{
    'क्र.सं.':idx+1,
    'मिति (वि.सं.)':formatBsCell(log.date,'ne'),
@@ -290,7 +291,7 @@ export function buildTechnicianApprovedExport(input:{
    'सेवा':svc,
    'पशु प्रजाति':log.species||'—',
    'ट्याग':log.animalTag||'—',
-   'दर (रु.)':Number(log.rate)||0,
+   'दर (रु.)':rate>0?rate:'भुक्तानी बाँकी',
    'विवरण':log.notes||'—'
   }:{
    SN:idx+1,
@@ -303,7 +304,7 @@ export function buildTechnicianApprovedExport(input:{
    Service:svc,
    Species:log.species||'—',
    Animal_Tag:log.animalTag||'—',
-   Rate_NPR:Number(log.rate)||0,
+   Rate_NPR:rate>0?rate:'Unpaid',
    Notes:log.notes||'—'
   }
  })

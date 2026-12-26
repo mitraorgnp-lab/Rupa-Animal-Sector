@@ -141,4 +141,21 @@ test('collectTechnicianLogs unifies completed requests with service logs without
  assert.equal(exportedNe.totalCount,2)
  assert.equal(exportedNe.totalNpr,750)
  assert.ok('क्र.सं.' in exportedNe.approvedRows[0])
+ assert.equal(exportedEn.approvedRows[0].Rate_NPR,250)
+ assert.equal(exportedEn.approvedRows[1].Rate_NPR,500)
+ assert.equal(exportedNe.approvedRows[0]['दर (रु.)'],250)
+ assert.equal(exportedNe.approvedRows[1]['दर (रु.)'],500)
+
+ // Zero-rate approved services display 'Unpaid' (EN) / 'भुक्तानी बाँकी' (NE) instead of 0
+ const withZeroRate=[
+  ...unified,
+  {id:'l-zero',farmerId:'f1',userId:'t1',type:'ai',date:poush.startAd,species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'Manual review',lat:null,lng:null,accuracy:null,checkedOutAt:poush.startAd+'T09:00:00Z',photo:null,status:'approved',reason:'',rate:0}
+ ]
+ const zeroEn=buildTechnicianApprovedExport({logs:withZeroRate,farmers,technician,bsYear:2083,bsMonth:9,lang:'en'})
+ assert.equal(zeroEn.totalCount,3)
+ assert.equal(zeroEn.totalNpr,750)
+ assert.equal(zeroEn.approvedRows[2].Rate_NPR,'Unpaid')
+ const zeroNe=buildTechnicianApprovedExport({logs:withZeroRate,farmers,technician,bsYear:2083,bsMonth:9,lang:'ne'})
+ assert.equal(zeroNe.totalNpr,750)
+ assert.equal(zeroNe.approvedRows[2]['दर (रु.)'],'भुक्तानी बाँकी')
 })
