@@ -373,7 +373,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   r.status==='completed'&&(mode==='admin'||(r.completedByUserId===activeUserId&&isWithinTechnicianLogRetention(requestCompletionDate(r),today)))
  )
 
- const [techTab,setTechTab]=useState<TechTab>(()=>myAccepted.length>0?'completed_tab':'ward')
+ const [techTab,setTechTab]=useState<TechTab>('ward')
  const [adminTab,setAdminTab]=useState<AdminTab>('all')
  const [adminSubFilter,setAdminSubFilter]=useState<AdminSubFilter>('all')
  const [checkingId,setCheckingId]=useState<string|null>(null)
