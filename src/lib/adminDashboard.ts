@@ -1,4 +1,4 @@
-import {serviceTypes,type Farmer,type Log,type ServiceType,type User} from '../data/records.ts'
+import {serviceTypes,type Farmer,type Log,type PaymentBatchRecord,type ServiceType,type User} from '../data/records.ts'
 import type {LocationSecurityAlert} from './locationIntegrity.ts'
 import {adToBs,normalizeDigits,recentBsMonths,toNepaliDigits} from './nepaliDates.ts'
 import {isApprovedRequest,isPendingAdminApproval,type TechnicianRequest} from './technicianRequests.ts'
@@ -436,6 +436,25 @@ export function matchesPendingRequestFilter(
   req.animalTag,
   req.acceptedByName,
   req.notes
+ ].filter(Boolean).join(' ')).toLowerCase()
+ return haystack.includes(normalized)
+}
+
+export function matchesPaymentBatchTechnicianFilter(
+ batch:Pick<PaymentBatchRecord,'technicianId'>,
+ techUser:Pick<User,'name'|'nameNe'|'phone'|'email'|'licenseNumber'>|undefined,
+ search='',
+ techId='all'
+):boolean{
+ if(techId&&techId!=='all'&&batch.technicianId!==techId)return false
+ const normalized=normalizeDigits(search||'').trim().toLowerCase()
+ if(!normalized)return true
+ const haystack=normalizeDigits([
+  techUser?.name,
+  techUser?.nameNe,
+  techUser?.phone,
+  techUser?.email,
+  techUser?.licenseNumber
  ].filter(Boolean).join(' ')).toLowerCase()
  return haystack.includes(normalized)
 }

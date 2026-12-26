@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bsMonthRange} from '../src/lib/nepaliDates.ts'
-import {buildAdminDashboardStats,matchesPendingRequestFilter,matchesTechnicianFilter,resolveDashboardPeriod} from '../src/lib/adminDashboard.ts'
+import {buildAdminDashboardStats,matchesPaymentBatchTechnicianFilter,matchesPendingRequestFilter,matchesTechnicianFilter,resolveDashboardPeriod} from '../src/lib/adminDashboard.ts'
 import {buildDemoSeedState} from '../src/lib/demoSeed.ts'
 
 test('resolveDashboardPeriod computes today, current/last BS month, and all-time ranges',()=>{
@@ -268,4 +268,33 @@ test('matchesPendingRequestFilter filters by ward, technician, service, status, 
  assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{search:'Ward 3'}),true)
  assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{search:'वडा ३'}),true)
  assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{search:'वडा ३'}),false)
+})
+
+test('matchesPaymentBatchTechnicianFilter filters payment batches by technician search and dropdown',()=>{
+ const ashish={name:'Ashish Paudel',nameNe:'आशिष पौडेल',phone:'9846000011',email:'ashish@rupa.np',licenseNumber:'LIC-101'}
+ const anjal={name:'Anjal Subedi',nameNe:'अन्जल सुबेदी',phone:'9856000022',email:'anjal@rupa.np',licenseNumber:'LIC-202'}
+ const bAshish={technicianId:'tech-ashish'}
+ const bAnjal={technicianId:'tech-anjal'}
+
+ // Default: shows all records
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAshish,ashish,'','all'),true)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAnjal,anjal,'','all'),true)
+
+ // Technician dropdown filter
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAshish,ashish,'','tech-ashish'),true)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAnjal,anjal,'','tech-ashish'),false)
+
+ // Search by English name, Nepali name, phone (EN & NE digits), email, and license
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAshish,ashish,'ashish','all'),true)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAnjal,anjal,'ashish','all'),false)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAnjal,anjal,'अन्जल','all'),true)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAshish,ashish,'9846000011','all'),true)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAshish,ashish,'९८४६००००११','all'),true)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAnjal,anjal,'9846000011','all'),false)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAnjal,anjal,'LIC-202','all'),true)
+
+ // Combined dropdown + search
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAshish,ashish,'paudel','tech-ashish'),true)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAshish,ashish,'subedi','tech-ashish'),false)
+ assert.equal(matchesPaymentBatchTechnicianFilter(bAshish,undefined,'ashish','all'),false)
 })

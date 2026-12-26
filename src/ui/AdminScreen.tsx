@@ -1,4 +1,4 @@
-import React,{useState,lazy,Suspense} from 'react'
+import React,{useState} from 'react'
 import {Users,UserCheck,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,UserX,Wallet,PhoneCall} from 'lucide-react'
 import {useApp,displayName,id} from './store'
 import {Heading,Status,Modal,Empty} from './common'
@@ -26,7 +26,7 @@ import {ServicePhoto} from './ServicePhoto'
 import {LocalCheckouts} from './CheckoutList'
 import {checkoutTime} from '../lib/checkout'
 import {AdminOverview,type QueueOpenOptions} from './AdminOverview'
-import {matchesPendingRequestFilter,matchesTechnicianFilter} from '../lib/adminDashboard'
+import {matchesPaymentBatchTechnicianFilter,matchesPendingRequestFilter,matchesTechnicianFilter} from '../lib/adminDashboard'
 import {ServiceAnalytics} from './ServiceAnalytics'
 import {ReasonChoices} from './ReasonChoices'
 import {ProfileAvatar} from './ProfileAvatar'
@@ -41,7 +41,6 @@ import {PasswordField} from './PasswordField'
 import {WardSelector} from './WardSelector'
 import {RegisterAccountForm} from './RegisterAccountForm'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
-const HistoricalAiSummary=lazy(()=>import('./HistoricalAiSummary').then(m=>({default:m.HistoricalAiSummary})))
 type Page='overview'|'probable'|'technicians'|'queue'|'users'|'reports'
 export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>void}){
  const {state,setState,t,lang,notify,shared,client,activeUserId}=useApp()
@@ -52,7 +51,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const [queueSection,setQueueSection]=useState<'records'|'live'>('records')
  const [liveFilter,setLiveFilter]=useState<'all'|'waiting'|'assigned'>('all')
  const [liveSearch,setLiveSearch]=useState('')
- const [liveTech,setLiveTech]=useState('all')
  const [liveWard,setLiveWard]=useState('all')
  const [liveType,setLiveType]=useState('all')
  const [liveFrom,setLiveFrom]=useState('')
@@ -76,6 +74,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const [tech,setTech]=useState('all'),[type,setType]=useState('all'),[status,setStatus]=useState('all'),[from,setFrom]=useState(''),[to,setTo]=useState('')
  const [queueSearch,setQueueSearch]=useState(''),[proofFilter,setProofFilter]=useState<'all'|'flagged'|'photo'|'historical'>('all')
  const [month,setMonth]=useState(localDate().slice(0,7))
+ const [batchTechSearch,setBatchTechSearch]=useState('')
+ const [batchTechId,setBatchTechId]=useState('all')
  const farmer=(key:string)=>displayName(state.farmers.find(f=>f.id===key),lang)
  const user=(key:string)=>displayName(state.users.find(u=>u.id===key),lang)
  const wardOf=(l:Log)=>state.farmers.find(f=>f.id===l.farmerId)?.ward||0
@@ -310,7 +310,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   setTo(opts.to??'')
   setLiveFilter('all')
   setLiveSearch('')
-  setLiveTech('all')
   setLiveWard(opts.ward??'all')
   setLiveType(opts.type??'all')
   setLiveFrom(opts.from??'')
@@ -384,7 +383,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const livePendingBase=requestBuckets.pending.filter(r=>
   matchesPendingRequestFilter(r,farmerById.get(r.farmerId),{
    search:liveSearch,
-   techId:liveTech,
    ward:liveWard,
    serviceType:liveType,
    status:'all',
@@ -413,6 +411,9 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const payoutSummary=calculateTechnicianPayouts(state.users,allVerificationLogs,period.startDate,period.endDate)
  const paymentBalances=calculateTechnicianPaymentBalances(state.users,allVerificationLogs,state.paymentBatches||[])
  const batches=(state.paymentBatches||[]).slice().sort((a,b)=>(b.paidDate||b.generatedAt).localeCompare(a.paidDate||a.generatedAt))
+ const userById=new Map(state.users.map(u=>[u.id,u]))
+ const filteredBatches=batches.filter(b=>matchesPaymentBatchTechnicianFilter(b,userById.get(b.technicianId),batchTechSearch,batchTechId))
+ const filteredBatchTotalNpr=filteredBatches.reduce((sum,b)=>sum+(Number.isFinite(Number(b.totalAmountNpr))?Number(b.totalAmountNpr):0),0)
  const wards=<select aria-label={t('ward')} value={ward} onChange={e=>{setWard(e.target.value);setIndex(0)}}><option value="all">{t('ward')} · {t('all')}</option>{[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{t('ward')} {n}</option>)}</select>
  const proofBadge=(l:Log)=><span className="inline-proof">
   {l.historical?<small className="os-badge os-web">{tr('ऐतिहासिक','Historical')}</small>
@@ -740,7 +741,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    </div>
    <div className="filter-grid">
     <label>{t('search')}<input type="search" placeholder={tr('किसान, फोन वा ट्याग','Farmer, phone or tag')} value={liveSearch} onChange={e=>setLiveSearch(e.target.value)}/></label>
-    <label>{t('technician')}<select value={liveTech} onChange={e=>setLiveTech(e.target.value)}><option value="all">{t('all')}</option><option value="unassigned">{tr('जिम्मा बाँकी','Not assigned yet')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select></label>
     <label>{t('ward')}<select aria-label={t('ward')} value={liveWard} onChange={e=>setLiveWard(e.target.value)}><option value="all">{t('ward')} · {t('all')}</option>{[1,2,3,4,5,6,7].map(n=><option key={n} value={String(n)}>{t('ward')} {n}</option>)}</select></label>
     <label>{t('service')}<select value={liveType} onChange={e=>setLiveType(e.target.value)}><option value="all">{t('all')}</option>{serviceTypes.map(k=><option key={k} value={k}>{t(k)}</option>)}</select></label>
     <label>{t('status')}<select value={liveFilter} onChange={e=>setLiveFilter(e.target.value as 'all'|'waiting'|'assigned')}><option value="all">{t('all')}</option><option value="waiting">{tr('प्रतीक्षामा','Waiting')}</option><option value="assigned">{tr('जिम्मा लिइएको','Assigned')}</option></select></label>
@@ -752,7 +752,6 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      <thead>
       <tr>
        <th>{t('farmer')}</th>
-       <th>{t('technician')}</th>
        <th>{t('ward')}</th>
        <th>{t('service')}</th>
        <th>{t('date')}</th>
@@ -763,10 +762,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      <tbody>
       {livePendingRows.map(req=>{
        const f=state.farmers.find(x=>x.id===req.farmerId)
-       const assignedTech=req.acceptedByUserId?state.users.find(u=>u.id===req.acceptedByUserId):undefined
        return <tr key={req.id}>
         <td>{displayName(f,lang)}{req.animalTag?<small className="block">{req.animalTag}</small>:null}</td>
-        <td>{assignedTech?displayName(assignedTech,lang):(req.acceptedByName||tr('जिम्मा बाँकी','Not assigned yet'))}</td>
         <td>{f?f.ward:'—'}</td>
         <td>{t(req.serviceType)}</td>
         <td>{req.requestedDate}<small className="block">{new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small></td>
@@ -927,7 +924,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    </table>
    {!paymentBalances.rows.length&&<Empty/>}
   </div>
- </section><section className="panel"><h2>{tr('भुक्तानी अभिलेख र ब्याच','Payment history & batches')}</h2>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{t('technician')}</th><th>{t('total')} NPR</th><th>{tr('भुक्तानी मिति','Date of payment')}</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{batches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td><td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td><td>{b.paymentNote||'—'}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('भुक्तानी बाँकी','To be paid')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>openBatchPayModal(b)}><CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody></table></div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख तयार भएको छैन।','No payment records generated yet.')}</p>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section><BsMonthlyExportPanel/><Suspense fallback={<p>…</p>}><HistoricalAiSummary/></Suspense><ServiceAnalytics/><HouseRadiusPanel/></>}
+ </section><section className="panel"><div className="row-between"><h2>{tr('भुक्तानी अभिलेख र ब्याच','Payment history & batches')} <span className="inline-count-pill">{filteredBatches.length}</span></h2><div className="inline-actions"><input type="search" style={{width:'260px',maxWidth:'100%'}} placeholder={tr('प्राविधिकको नाम वा फोन खोज्नुहोस्','Search technician name or phone')} value={batchTechSearch} onChange={e=>setBatchTechSearch(e.target.value)}/><select aria-label={t('technician')} style={{width:'auto',minWidth:'160px'}} value={batchTechId} onChange={e=>setBatchTechId(e.target.value)}><option value="all">{t('technician')} · {t('all')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select></div></div>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{t('technician')}</th><th>{t('total')} NPR</th><th>{tr('भुक्तानी मिति','Date of payment')}</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{filteredBatches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td><td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td><td>{b.paymentNote||'—'}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('भुक्तानी बाँकी','To be paid')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>openBatchPayModal(b)}><CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody>{filteredBatches.length>0&&<tfoot><tr><th colSpan={2}>{tr('जम्मा','Total')}</th><th>रु. {filteredBatchTotalNpr.toFixed(2)}</th><th colSpan={4}/></tr></tfoot>}</table>{!filteredBatches.length&&<Empty/>}</div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख तयार भएको छैन।','No payment records generated yet.')}</p>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section><BsMonthlyExportPanel/><ServiceAnalytics/><HouseRadiusPanel/></>}
  {review&&(()=>{
   const reviewFarmer=state.farmers.find(f=>f.id===review.farmerId)
   const reviewTech=state.users.find(u=>u.id===review.userId)
