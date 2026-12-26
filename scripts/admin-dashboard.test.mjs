@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {bsMonthRange} from '../src/lib/nepaliDates.ts'
-import {buildAdminDashboardStats,matchesTechnicianFilter,resolveDashboardPeriod} from '../src/lib/adminDashboard.ts'
+import {buildAdminDashboardStats,matchesPendingRequestFilter,matchesTechnicianFilter,resolveDashboardPeriod} from '../src/lib/adminDashboard.ts'
 import {buildDemoSeedState} from '../src/lib/demoSeed.ts'
 
 test('resolveDashboardPeriod computes today, current/last BS month, and all-time ranges',()=>{
@@ -200,4 +200,72 @@ test('matchesTechnicianFilter searches by ward numbers accurately without phone 
  assert.equal(matchesTechnicianFilter(t2,'9856022005','5'),true)
  assert.equal(matchesTechnicianFilter(t3,'LIC-3','all'),true)
  assert.equal(matchesTechnicianFilter(t3,'LIC-3','2'),false)
+})
+
+test('matchesPendingRequestFilter filters by ward, technician, service, status, date, and search',()=>{
+ const f3={name:'Subedi Anjal',nameNe:'सुबेदी अन्जल',phone:'9846000044',tole:'Talbesi',ward:3}
+ const f4={name:'Amos Gurung',nameNe:'अमोस गुरुङ',phone:'9846000033',tole:'Khume',ward:4}
+ const reqWaiting={
+  status:'pending',
+  serviceType:'treatment',
+  requestedDate:'2026-12-25',
+  animalTag:'C03',
+  notes:'Fever since morning'
+ }
+ const reqAssigned={
+  status:'accepted',
+  serviceType:'ai',
+  requestedDate:'2026-12-26',
+  animalTag:'B04',
+  acceptedByUserId:'tech-1',
+  acceptedByName:'Bikash Gurung',
+  notes:'Morning call'
+ }
+
+ // Ward dropdown filter
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{ward:'all'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{ward:'3'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{ward:'4'}),false)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{ward:'4'}),true)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{ward:'3'}),false)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,undefined,{ward:'3'}),false)
+
+ // Technician filter (all, unassigned, specific tech ID)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{techId:'all'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{techId:'unassigned'}),true)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{techId:'unassigned'}),false)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{techId:'tech-1'}),true)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{techId:'tech-2'}),false)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{techId:'tech-1'}),false)
+
+ // Service type filter
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{serviceType:'treatment'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{serviceType:'ai'}),false)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{serviceType:'ai'}),true)
+
+ // Status filter
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{status:'all'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{status:'waiting'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{status:'assigned'}),false)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{status:'assigned'}),true)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{status:'waiting'}),false)
+
+ // Date range filter
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{from:'2026-12-25',to:'2026-12-25'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{from:'2026-12-26'}),false)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{to:'2026-12-25'}),false)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{from:'2026-12-25',to:'2026-12-26'}),true)
+
+ // Search queries (name, Nepali name, phone, tag, pure ward query without phone false positives)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{search:'subedi'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{search:'अन्जल'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{search:'9846000044'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{search:'c03'}),true)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{search:'bikash'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{search:'3'}),true)
+ // f4 phone contains '3', pure ward query '3' must NOT match ward 4 farmer
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{search:'3'}),false)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{search:'Ward 3'}),true)
+ assert.equal(matchesPendingRequestFilter(reqWaiting,f3,{search:'वडा ३'}),true)
+ assert.equal(matchesPendingRequestFilter(reqAssigned,f4,{search:'वडा ३'}),false)
 })

@@ -26,7 +26,7 @@ import {ServicePhoto} from './ServicePhoto'
 import {LocalCheckouts} from './CheckoutList'
 import {checkoutTime} from '../lib/checkout'
 import {AdminOverview,type QueueOpenOptions} from './AdminOverview'
-import {matchesTechnicianFilter} from '../lib/adminDashboard'
+import {matchesPendingRequestFilter,matchesTechnicianFilter} from '../lib/adminDashboard'
 import {ServiceAnalytics} from './ServiceAnalytics'
 import {ReasonChoices} from './ReasonChoices'
 import {ProfileAvatar} from './ProfileAvatar'
@@ -51,6 +51,12 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const [reviewPendingReq,setReviewPendingReq]=useState<TechnicianRequest|null>(null)
  const [queueSection,setQueueSection]=useState<'records'|'live'>('records')
  const [liveFilter,setLiveFilter]=useState<'all'|'waiting'|'assigned'>('all')
+ const [liveSearch,setLiveSearch]=useState('')
+ const [liveTech,setLiveTech]=useState('all')
+ const [liveWard,setLiveWard]=useState('all')
+ const [liveType,setLiveType]=useState('all')
+ const [liveFrom,setLiveFrom]=useState('')
+ const [liveTo,setLiveTo]=useState('')
  const [userModal,setUserModal]=useState<User|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<{farmer?:Farmer;user?:User}|'new'|null>(null)
  const [toggleAccount,setToggleAccount]=useState<{user:User;nextActive:boolean}|null>(null)
  const [togglingId,setTogglingId]=useState<string|null>(null)
@@ -302,6 +308,13 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   setType(opts.type??'all')
   setFrom(opts.from??'')
   setTo(opts.to??'')
+  setLiveFilter('all')
+  setLiveSearch('')
+  setLiveTech('all')
+  setLiveWard(opts.ward??'all')
+  setLiveType(opts.type??'all')
+  setLiveFrom(opts.from??'')
+  setLiveTo(opts.to??'')
   onNavigate?.('queue')
  }
  const show=(l:Log)=>{
@@ -367,7 +380,21 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const approvedVerificationLogsCount=allVerificationLogs.filter(l=>l.status==='approved').length
  const rejectedVerificationLogsCount=allVerificationLogs.filter(l=>l.status==='rejected').length
  const requestBuckets=partitionAdminRequests(state.technicianRequests||[])
- const livePendingRows=requestBuckets.pending.filter(r=>{
+ const farmerById=new Map(state.farmers.map(f=>[f.id,f]))
+ const livePendingBase=requestBuckets.pending.filter(r=>
+  matchesPendingRequestFilter(r,farmerById.get(r.farmerId),{
+   search:liveSearch,
+   techId:liveTech,
+   ward:liveWard,
+   serviceType:liveType,
+   status:'all',
+   from:liveFrom,
+   to:liveTo
+  })
+ )
+ const liveWaitingCount=livePendingBase.filter(r=>r.status==='pending').length
+ const liveAssignedCount=livePendingBase.filter(r=>r.status==='accepted').length
+ const livePendingRows=livePendingBase.filter(r=>{
   if(liveFilter==='waiting')return r.status==='pending'
   if(liveFilter==='assigned')return r.status==='accepted'
   return true
@@ -706,10 +733,19 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      <small className="panel-sub">{tr('प्राविधिकको प्रतीक्षामा वा सेवा चलिरहेको','Waiting for technician or visit in progress')}</small>
     </div>
     <div className="admin-period-chips" role="group" aria-label={tr('अनुरोध स्थिति','Pending request status')}>
-     <button type="button" className={liveFilter==='all'?'chip chosen':'chip'} aria-pressed={liveFilter==='all'} onClick={()=>setLiveFilter('all')}>{tr('सबै बाँकी','All pending')} ({requestBuckets.counts.pendingTotal})</button>
-     <button type="button" className={liveFilter==='waiting'?'chip chosen':'chip'} aria-pressed={liveFilter==='waiting'} onClick={()=>setLiveFilter('waiting')}>{tr('प्रतीक्षामा','Waiting')} ({requestBuckets.counts.waiting})</button>
-     <button type="button" className={liveFilter==='assigned'?'chip chosen':'chip'} aria-pressed={liveFilter==='assigned'} onClick={()=>setLiveFilter('assigned')}>{tr('जिम्मा लिइएको','Assigned')} ({requestBuckets.counts.assigned})</button>
+     <button type="button" className={liveFilter==='all'?'chip chosen':'chip'} aria-pressed={liveFilter==='all'} onClick={()=>setLiveFilter('all')}>{tr('सबै बाँकी','All pending')} ({livePendingBase.length})</button>
+     <button type="button" className={liveFilter==='waiting'?'chip chosen':'chip'} aria-pressed={liveFilter==='waiting'} onClick={()=>setLiveFilter('waiting')}>{tr('प्रतीक्षामा','Waiting')} ({liveWaitingCount})</button>
+     <button type="button" className={liveFilter==='assigned'?'chip chosen':'chip'} aria-pressed={liveFilter==='assigned'} onClick={()=>setLiveFilter('assigned')}>{tr('जिम्मा लिइएको','Assigned')} ({liveAssignedCount})</button>
     </div>
+   </div>
+   <div className="filter-grid">
+    <label>{t('search')}<input type="search" placeholder={tr('किसान, फोन वा ट्याग','Farmer, phone or tag')} value={liveSearch} onChange={e=>setLiveSearch(e.target.value)}/></label>
+    <label>{t('technician')}<select value={liveTech} onChange={e=>setLiveTech(e.target.value)}><option value="all">{t('all')}</option><option value="unassigned">{tr('जिम्मा बाँकी','Not assigned yet')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select></label>
+    <label>{t('ward')}<select aria-label={t('ward')} value={liveWard} onChange={e=>setLiveWard(e.target.value)}><option value="all">{t('ward')} · {t('all')}</option>{[1,2,3,4,5,6,7].map(n=><option key={n} value={String(n)}>{t('ward')} {n}</option>)}</select></label>
+    <label>{t('service')}<select value={liveType} onChange={e=>setLiveType(e.target.value)}><option value="all">{t('all')}</option>{serviceTypes.map(k=><option key={k} value={k}>{t(k)}</option>)}</select></label>
+    <label>{t('status')}<select value={liveFilter} onChange={e=>setLiveFilter(e.target.value as 'all'|'waiting'|'assigned')}><option value="all">{t('all')}</option><option value="waiting">{tr('प्रतीक्षामा','Waiting')}</option><option value="assigned">{tr('जिम्मा लिइएको','Assigned')}</option></select></label>
+    <label>{t('from')}<input type="date" value={liveFrom} onChange={e=>setLiveFrom(e.target.value)}/></label>
+    <label>{t('to')}<input type="date" value={liveTo} onChange={e=>setLiveTo(e.target.value)}/></label>
    </div>
    <div className="table-scroll">
     <table>

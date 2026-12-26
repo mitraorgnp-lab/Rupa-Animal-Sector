@@ -392,3 +392,50 @@ export function matchesTechnicianFilter(
  ].filter(Boolean).join(' ')).toLowerCase()
  return haystack.includes(normalized)
 }
+
+export interface PendingRequestFilterOptions {
+ search?:string
+ techId?:string
+ ward?:string
+ serviceType?:string
+ status?:'all'|'waiting'|'assigned'
+ from?:string
+ to?:string
+}
+
+export function matchesPendingRequestFilter(
+ req:Pick<TechnicianRequest,'status'|'serviceType'|'requestedDate'|'animalTag'|'acceptedByUserId'|'acceptedByName'|'notes'>,
+ farmer:Pick<Farmer,'name'|'nameNe'|'phone'|'tole'|'ward'>|undefined,
+ filters:PendingRequestFilterOptions
+):boolean{
+ if(filters.status==='waiting'&&req.status!=='pending')return false
+ if(filters.status==='assigned'&&req.status!=='accepted')return false
+ if(filters.ward&&filters.ward!=='all'&&farmer?.ward!==Number(filters.ward))return false
+ if(filters.techId&&filters.techId!=='all'){
+  if(filters.techId==='unassigned'){
+   if(req.acceptedByUserId||req.acceptedByName)return false
+  }else if(req.acceptedByUserId!==filters.techId){
+   return false
+  }
+ }
+ if(filters.serviceType&&filters.serviceType!=='all'&&req.serviceType!==filters.serviceType)return false
+ if(filters.from&&req.requestedDate<filters.from)return false
+ if(filters.to&&req.requestedDate>filters.to)return false
+ const normalized=normalizeDigits(filters.search||'').trim().toLowerCase()
+ if(!normalized)return true
+ if(PURE_WARD_QUERY.test(normalized)){
+  const wardNums=Array.from(normalized.matchAll(/[1-7]/g),m=>Number(m[0]))
+  return wardNums.some(w=>farmer?.ward===w)
+ }
+ const haystack=normalizeDigits([
+  farmer?.name,
+  farmer?.nameNe,
+  farmer?.phone,
+  farmer?.tole,
+  farmer?.ward?`ward ${farmer.ward} वडा ${farmer.ward}`:'',
+  req.animalTag,
+  req.acceptedByName,
+  req.notes
+ ].filter(Boolean).join(' ')).toLowerCase()
+ return haystack.includes(normalized)
+}
