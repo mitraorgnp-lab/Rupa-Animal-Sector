@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {BellRing,Check,CircleCheck,CircleX,History,Lock,MapPin,PhoneCall,RotateCcw,ShieldAlert,ShieldBan,PawPrint,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
+import {BellRing,Check,CircleCheck,CircleX,History,Lock,MapPin,PhoneCall,RotateCcw,ShieldAlert,ShieldBan,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
 import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Farmer,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {animalDisplayLabel,normalizeCustomAnimalName} from '../lib/farmerLivestock'
@@ -262,44 +262,58 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
      </button>)}
     </div>
    </div>}
-   <section className="farmer-animal-source">
-    <label className="field-label">{tr('पशु छान्नुहोस्','Choose an animal')}</label>
-    <div className="farmer-tree-grid">
-     <button type="button" className={'farmer-tree-choice '+(animalSource==='registered'?'selected':'')} disabled={!farmer?.animals.length} onClick={()=>{const first=farmer?.animals[0]||'';setAnimalSource('registered');setAnimalTag(first);const detail=farmer?.animalDetails?.find(a=>a.tag===first);if(detail?.species)setAnimalSpecies(detail.species)}}>
-      <Check size={22}/><strong>{tr('दर्ता भएको पशु','Registered animal')}</strong><small>{tr('आफ्नो सूचीबाट छान्नुहोस्','Choose from your list')}</small>
-     </button>
-     <button type="button" className={'farmer-tree-choice '+(animalSource==='temporary'?'selected':'')} onClick={()=>{setAnimalSource('temporary');setAnimalTag('')}}>
-      <PawPrint size={22}/><strong>{tr('नयाँ / अस्थायी पशु','New / temporary animal')}</strong><small>{tr('अहिले दर्ता नगरी सेवा लिनुहोस्','Request service without registering')}</small>
-     </button>
-    </div>
-    {animalSource==='registered'&&farmer?.animals.length?<div className="farmer-tree-grid">
-     {farmer.animals.map(tag=>{
-      const detail=farmer.animalDetails?.find(a=>a.tag===tag)
-      return <button type="button" key={tag} className={'farmer-tree-choice '+(animalTag===tag?'selected':'')} onClick={()=>pickAnimal(tag)}>
-       <PawPrint size={20}/><strong>{tag}</strong><small>{animalDisplayLabel(detail||{species:'other'},lang)}</small>
-      </button>
-     })}
-    </div>:null}
-   </section>
-   <section className="farmer-tree-panel">
-    <label className="field-label">{tr('समस्या वा आवश्यक सेवा छान्नुहोस्','Choose the issue or service needed')}</label>
-    <div className="farmer-tree-grid">
-     {issueOptions[serviceType].map(item=><button type="button" key={item.en} className={'farmer-tree-choice '+(chosenIssue===item.ne?'selected':'')} onClick={()=>setSelectedIssue(item.ne)}>
-      <Check size={18}/><strong>{lang==='ne'?item.ne:item.en}</strong>
-     </button>)}
-    </div>
-    <label className="farmer-extra-service-note">
-     <span>{tr('थप विवरण लेख्नुहोस् (ऐच्छिक)','Add extra service details (optional)')}</span>
-     <textarea
-      maxLength={300}
-      rows={3}
-      value={extraNote}
-      onChange={e=>setExtraNote(e.target.value)}
-      placeholder={tr('चाहनुहुन्छ भने थप समस्या वा विवरण यहाँ लेख्न सक्नुहुन्छ…','Type any extra symptoms or details here if you wish…')}
-     />
+   <div className="farmer-call-dropdowns">
+    <label className="farmer-call-select-field">
+     <span>{tr('पशु छान्नुहोस्','Choose an animal')}</span>
+     <select
+      aria-label={tr('पशु छान्नुहोस्','Choose an animal')}
+      value={animalSource==='registered'&&animalTag?`reg:${animalTag}`:'temporary'}
+      onChange={e=>{
+       const val=e.target.value
+       if(val.startsWith('reg:')){
+        pickAnimal(val.slice(4))
+       }else{
+        setAnimalSource('temporary')
+        setAnimalTag('')
+        if(initialAnimalSpecies)setAnimalSpecies(initialAnimalSpecies)
+        setCustomAnimalName(initialCustomAnimalName||'')
+       }
+      }}
+     >
+      <option value="temporary">{tr('नयाँ / अस्थायी पशु (दर्ता नगरी सेवा)','New / temporary animal (without registering)')}</option>
+      {farmer?.animals.length?<optgroup label={tr('दर्ता भएका पशुहरू','Registered animals')}>
+       {farmer.animals.map(tag=>{
+        const detail=farmer.animalDetails?.find(a=>a.tag===tag)
+        return <option key={tag} value={`reg:${tag}`}>
+         {tag} · {animalDisplayLabel(detail||{species:'other'},lang)}
+        </option>
+       })}
+      </optgroup>:null}
+     </select>
     </label>
-   </section>
-   <p className="chart-caption">{tr('छानेका विकल्प पर्याप्त छन् — चाहनुहुन्छ भने माथि थप विवरण पनि लेख्न सक्नुहुन्छ।','Your selections are enough — you can also type extra details above if you wish.')}</p>
+    <label className="farmer-call-select-field">
+     <span>{tr('समस्या वा आवश्यक सेवा छान्नुहोस्','Choose the issue or service needed')}</span>
+     <select
+      aria-label={tr('समस्या वा आवश्यक सेवा छान्नुहोस्','Choose the issue or service needed')}
+      value={chosenIssue}
+      onChange={e=>setSelectedIssue(e.target.value)}
+     >
+      {issueOptions[serviceType].map(item=><option key={item.en} value={item.ne}>
+       {lang==='ne'?item.ne:item.en}
+      </option>)}
+     </select>
+    </label>
+   </div>
+   <label className="farmer-extra-service-note">
+    <span>{tr('थप विवरण लेख्नुहोस् (ऐच्छिक)','Add extra service details (optional)')}</span>
+    <textarea
+     maxLength={300}
+     rows={2}
+     value={extraNote}
+     onChange={e=>setExtraNote(e.target.value)}
+     placeholder={tr('चाहनुहुन्छ भने थप समस्या वा विवरण यहाँ लेख्न सक्नुहुन्छ…','Type any extra symptoms or details here if you wish…')}
+    />
+   </label>
    {error&&<p className="reason" role="alert"><ShieldAlert size={17}/> {error}</p>}
    <button className="primary full" type="submit" disabled={submitting}>
     <PhoneCall size={19}/> {submitting?tr('अनुरोध पठाउँदैछ…','Sending request…'):tr('विवरणसहित प्राविधिक बोलाउनुहोस्','Call technicians with details')}

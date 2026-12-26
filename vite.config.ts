@@ -58,7 +58,7 @@ export default defineConfig({
     workbox: {
       importScripts: ['/sw-notifications.js'],
       navigateFallbackDenylist:[/^\/api\//],
-      globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+      globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'],
       globIgnores: ['**/LandscapeScene-*.js'],
       runtimeCaching: [{urlPattern: /\/assets\/LandscapeScene-.*\.js$/, handler:'CacheFirst', options:{cacheName:'rupa-3d-scene'}}]
     }

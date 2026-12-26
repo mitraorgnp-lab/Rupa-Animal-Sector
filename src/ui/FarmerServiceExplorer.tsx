@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {PawPrint,Plus,X} from 'lucide-react'
+import {Check,PawPrint,Plus,X} from 'lucide-react'
 import {serviceTypes,type AnimalSpecies,type ServiceType} from '../data/records'
 import {
  addCustomAnimalToLivestockCounts,
@@ -10,10 +10,10 @@ import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 import {useApp} from './store'
 import {FarmerCallPanel,FarmerRequestHistory} from './TechnicianCallPanel'
 
-const coreSpecies:{key:Exclude<AnimalSpecies,'other'>;ne:string;en:string}[]=[
- {key:'cow',ne:'गाई',en:'Cow'},
- {key:'buffalo',ne:'भैंसी',en:'Buffalo'},
- {key:'goat',ne:'बाख्रा',en:'Goat'}
+const coreSpecies:{key:Exclude<AnimalSpecies,'other'>;ne:string;en:string;photo:string}[]=[
+ {key:'cow',ne:'गाई',en:'Cow',photo:'/animals/cow-photo.jpg'},
+ {key:'buffalo',ne:'भैंसी',en:'Buffalo',photo:'/animals/buffalo-photo.jpg'},
+ {key:'goat',ne:'बाख्रा',en:'Goat',photo:'/animals/goat-photo.jpg'}
 ]
 const CORE_MATCHERS:Record<Exclude<AnimalSpecies,'other'>,string[]>={
  cow:['cow','cows','गाई'],
@@ -133,35 +133,56 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   </div>
   <section className="farmer-tree-panel">
    <h3>{tr('कुन पशुको लागि सेवा चाहिएको हो?','Which animal needs service?')}</h3>
-   <div className="farmer-tree-grid">
-    {coreSpecies.map(item=><button
-     type="button"
-     className={'farmer-tree-choice '+(animal===item.key?'selected':'')}
-     key={item.key}
-     onClick={()=>{setAnimal(item.key);setCustomAnimal('');setChoosingOther(false);scrollToService()}}
-    >
-     <img src={'/animals/'+item.key+'.svg'} alt="" aria-hidden="true"/>
-     <span>{lang==='ne'?item.ne:item.en}</span>
-    </button>)}
+   <div className="animal-photo-grid">
+    {coreSpecies.map(item=>{
+     const isSelected=animal===item.key
+     return <button
+      type="button"
+      className={'animal-photo-card '+(isSelected?'selected':'')}
+      aria-pressed={isSelected}
+      key={item.key}
+      onClick={()=>{setAnimal(item.key);setCustomAnimal('');setChoosingOther(false);scrollToService()}}
+     >
+      <div className="animal-photo-media">
+       <img className="animal-photo-img" src={item.photo} alt="" aria-hidden="true"/>
+       {isSelected&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
+      </div>
+      <div className="animal-photo-strap">
+       <span>{lang==='ne'?item.ne:item.en}</span>
+      </div>
+     </button>
+    })}
     {customAnimals.map(name=>{
      const isSelected=animal==='other'&&!choosingOther&&customAnimal.toLowerCase()===name.toLowerCase()
      return <button
       type="button"
-      className={'farmer-tree-choice '+(isSelected?'selected':'')}
+      className={'animal-photo-card '+(isSelected?'selected':'')}
+      aria-pressed={isSelected}
       key={'custom:'+name.toLowerCase()}
       onClick={()=>{setAnimal('other');setCustomAnimal(name);setChoosingOther(false);scrollToService()}}
      >
-      <img src="/animals/other.svg" alt="" aria-hidden="true"/>
-      <span>{name}</span>
+      <div className="animal-photo-media animal-photo-icon-box">
+       <img src="/animals/other.svg" alt="" aria-hidden="true"/>
+       {isSelected&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
+      </div>
+      <div className="animal-photo-strap">
+       <span>{name}</span>
+      </div>
      </button>
     })}
     <button
      type="button"
-     className={'farmer-tree-choice '+(choosingOther?'selected':'')}
+     className={'animal-photo-card '+(choosingOther?'selected':'')}
+     aria-pressed={choosingOther}
      onClick={()=>{setAnimal('other');setCustomAnimal('');setChoosingOther(true)}}
     >
-     <img src="/animals/other.svg" alt="" aria-hidden="true"/>
-     <span>{tr('अन्य पशु','Other animal')}</span>
+     <div className="animal-photo-media animal-photo-icon-box">
+      <img src="/animals/other.svg" alt="" aria-hidden="true"/>
+      {choosingOther&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
+     </div>
+     <div className="animal-photo-strap">
+      <span>{tr('अन्य पशु','Other animal')}</span>
+     </div>
     </button>
    </div>
    {choosingOther&&<form className="farmer-custom-animal-box" onSubmit={e=>{e.preventDefault();if(normalizeCustomAnimalName(customAnimal))saveCustomAnimal(customAnimal)}}>

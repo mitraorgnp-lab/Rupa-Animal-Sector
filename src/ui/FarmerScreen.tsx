@@ -24,10 +24,10 @@ import {FarmerServiceExplorer} from './FarmerServiceExplorer'
 
 export type FarmerPage='home'|'animals'|'technicians'|'profile'
 
-const SPECIES_META:{key:AnimalSpecies;ne:string;en:string;icon:string}[]=[
- {key:'cow',ne:'गाई',en:'Cows',icon:'/animals/cow.svg'},
- {key:'buffalo',ne:'भैंसी',en:'Buffaloes',icon:'/animals/buffalo.svg'},
- {key:'goat',ne:'बाख्रा',en:'Goats',icon:'/animals/goat.svg'},
+const SPECIES_META:{key:AnimalSpecies;ne:string;en:string;icon:string;photo?:string}[]=[
+ {key:'cow',ne:'गाई',en:'Cows',icon:'/animals/cow.svg',photo:'/animals/cow-photo.jpg'},
+ {key:'buffalo',ne:'भैंसी',en:'Buffaloes',icon:'/animals/buffalo.svg',photo:'/animals/buffalo-photo.jpg'},
+ {key:'goat',ne:'बाख्रा',en:'Goats',icon:'/animals/goat.svg',photo:'/animals/goat-photo.jpg'},
  {key:'other',ne:'अन्य',en:'Others',icon:'/animals/other.svg'}
 ]
 
@@ -190,7 +190,7 @@ export function FarmerScreen({
      <div className="livestock-counter-grid">
       {SPECIES_META.map(item=><div className="livestock-species-card" key={item.key}>
        <div className="livestock-species-head">
-        <img className="livestock-species-icon" src={item.icon} alt="" aria-hidden="true"/>
+        <img className={item.photo?'livestock-species-photo':'livestock-species-icon'} src={item.photo||item.icon} alt="" aria-hidden="true"/>
         <strong>{lang==='ne'?item.ne:item.en}</strong>
        </div>
        <div className="livestock-stepper">
@@ -250,21 +250,33 @@ export function FarmerScreen({
     <section className="panel farmer-register-animal" aria-labelledby="register-animal-title">
      <div className="row-between"><h2 id="register-animal-title"><PawPrint size={20}/> {tr('नयाँ पशु स्थायी दर्ता','Register a new animal')}</h2><span className="range-pill">{tr('स्वतः ID','Auto ID')}</span></div>
      <p className="chart-caption">{tr('पशुको प्रकार छान्नुहोस्। प्रणालीले आफैँ अद्वितीय पशु ID बनाउँछ।','Choose the animal type. The system creates a unique animal ID automatically.')}</p>
-     <div className="farmer-tree-grid">
-      {SPECIES_META.filter(item=>item.key!=='other').map(item=><button type="button" key={item.key} className="farmer-tree-choice" disabled={registeringSpecies!==null} onClick={()=>void registerAnimal(item.key)}>
-       <img src={item.icon} alt="" aria-hidden="true"/><strong>{lang==='ne'?item.ne:item.en}</strong>
-       <small>{registeringSpecies===item.key?tr('दर्ता हुँदैछ…','Registering…'):tr('स्थायी रूपमा थप्नुहोस्','Add permanently')}</small>
+     <div className="animal-photo-grid">
+      {SPECIES_META.filter(item=>item.key!=='other').map(item=><button type="button" key={item.key} className="animal-photo-card" disabled={registeringSpecies!==null} onClick={()=>void registerAnimal(item.key)}>
+       <div className="animal-photo-media">
+        <img className="animal-photo-img" src={item.photo||item.icon} alt="" aria-hidden="true"/>
+       </div>
+       <div className="animal-photo-strap">
+        <Plus size={14}/><span>{registeringSpecies===item.key?tr('दर्ता हुँदैछ…','Registering…'):(lang==='ne'?item.ne:item.en)}</span>
+       </div>
       </button>)}
       {customAnimalTypes.map(name=>{
        const key=`other:${name.toLowerCase()}`
-       return <button type="button" key={key} className="farmer-tree-choice" disabled={registeringSpecies!==null} onClick={()=>void registerAnimal('other',name)}>
-        <img src="/animals/other.svg" alt="" aria-hidden="true"/><strong>{name}</strong>
-        <small>{registeringSpecies===key?tr('दर्ता हुँदैछ…','Registering…'):tr('स्थायी रूपमा थप्नुहोस्','Add permanently')}</small>
+       return <button type="button" key={key} className="animal-photo-card" disabled={registeringSpecies!==null} onClick={()=>void registerAnimal('other',name)}>
+        <div className="animal-photo-media animal-photo-icon-box">
+         <img src="/animals/other.svg" alt="" aria-hidden="true"/>
+        </div>
+        <div className="animal-photo-strap">
+         <Plus size={14}/><span>{registeringSpecies===key?tr('दर्ता हुँदैछ…','Registering…'):name}</span>
+        </div>
        </button>
       })}
-      <button type="button" className={'farmer-tree-choice '+(addingOtherAnimal?'selected':'')} disabled={registeringSpecies!==null} onClick={()=>setAddingOtherAnimal(true)}>
-       <img src="/animals/other.svg" alt="" aria-hidden="true"/><strong>{tr('अन्य','Others')}</strong>
-       <small>{tr('नाम लेखेर थप्नुहोस्','Add by name')}</small>
+      <button type="button" className={'animal-photo-card '+(addingOtherAnimal?'selected':'')} disabled={registeringSpecies!==null} onClick={()=>setAddingOtherAnimal(true)}>
+       <div className="animal-photo-media animal-photo-icon-box">
+        <img src="/animals/other.svg" alt="" aria-hidden="true"/>
+       </div>
+       <div className="animal-photo-strap">
+        <Plus size={14}/><span>{tr('अन्य पशु','Other animal')}</span>
+       </div>
       </button>
      </div>
      {addingOtherAnimal&&<form className="farmer-custom-animal-box" onSubmit={e=>{e.preventDefault();const cleaned=normalizeCustomAnimalName(otherAnimalInput);if(!cleaned)return;void registerAnimal('other',cleaned)}}>
