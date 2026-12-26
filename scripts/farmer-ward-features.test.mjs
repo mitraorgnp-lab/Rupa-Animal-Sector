@@ -123,7 +123,8 @@ test('custom animal helpers normalize names, deduplicate, and display Dog like C
  assert.equal(animalCardPhoto('other','Hen'),'/animals/hen-photo.jpg')
  assert.equal(animalCardPhoto('other','कुखुरा'),'/animals/hen-photo.jpg')
  assert.equal(animalCardPhoto('other','Duck'),'/animals/duck-photo.jpg')
- assert.equal(animalCardPhoto('other','Donkey'),'/animals/donkey-photo.jpg')
+ assert.equal(animalCardPhoto('other','Dog'),'/animals/dog-photo.jpg')
+ assert.equal(animalCardPhoto('other','कुकुर'),'/animals/dog-photo.jpg')
  assert.equal(animalCardPhoto('other',''),'/animals/other-photo.jpg')
 
  assert.deepEqual(livestockDisplayEntries(farmer),[

@@ -161,7 +161,7 @@ export function animalCardPhoto(species:AnimalSpecies,customName?:string|null):s
   if(/pig|swine|boar|hog|बङ्गुर|बंगुर|सुँगुर|सुंगुर/.test(lower))return '/animals/pig-photo.jpg'
   if(/hen|chicken|poultry|rooster|cock|chick|कुखुरा|चल्ला|भाले|पोथी/.test(lower))return '/animals/hen-photo.jpg'
   if(/duck|हाँस|हास/.test(lower))return '/animals/duck-photo.jpg'
-  if(/donkey|ass|mule|गधा|खच्चर/.test(lower))return '/animals/donkey-photo.jpg'
+  if(/dog|puppy|canine|कुकुर|छाउरो/.test(lower))return '/animals/dog-photo.jpg'
  }
  return '/animals/other-photo.jpg'
 }

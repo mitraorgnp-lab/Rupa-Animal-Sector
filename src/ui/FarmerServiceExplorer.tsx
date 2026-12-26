@@ -188,13 +188,13 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
    </div>
    {choosingOther&&<form className="farmer-custom-animal-box" onSubmit={e=>{e.preventDefault();if(normalizeCustomAnimalName(customAnimal))saveCustomAnimal(customAnimal)}}>
     <label>
-     {tr('पशुको नाम लेख्नुहोस् (जस्तै: बङ्गुर, कुखुरा, हाँस, गधा)','Enter animal name (e.g. Pig, Hen, Duck, Donkey)')}
+     {tr('पशुको नाम लेख्नुहोस् (जस्तै: बङ्गुर, कुखुरा, हाँस, कुकुर)','Enter animal name (e.g. Pig, Hen, Duck, Dog)')}
      <input
       autoFocus
       maxLength={60}
       value={customAnimal}
       onChange={e=>setCustomAnimal(e.target.value)}
-      placeholder={tr('जस्तै: बङ्गुर, कुखुरा, हाँस, गधा, कुकुर','e.g. Pig, Hen, Duck, Donkey, Dog')}
+      placeholder={tr('जस्तै: बङ्गुर, कुखुरा, हाँस, कुकुर','e.g. Pig, Hen, Duck, Dog')}
      />
     </label>
     <div className="inline-actions" style={{margin:0}}>
