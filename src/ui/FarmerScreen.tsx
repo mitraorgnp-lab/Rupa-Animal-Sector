@@ -1,9 +1,10 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {Award,CalendarDays,Check,ClipboardList,Download,LogOut,MapPin,Minus,PawPrint,PhoneCall,Plus,Stethoscope,Edit3,Save,X} from 'lucide-react'
+import {Award,Check,ClipboardList,Download,LogOut,MapPin,Minus,PawPrint,PhoneCall,Plus,Stethoscope,Edit3,Save,X} from 'lucide-react'
 import {Status,Empty,Heading} from './common'
 import {useApp,displayName} from './store'
-import {localDate,shortWardLabel,wardLabel,type AnimalSpecies,type LivestockCounts} from '../data/records'
+import {shortWardLabel,wardLabel,type AnimalSpecies,type LivestockCounts} from '../data/records'
 import {
+ animalCardPhoto,
  animalDisplayLabel,
  extractCustomAnimalTypes,
  getWardTechniciansForFarmer,
@@ -24,11 +25,11 @@ import {FarmerServiceExplorer} from './FarmerServiceExplorer'
 
 export type FarmerPage='home'|'animals'|'technicians'|'profile'
 
-const SPECIES_META:{key:AnimalSpecies;ne:string;en:string;icon:string;photo?:string}[]=[
+const SPECIES_META:{key:AnimalSpecies;ne:string;en:string;icon:string;photo:string}[]=[
  {key:'cow',ne:'गाई',en:'Cows',icon:'/animals/cow.svg',photo:'/animals/cow-photo.jpg'},
  {key:'buffalo',ne:'भैंसी',en:'Buffaloes',icon:'/animals/buffalo.svg',photo:'/animals/buffalo-photo.jpg'},
  {key:'goat',ne:'बाख्रा',en:'Goats',icon:'/animals/goat.svg',photo:'/animals/goat-photo.jpg'},
- {key:'other',ne:'अन्य',en:'Others',icon:'/animals/other.svg'}
+ {key:'other',ne:'अन्य',en:'Others',icon:'/animals/other.svg',photo:'/animals/other-photo.jpg'}
 ]
 
 export function FarmerScreen({
@@ -262,8 +263,8 @@ export function FarmerScreen({
       {customAnimalTypes.map(name=>{
        const key=`other:${name.toLowerCase()}`
        return <button type="button" key={key} className="animal-photo-card" disabled={registeringSpecies!==null} onClick={()=>void registerAnimal('other',name)}>
-        <div className="animal-photo-media animal-photo-icon-box">
-         <img src="/animals/other.svg" alt="" aria-hidden="true"/>
+        <div className="animal-photo-media">
+         <img className="animal-photo-img" src={animalCardPhoto('other',name)} alt="" aria-hidden="true"/>
         </div>
         <div className="animal-photo-strap">
          <Plus size={14}/><span>{registeringSpecies===key?tr('दर्ता हुँदैछ…','Registering…'):name}</span>
@@ -271,8 +272,8 @@ export function FarmerScreen({
        </button>
       })}
       <button type="button" className={'animal-photo-card '+(addingOtherAnimal?'selected':'')} disabled={registeringSpecies!==null} onClick={()=>setAddingOtherAnimal(true)}>
-       <div className="animal-photo-media animal-photo-icon-box">
-        <img src="/animals/other.svg" alt="" aria-hidden="true"/>
+       <div className="animal-photo-media">
+        <img className="animal-photo-img" src="/animals/other-photo.jpg" alt="" aria-hidden="true"/>
        </div>
        <div className="animal-photo-strap">
         <Plus size={14}/><span>{tr('अन्य पशु','Other animal')}</span>
@@ -438,10 +439,6 @@ export function FarmerScreen({
    <div className="farmer-compact-head">
     <h1>{tr('नमस्ते','Hello')}{farmer?` · ${displayName(farmer,lang)}`:''}</h1>
     {farmer&&<span className="meta-pill-ward"><MapPin size={12}/> <span>{shortWardLabel(farmer.ward,lang)}{farmer.tole?` · ${farmer.tole}`:''}</span></span>}
-   </div>
-   <div className="farmer-compact-sub">
-    <span className="meta-pill-date"><CalendarDays size={12}/> <span>{formatBilingualDate(localDate(),lang)}</span></span>
-    {farmer?.phone&&<span className="meta-pill-phone"><PhoneCall size={12}/> <span>{farmer.phone}</span></span>}
    </div>
    <div className="farmer-stat-strip farmer-stat-compact">
     <button type="button" className="stat-meadow stat-btn" onClick={()=>onNavigate?.('animals')}>

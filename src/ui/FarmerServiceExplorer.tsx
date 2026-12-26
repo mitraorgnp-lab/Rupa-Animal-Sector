@@ -3,6 +3,7 @@ import {Check,PawPrint,Plus,X} from 'lucide-react'
 import {serviceTypes,type AnimalSpecies,type ServiceType} from '../data/records'
 import {
  addCustomAnimalToLivestockCounts,
+ animalCardPhoto,
  extractCustomAnimalTypes,
  normalizeCustomAnimalName
 } from '../lib/farmerLivestock'
@@ -161,8 +162,8 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
       key={'custom:'+name.toLowerCase()}
       onClick={()=>{setAnimal('other');setCustomAnimal(name);setChoosingOther(false);scrollToService()}}
      >
-      <div className="animal-photo-media animal-photo-icon-box">
-       <img src="/animals/other.svg" alt="" aria-hidden="true"/>
+      <div className="animal-photo-media">
+       <img className="animal-photo-img" src={animalCardPhoto('other',name)} alt="" aria-hidden="true"/>
        {isSelected&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
       </div>
       <div className="animal-photo-strap">
@@ -176,8 +177,8 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
      aria-pressed={choosingOther}
      onClick={()=>{setAnimal('other');setCustomAnimal('');setChoosingOther(true)}}
     >
-     <div className="animal-photo-media animal-photo-icon-box">
-      <img src="/animals/other.svg" alt="" aria-hidden="true"/>
+     <div className="animal-photo-media">
+      <img className="animal-photo-img" src="/animals/other-photo.jpg" alt="" aria-hidden="true"/>
       {choosingOther&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
      </div>
      <div className="animal-photo-strap">
@@ -187,13 +188,13 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
    </div>
    {choosingOther&&<form className="farmer-custom-animal-box" onSubmit={e=>{e.preventDefault();if(normalizeCustomAnimalName(customAnimal))saveCustomAnimal(customAnimal)}}>
     <label>
-     {tr('पशुको नाम लेख्नुहोस् (जस्तै: कुकुर)','Enter animal name (e.g. Dog)')}
+     {tr('पशुको नाम लेख्नुहोस् (जस्तै: बङ्गुर, कुखुरा, हाँस, गधा)','Enter animal name (e.g. Pig, Hen, Duck, Donkey)')}
      <input
       autoFocus
       maxLength={60}
       value={customAnimal}
       onChange={e=>setCustomAnimal(e.target.value)}
-      placeholder={tr('जस्तै: कुकुर, बङ्गुर, कुखुरा','e.g. Dog, Pig, Poultry')}
+      placeholder={tr('जस्तै: बङ्गुर, कुखुरा, हाँस, गधा, कुकुर','e.g. Pig, Hen, Duck, Donkey, Dog')}
      />
     </label>
     <div className="inline-actions" style={{margin:0}}>
@@ -208,16 +209,25 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
   </section>
   {animal&&<section className="farmer-tree-panel" ref={servicePanelRef}>
    <h3>{tr('कुन सेवा चाहिएको हो?','Which service do you need?')}</h3>
-   <div className="farmer-tree-grid">
-    {serviceTypes.map(type=><button
-     type="button"
-     className={'farmer-tree-choice '+(service===type?'selected':'')}
-     key={type}
-     onClick={()=>handleSelectService(type)}
-    >
-     <img src={'/services/'+type+'.svg'} alt="" aria-hidden="true"/>
-     <span>{t(type)}</span>
-    </button>)}
+   <div className="service-photo-grid">
+    {serviceTypes.map(type=>{
+     const isSelected=service===type
+     return <button
+      type="button"
+      className={'animal-photo-card service-photo-card '+(isSelected?'selected':'')}
+      aria-pressed={isSelected}
+      key={type}
+      onClick={()=>handleSelectService(type)}
+     >
+      <div className="animal-photo-media">
+       <img className="animal-photo-img" src={'/services/'+type+'-photo.jpg'} alt="" aria-hidden="true"/>
+       {isSelected&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
+      </div>
+      <div className="animal-photo-strap">
+       <span>{t(type)}</span>
+      </div>
+     </button>
+    })}
    </div>
   </section>}
  </section>

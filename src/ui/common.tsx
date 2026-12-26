@@ -58,13 +58,12 @@ export function HeaderSyncControl(){
      <span>{shared.busy?'…':tr('सिङ्क','Sync')}</span>
     </button>
    </div>
-   <div className="header-sync-meta">
-    {syncedText&&<span>{syncedText}</span>}
+   {(shared.pending>0||shared.error)&&<div className="header-sync-meta">
     {shared.pending>0&&<button type="button" className="mini-queue-link" onClick={()=>setShowQueue(true)}>
      <ListChecks size={11}/> {shared.pending}
     </button>}
     {shared.error&&shared.pending===0&&<button type="button" className="mini-queue-link mini-queue-err" onClick={()=>setShowQueue(true)}>!</button>}
-   </div>
+   </div>}
   </div>
   {showQueue&&<Modal title={tr('अफलाइन सिङ्क सूची','Offline sync queue')} onClose={()=>setShowQueue(false)}>
    <div className="detail-list">
@@ -92,7 +91,6 @@ export function HeaderSyncControl(){
    {online?<Wifi size={11}/>:<WifiOff size={11}/>}
    <span>{t(online?'online':'offline')}</span>
   </span>
-  <span className="header-sync-meta">{lang==='ne'?'स्थानीय':'Demo'}</span>
  </div>
 }
 export function SyncBar(){

@@ -152,6 +152,20 @@ export function animalDisplayLabel(
  return lang==='ne'?'अन्य':'Other'
 }
 
+export function animalCardPhoto(species:AnimalSpecies,customName?:string|null):string{
+ if(species==='cow')return '/animals/cow-photo.jpg'
+ if(species==='buffalo')return '/animals/buffalo-photo.jpg'
+ if(species==='goat')return '/animals/goat-photo.jpg'
+ const lower=normalizeCustomAnimalName(customName).toLowerCase()
+ if(lower){
+  if(/pig|swine|boar|hog|बङ्गुर|बंगुर|सुँगुर|सुंगुर/.test(lower))return '/animals/pig-photo.jpg'
+  if(/hen|chicken|poultry|rooster|cock|chick|कुखुरा|चल्ला|भाले|पोथी/.test(lower))return '/animals/hen-photo.jpg'
+  if(/duck|हाँस|हास/.test(lower))return '/animals/duck-photo.jpg'
+  if(/donkey|ass|mule|गधा|खच्चर/.test(lower))return '/animals/donkey-photo.jpg'
+ }
+ return '/animals/other-photo.jpg'
+}
+
 export function livestockDisplayEntries(
  farmer?:Farmer|null
 ):{key:string;species:AnimalSpecies;count:number;customName?:string}[]{

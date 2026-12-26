@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
  addCustomAnimalToLivestockCounts,
+ animalCardPhoto,
  animalDisplayLabel,
  buildFarmerAnimalHistory,
  extractCustomAnimalTypes,
@@ -113,6 +114,17 @@ test('custom animal helpers normalize names, deduplicate, and display Dog like C
  assert.equal(animalDisplayLabel({species:'other',breed:'dog'},'en'),'Dog')
  assert.equal(animalDisplayLabel({species:'other',breed:''},'en'),'Other')
  assert.equal(animalDisplayLabel({species:'other',breed:''},'ne'),'अन्य')
+
+ assert.equal(animalCardPhoto('cow'),'/animals/cow-photo.jpg')
+ assert.equal(animalCardPhoto('buffalo'),'/animals/buffalo-photo.jpg')
+ assert.equal(animalCardPhoto('goat'),'/animals/goat-photo.jpg')
+ assert.equal(animalCardPhoto('other','Pig'),'/animals/pig-photo.jpg')
+ assert.equal(animalCardPhoto('other','बङ्गुर'),'/animals/pig-photo.jpg')
+ assert.equal(animalCardPhoto('other','Hen'),'/animals/hen-photo.jpg')
+ assert.equal(animalCardPhoto('other','कुखुरा'),'/animals/hen-photo.jpg')
+ assert.equal(animalCardPhoto('other','Duck'),'/animals/duck-photo.jpg')
+ assert.equal(animalCardPhoto('other','Donkey'),'/animals/donkey-photo.jpg')
+ assert.equal(animalCardPhoto('other',''),'/animals/other-photo.jpg')
 
  assert.deepEqual(livestockDisplayEntries(farmer),[
   {key:'cow',species:'cow',count:1},

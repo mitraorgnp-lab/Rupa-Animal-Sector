@@ -270,24 +270,25 @@
 .farmer-extra-service-note textarea{width:100%;min-height:66px;height:66px;resize:none;font-size:.92rem;line-height:1.4}
 @media(min-width:620px){.farmer-call-dropdowns{grid-template-columns:repeat(2,minmax(0,1fr));gap:.72rem}}
 
-.animal-photo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.animal-photo-grid,.service-photo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
 .animal-photo-card{position:relative;display:flex;flex-direction:column;min-width:0;padding:0;overflow:hidden;border:1.5px solid #d2dfd7;border-radius:14px;background:#ffffff;color:#142c21;font:inherit;text-align:center;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 6px rgba(17,29,24,.06);transition:border-color .15s ease,box-shadow .15s ease,transform .12s ease}
 .animal-photo-card:hover{border-color:#5ea87f;box-shadow:0 4px 12px rgba(20,108,67,.12)}
 .animal-photo-card:active{transform:scale(.985)}
 .animal-photo-card:disabled{opacity:.55;cursor:not-allowed}
 .animal-photo-card.selected{border:2px solid #146c43;box-shadow:0 0 0 3px rgba(20,108,67,.16),0 4px 12px rgba(20,108,67,.14)}
-.animal-photo-media{position:relative;width:100%;height:118px;background:#eef5f0;overflow:hidden;flex-shrink:0;pointer-events:none}
-.animal-photo-img{width:100%;height:100%;object-fit:cover;object-position:center 28%;display:block;transition:transform .22s ease;pointer-events:none}
+.animal-photo-media{position:relative;width:100%;aspect-ratio:3/2;background:#eef5f0;overflow:hidden;flex-shrink:0;pointer-events:none}
+.animal-photo-img{width:100%;height:100%;object-fit:cover;object-position:center 35%;display:block;transition:transform .22s ease;pointer-events:none}
 .animal-photo-card:hover .animal-photo-img{transform:scale(1.03)}
-.animal-photo-icon-box{display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#f5f9f6 0%,#eaf3ed 100%)}
-.animal-photo-icon-box img{width:54px;height:54px;object-fit:contain;pointer-events:none}
 .animal-photo-check{position:absolute;top:7px;right:7px;width:24px;height:24px;border-radius:50%;background:#146c43;color:#ffffff;display:grid;place-items:center;border:2px solid #ffffff;box-shadow:0 2px 5px rgba(15,62,39,.3);pointer-events:none}
-.animal-photo-strap{width:100%;height:34px;min-height:34px;padding:0 .55rem;display:flex;align-items:center;justify-content:center;gap:.3rem;background:#f7fbf8;border-top:1px solid #e1ebe4;color:#142b20;font-size:.9rem;font-weight:750;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.animal-photo-strap{width:100%;height:34px;min-height:34px;padding:0 .5rem;display:flex;align-items:center;justify-content:center;gap:.28rem;background:#f7fbf8;border-top:1px solid #e1ebe4;color:#142b20;font-size:.88rem;font-weight:750;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .animal-photo-strap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.service-photo-card .animal-photo-strap{height:42px;min-height:42px;padding:.18rem .42rem;font-size:.82rem;line-height:1.18;white-space:normal}
+.service-photo-card .animal-photo-strap span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center}
 .animal-photo-card.selected .animal-photo-strap{background:#146c43;border-top-color:#146c43;color:#ffffff}
-@media(min-width:560px){.animal-photo-media{height:136px}.animal-photo-strap{height:36px;min-height:36px;font-size:.94rem}}
-@media(max-width:420px){.animal-photo-grid{gap:.52rem}.animal-photo-media{height:106px}.animal-photo-strap{height:32px;min-height:32px;font-size:.86rem}}
-.livestock-species-photo{width:38px;height:38px;border-radius:9px;object-fit:cover;object-position:center 28%;background:#eef5f0;flex-shrink:0;border:1px solid #d5e2da;box-shadow:0 1px 2px rgba(17,29,24,.1)}
+@media(min-width:640px){.animal-photo-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}.service-photo-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem}.animal-photo-strap{height:36px;min-height:36px;font-size:.92rem}.service-photo-card .animal-photo-strap{height:44px;min-height:44px;font-size:.84rem}}
+@media(min-width:920px){.service-photo-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:.68rem}}
+@media(max-width:420px){.animal-photo-grid,.service-photo-grid{gap:.5rem}.animal-photo-strap{height:32px;min-height:32px;font-size:.85rem}.service-photo-card .animal-photo-strap{height:40px;min-height:40px;font-size:.79rem}}
+.livestock-species-photo{width:38px;height:38px;border-radius:9px;object-fit:cover;object-position:center 30%;background:#eef5f0;flex-shrink:0;border:1px solid #d5e2da;box-shadow:0 1px 2px rgba(17,29,24,.1)}
 
 .farmer-register-animal{display:grid;gap:.75rem}
 .farmer-register-animal .farmer-tree-choice{min-height:112px}
