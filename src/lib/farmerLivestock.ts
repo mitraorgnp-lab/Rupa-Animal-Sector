@@ -182,8 +182,10 @@ export function extractCustomAnimalTypes(farmer?:Farmer|null):string[]{
  const note=farmer?.livestockCounts?.otherNote
  if((farmer?.livestockCounts?.other||0)>0&&typeof note==='string'&&note.trim()){
   for(const part of note.split(/[,/&;\n]+/)){
-   const stripped=part.replace(/^[\d०-९\s.:-]+|[\d०-९\s.:-]+$/g,'').trim()
-   add(stripped)
+   const parsed=parseCustomNoteToken(part)
+   if(!parsed)continue
+   if(parsed.explicitCount===0)continue
+   add(parsed.name)
   }
  }
  return result
@@ -289,6 +291,7 @@ export function extractCustomAnimalCounts(
  }
  for(const [key,info] of noteMap.entries()){
   if(seen.has(key))continue
+  if(info.explicitCount===0)continue
   entries.push({name:info.name,count:clampCount(info.explicitCount??1)})
   seen.add(key)
  }
@@ -299,12 +302,9 @@ export function extractCustomAnimalCounts(
 
 export function serializeCustomAnimalCounts(entries:CustomAnimalCountEntry[],maxLen=120):string{
  if(!entries.length)return ''
- const prioritized=[
-  ...entries.filter(e=>clampCount(e.count)>0),
-  ...entries.filter(e=>clampCount(e.count)===0)
- ]
+ const positive=entries.filter(e=>clampCount(e.count)>0)
  const parts:string[]=[]
- for(const entry of prioritized){
+ for(const entry of positive){
   const token=`${entry.name}: ${clampCount(entry.count)}`
   const candidate=parts.length?`${parts.join(', ')}, ${token}`:token
   if(candidate.length>maxLen)break

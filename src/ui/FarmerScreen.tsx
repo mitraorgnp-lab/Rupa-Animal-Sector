@@ -155,7 +155,21 @@ export function FarmerScreen({
     return
    }
   }
-  setCounts(prev=>setCustomAnimalCountInLivestockCounts(farmer,prev,name,nextVal))
+  const nextCounts=setCustomAnimalCountInLivestockCounts(farmer,counts,name,nextVal)
+  if(nextVal===0){
+   lastSyncedCountsKeyRef.current=JSON.stringify(nextCounts)
+   setCounts(nextCounts)
+   if(farmerId){
+    setState(prev=>({
+     ...prev,
+     farmers:prev.farmers.map(f=>f.id===farmerId?{...f,livestockCounts:nextCounts}:f)
+    }))
+    broadcastWorkspaceUpdate('state')
+   }
+   notify(tr(`${name} हटाइयो।`,`${name} removed.`))
+   return
+  }
+  setCounts(nextCounts)
  }
 
  function setCustomAnimalDirect(name:string,raw:string){
@@ -167,7 +181,21 @@ export function FarmerScreen({
    setRemovePrompt({species:'other',customName:name,label:name,targetCount:num})
    return
   }
-  setCounts(prev=>setCustomAnimalCountInLivestockCounts(farmer,prev,name,num))
+  const nextCounts=setCustomAnimalCountInLivestockCounts(farmer,counts,name,num)
+  if(num===0){
+   lastSyncedCountsKeyRef.current=JSON.stringify(nextCounts)
+   setCounts(nextCounts)
+   if(farmerId){
+    setState(prev=>({
+     ...prev,
+     farmers:prev.farmers.map(f=>f.id===farmerId?{...f,livestockCounts:nextCounts}:f)
+    }))
+    broadcastWorkspaceUpdate('state')
+   }
+   notify(tr(`${name} हटाइयो।`,`${name} removed.`))
+   return
+  }
+  setCounts(nextCounts)
  }
 
  async function confirmRemoveRegisteredAnimal(animal:AnimalRecord){

@@ -238,21 +238,28 @@ test('custom animal stepper helpers increase, decrease, zero out, parse Nepali d
   {key:'custom:pig',species:'other',count:2,customName:'Pig'}
  ])
 
- // Decrease Dog to 0 while Pig stays 2 -> Dog stays editable at 0, omitted from display entries
- const dog0Pig2=setCustomAnimalCountInLivestockCounts(farmer,dog3Pig2,'Dog',0)
- assert.equal(dog0Pig2.other,2)
- assert.equal(dog0Pig2.otherNote,'Pig: 2, Dog: 0')
- assert.deepEqual(extractCustomAnimalCounts(farmer,dog0Pig2),{
-  entries:[{name:'Dog',count:0},{name:'Pig',count:2}],
+ // Decrease unregistered Pig to 0 while Dog stays 3 -> Pig is removed from otherNote, counts, display, and Home picker
+ const dog3Pig0=setCustomAnimalCountInLivestockCounts(farmer,dog3Pig2,'Pig',0)
+ assert.equal(dog3Pig0.other,3)
+ assert.equal(dog3Pig0.otherNote,'Dog: 3')
+ const unregisteredFarmer={...farmer,animalDetails:[],animals:[]}
+ assert.deepEqual(extractCustomAnimalCounts(unregisteredFarmer,dog3Pig0),{
+  entries:[{name:'Dog',count:3}],
   unnamedOther:0
  })
- assert.deepEqual(livestockDisplayEntries({...farmer,livestockCounts:dog0Pig2}),[
+ assert.deepEqual(extractCustomAnimalTypes({...unregisteredFarmer,livestockCounts:dog3Pig0}),['Dog'])
+ assert.deepEqual(livestockDisplayEntries({...unregisteredFarmer,livestockCounts:dog3Pig0}),[
   {key:'cow',species:'cow',count:3},
-  {key:'custom:pig',species:'other',count:2,customName:'Pig'}
+  {key:'custom:dog',species:'other',count:3,customName:'Dog'}
  ])
 
+ // Legacy note with explicit ": 0" hides zero-count unregistered animal from both counts and Home picker
+ const legacyZero={...unregisteredFarmer,livestockCounts:{cow:0,buffalo:0,goat:0,other:2,otherNote:'Pig: 2, Dog: 0'}}
+ assert.deepEqual(extractCustomAnimalCounts(legacyZero),{entries:[{name:'Pig',count:2}],unnamedOther:0})
+ assert.deepEqual(extractCustomAnimalTypes(legacyZero),['Pig'])
+
  // Decrease all custom animals to 0 -> other: 0 and otherNote cleared
- const allZero=setCustomAnimalCountInLivestockCounts(farmer,dog0Pig2,'Pig',0)
+ const allZero=setCustomAnimalCountInLivestockCounts(unregisteredFarmer,dog3Pig0,'Dog',0)
  assert.deepEqual(allZero,{cow:3,buffalo:0,goat:0,other:0})
 
  // Nepali digits in otherNote parse cleanly
