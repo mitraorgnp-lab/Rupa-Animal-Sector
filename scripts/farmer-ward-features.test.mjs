@@ -7,6 +7,7 @@ import {
  buildFarmerAnimalHistory,
  extractCustomAnimalCounts,
  extractCustomAnimalTypes,
+ getRegisteredAnimalsForRemoval,
  getWardFarmersForTechnician,
  getWardTechniciansForFarmer,
  incrementLivestockCountForRegistration,
@@ -16,6 +17,7 @@ import {
  normalizeCustomAnimalName,
  normalizeLivestockCounts,
  registeredSpeciesCounts,
+ removeRegisteredAnimalFromFarmer,
  setCustomAnimalCountInLivestockCounts,
  setUnnamedOtherCountInLivestockCounts,
  totalLivestockHeadcount
@@ -267,6 +269,36 @@ test('custom animal stepper helpers increase, decrease, zero out, parse Nepali d
   entries:[{name:'Dog',count:3},{name:'Pig',count:2}],
   unnamedOther:2
  })
+})
+
+test('getRegisteredAnimalsForRemoval and removeRegisteredAnimalFromFarmer allow decreasing registered counts to zero',()=>{
+ const farmer={
+  id:'f-rem',name:'Johan',nameNe:'जोहन',phone:'9846011088',ward:1,tole:'Khume',
+  animals:['C-1','C-2','D-1','OC-1','U-1'],
+  animalDetails:[
+   {tag:'C-1',species:'cow'},
+   {tag:'C-2',species:'cow'},
+   {tag:'D-1',species:'other',breed:'Dog'},
+   {tag:'OC-1',species:'other',breed:'Cow'},
+   {tag:'U-1',species:'other',breed:''}
+  ],
+  livestockCounts:{cow:2,buffalo:0,goat:0,other:3,otherNote:'Dog: 1, Cow: 1'}
+ }
+
+ assert.deepEqual(getRegisteredAnimalsForRemoval(farmer,'cow').map(a=>a.tag),['C-1','C-2'])
+ assert.deepEqual(getRegisteredAnimalsForRemoval(farmer,'buffalo'),[])
+ assert.deepEqual(getRegisteredAnimalsForRemoval(farmer,'other','dog').map(a=>a.tag),['D-1'])
+ assert.deepEqual(getRegisteredAnimalsForRemoval(farmer,'other','Cow').map(a=>a.tag),['OC-1'])
+ assert.deepEqual(getRegisteredAnimalsForRemoval(farmer,'other').map(a=>a.tag),['U-1'])
+
+ const afterC1=removeRegisteredAnimalFromFarmer(farmer,'C-1',{cow:1,buffalo:0,goat:0,other:3,otherNote:'Dog: 1, Cow: 1'})
+ assert.deepEqual(afterC1.animals,['C-2','D-1','OC-1','U-1'])
+ assert.equal(registeredSpeciesCounts(afterC1).cow,1)
+ assert.equal(initialLivestockCountsForFarmer(afterC1).cow,1)
+
+ const afterC2=removeRegisteredAnimalFromFarmer(afterC1,'C-2',{cow:0,buffalo:0,goat:0,other:3,otherNote:'Dog: 1, Cow: 1'})
+ assert.equal(registeredSpeciesCounts(afterC2).cow,0)
+ assert.equal(initialLivestockCountsForFarmer(afterC2).cow,0)
 })
 
 test('buildFarmerAnimalHistory deduplicates logs & completed requests, matches tags case-insensitively, and orders newest-first',()=>{

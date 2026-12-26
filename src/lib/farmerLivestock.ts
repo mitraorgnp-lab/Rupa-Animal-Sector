@@ -1,4 +1,4 @@
-import type {AnimalSpecies,Farmer,LivestockCounts,Log,ServiceType,User} from '../data/records.ts'
+import type {AnimalRecord,AnimalSpecies,Farmer,LivestockCounts,Log,ServiceType,User} from '../data/records.ts'
 import {isApprovedRequest,type TechnicianRequest} from './technicianRequests.ts'
 
 export const MAX_LIVESTOCK_PER_SPECIES=9999
@@ -369,6 +369,40 @@ export function livestockDisplayEntries(
   entries.push({key:'other',species:'other',count:unnamedOther})
  }
  return entries
+}
+
+export function getRegisteredAnimalsForRemoval(
+ farmer:Farmer|null|undefined,
+ species:AnimalSpecies,
+ customName?:string|null
+):AnimalRecord[]{
+ if(!farmer)return []
+ const records:AnimalRecord[]=farmer.animalDetails?.length
+  ?farmer.animalDetails
+  :(farmer.animals||[]).map(tag=>({tag,species:'other' as const,breed:'',ageMonths:null}))
+ if(species!=='other'){
+  return records.filter(a=>a.species===species)
+ }
+ const targetLower=normalizeCustomAnimalName(customName).toLowerCase()
+ if(targetLower){
+  return records.filter(a=>a.species==='other'&&normalizeCustomAnimalName(a.breed).toLowerCase()===targetLower)
+ }
+ return records.filter(a=>a.species==='other'&&!normalizeCustomAnimalName(a.breed))
+}
+
+export function removeRegisteredAnimalFromFarmer(
+ farmer:Farmer,
+ animalTag:string,
+ nextLivestockCounts?:LivestockCounts
+):Farmer{
+ const nextAnimals=(farmer.animals||[]).filter(tag=>tag!==animalTag)
+ const nextDetails=farmer.animalDetails?farmer.animalDetails.filter(a=>a.tag!==animalTag):undefined
+ return {
+  ...farmer,
+  animals:nextAnimals,
+  ...(nextDetails?{animalDetails:nextDetails}:{}),
+  ...(nextLivestockCounts?{livestockCounts:normalizeLivestockCounts(nextLivestockCounts)}:{})
+ }
 }
 
 // A farmer belongs to exactly 1 ward; a technician can cover multiple wards.

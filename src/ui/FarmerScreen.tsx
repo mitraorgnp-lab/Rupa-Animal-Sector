@@ -1,20 +1,21 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {Award,Check,ClipboardList,Download,LogOut,MapPin,Minus,PawPrint,PhoneCall,Plus,Stethoscope,Edit3,Save,X} from 'lucide-react'
-import {Status,Empty,Heading} from './common'
+import {Status,Empty,Heading,Modal} from './common'
 import {useApp,displayName} from './store'
-import {shortWardLabel,wardLabel,type AnimalSpecies,type LivestockCounts} from '../data/records'
+import {shortWardLabel,wardLabel,type AnimalRecord,type AnimalSpecies,type LivestockCounts} from '../data/records'
 import {
  animalCardPhoto,
  animalDisplayLabel,
  extractCustomAnimalCounts,
  extractCustomAnimalTypes,
+ getRegisteredAnimalsForRemoval,
  getWardTechniciansForFarmer,
  incrementLivestockCountForRegistration,
  initialLivestockCountsForFarmer,
  livestockDisplayEntries,
  normalizeCustomAnimalName,
  normalizeLivestockCounts,
- registeredSpeciesCounts,
+ removeRegisteredAnimalFromFarmer,
  setCustomAnimalCountInLivestockCounts,
  setUnnamedOtherCountInLivestockCounts,
  totalLivestockHeadcount
@@ -65,7 +66,6 @@ export function FarmerScreen({
   [farmer,state.users]
  )
 
- const registeredCounts=useMemo(()=>registeredSpeciesCounts(farmer),[farmer])
  const savedCounts=useMemo(()=>initialLivestockCountsForFarmer(farmer),[farmer])
  const savedCountsKey=JSON.stringify(savedCounts)
  const lastSyncedCountsKeyRef=useRef(savedCountsKey)
@@ -91,6 +91,8 @@ export function FarmerScreen({
  const [addingOtherAnimal,setAddingOtherAnimal]=useState(false)
  const [otherAnimalInput,setOtherAnimalInput]=useState('')
  const [newOtherCountName,setNewOtherCountName]=useState('')
+ const [removePrompt,setRemovePrompt]=useState<{species:AnimalSpecies;customName?:string;label:string;targetCount:number}|null>(null)
+ const [removingAnimalTag,setRemovingAnimalTag]=useState<string|null>(null)
  function beginProfileEdit(){
   setProfileDraft({phone:farmer?.phone||user?.phone||'',tole:farmer?.tole||'',ward:String(farmer?.ward||'')})
   setProfileEditing(true)
@@ -172,33 +174,110 @@ export function FarmerScreen({
  }
 
  function adjustSpecies(key:AnimalSpecies,delta:number){
-  const minVal=registeredCounts[key]||0
-  setCounts(prev=>{
-   const nextVal=Math.max(minVal,Math.min(9999,(prev[key]||0)+delta))
-   return {...prev,[key]:nextVal}
-  })
+  const current=counts[key]||0
+  const nextVal=Math.max(0,Math.min(9999,current+delta))
+  if(delta<0){
+   const registered=getRegisteredAnimalsForRemoval(farmer,key)
+   if(nextVal<registered.length){
+    const meta=SPECIES_META.find(m=>m.key===key)
+    setRemovePrompt({species:key,label:meta?(lang==='ne'?meta.ne:meta.en):key,targetCount:nextVal})
+    return
+   }
+  }
+  setCounts(prev=>({...prev,[key]:nextVal}))
  }
 
  function setSpeciesDirect(key:AnimalSpecies,raw:string){
-  const minVal=registeredCounts[key]||0
   const digits=raw.replace(/[^\d]/g,'')
-  const parsed=digits?Math.min(9999,parseInt(digits,10)):0
-  const num=Math.max(minVal,parsed)
+  const num=digits?Math.min(9999,parseInt(digits,10)):0
+  const registered=getRegisteredAnimalsForRemoval(farmer,key)
+  if(num<registered.length){
+   const meta=SPECIES_META.find(m=>m.key===key)
+   setCounts(prev=>({...prev,[key]:registered.length}))
+   setRemovePrompt({species:key,label:meta?(lang==='ne'?meta.ne:meta.en):key,targetCount:num})
+   return
+  }
   setCounts(prev=>({...prev,[key]:num}))
  }
 
  function adjustCustomAnimal(name:string,delta:number){
-  setCounts(prev=>{
-   const {entries}=extractCustomAnimalCounts(farmer,prev)
-   const current=entries.find(e=>e.name.toLowerCase()===name.toLowerCase())?.count||0
-   return setCustomAnimalCountInLivestockCounts(farmer,prev,name,Math.max(0,current+delta))
-  })
+  const {entries}=extractCustomAnimalCounts(farmer,counts)
+  const current=entries.find(e=>e.name.toLowerCase()===name.toLowerCase())?.count||0
+  const nextVal=Math.max(0,Math.min(9999,current+delta))
+  if(delta<0){
+   const registered=getRegisteredAnimalsForRemoval(farmer,'other',name)
+   if(nextVal<registered.length){
+    setRemovePrompt({species:'other',customName:name,label:name,targetCount:nextVal})
+    return
+   }
+  }
+  setCounts(prev=>setCustomAnimalCountInLivestockCounts(farmer,prev,name,nextVal))
  }
 
  function setCustomAnimalDirect(name:string,raw:string){
   const digits=raw.replace(/[^\d]/g,'')
   const num=digits?Math.min(9999,parseInt(digits,10)):0
+  const registered=getRegisteredAnimalsForRemoval(farmer,'other',name)
+  if(num<registered.length){
+   setCounts(prev=>setCustomAnimalCountInLivestockCounts(farmer,prev,name,registered.length))
+   setRemovePrompt({species:'other',customName:name,label:name,targetCount:num})
+   return
+  }
   setCounts(prev=>setCustomAnimalCountInLivestockCounts(farmer,prev,name,num))
+ }
+
+ async function confirmRemoveRegisteredAnimal(animal:AnimalRecord){
+  if(!farmerId||!farmer||!removePrompt||removingAnimalTag)return
+  const farmerWithoutAnimal=removeRegisteredAnimalFromFarmer(farmer,animal.tag)
+  let nextCounts:LivestockCounts
+  if(removePrompt.species!=='other'){
+   nextCounts=normalizeLivestockCounts({...counts,[removePrompt.species]:Math.max(0,(counts[removePrompt.species]||0)-1)})
+  }else if(removePrompt.customName){
+   const current=extractCustomAnimalCounts(farmer,counts).entries.find(e=>e.name.toLowerCase()===removePrompt.customName!.toLowerCase())?.count||0
+   nextCounts=setCustomAnimalCountInLivestockCounts(farmerWithoutAnimal,counts,removePrompt.customName,Math.max(0,current-1))
+  }else{
+   nextCounts=setUnnamedOtherCountInLivestockCounts(farmerWithoutAnimal,counts,Math.max(0,customCountState.unnamedOther-1))
+  }
+  setRemovingAnimalTag(animal.tag)
+  try{
+   if(shared&&client){
+    const {error}=await client.rpc('remove_farmer_animal',{
+     p_farmer_id:farmerId,
+     p_animal_tag:animal.tag,
+     p_livestock_counts:nextCounts
+    })
+    if(error){
+     notify(tr(
+      'पशु हटाउन सकिएन। कृपया इन्टरनेट वा Supabase अपडेट जाँच्नुहोस्।',
+      'Could not remove animal. Check connection or make sure the latest Supabase SQL is applied.'
+     ))
+     return
+    }
+    lastSyncedCountsKeyRef.current=JSON.stringify(nextCounts)
+    setCounts(nextCounts)
+    await shared.refresh()
+   }else{
+    setState(prev=>({
+     ...prev,
+     farmers:prev.farmers.map(item=>item.id===farmerId?removeRegisteredAnimalFromFarmer(item,animal.tag,nextCounts):item)
+    }))
+    lastSyncedCountsKeyRef.current=JSON.stringify(nextCounts)
+    setCounts(nextCounts)
+    broadcastWorkspaceUpdate('state')
+   }
+   const remainingRegistered=getRegisteredAnimalsForRemoval(farmerWithoutAnimal,removePrompt.species,removePrompt.customName)
+   if(remainingRegistered.length<=removePrompt.targetCount){
+    setRemovePrompt(null)
+   }
+   notify(tr(
+    `${animal.tag} हटाइयो र पशु संख्या अद्यावधिक भयो।`,
+    `Removed ${animal.tag} and updated livestock count.`
+   ))
+  }catch{
+   notify(tr('पशु हटाउन सकिएन। कृपया पुनः प्रयास गर्नुहोस्।','Could not remove animal. Please try again.'))
+  }finally{
+   setRemovingAnimalTag(null)
+  }
  }
 
  function addOtherAnimalToCounts(){
@@ -217,13 +296,7 @@ export function FarmerScreen({
   if(!farmerId||savingCounts)return
   setSavingCounts(true)
   try{
-   const normalized=normalizeLivestockCounts({
-    cow:Math.max(counts.cow||0,registeredCounts.cow),
-    buffalo:Math.max(counts.buffalo||0,registeredCounts.buffalo),
-    goat:Math.max(counts.goat||0,registeredCounts.goat),
-    other:Math.max(counts.other||0,registeredCounts.other),
-    otherNote:counts.otherNote
-   })
+   const normalized=normalizeLivestockCounts(counts)
    setState(prev=>({
     ...prev,
     farmers:prev.farmers.map(f=>f.id===farmerId?{...f,livestockCounts:normalized}:f)
@@ -261,13 +334,13 @@ export function FarmerScreen({
          type="button"
          className="secondary stepper-btn"
          aria-label={tr(`${item.ne} घटाउनुहोस्`,`Decrease ${item.en}`)}
-         disabled={(counts[item.key]||0)<=(registeredCounts[item.key]||0)}
+         disabled={(counts[item.key]||0)<=0}
          onClick={()=>adjustSpecies(item.key,-1)}
         ><Minus size={16}/></button>
         <input
          type="number"
          inputMode="numeric"
-         min={registeredCounts[item.key]||0}
+         min={0}
          max={9999}
          aria-label={lang==='ne'?item.ne:item.en}
          value={String(counts[item.key]||0)}
@@ -322,7 +395,15 @@ export function FarmerScreen({
          className="secondary stepper-btn"
          aria-label={tr('अन्य घटाउनुहोस्','Decrease Others')}
          disabled={customCountState.unnamedOther<=0}
-         onClick={()=>setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,customCountState.unnamedOther-1))}
+         onClick={()=>{
+          const nextVal=Math.max(0,customCountState.unnamedOther-1)
+          const registered=getRegisteredAnimalsForRemoval(farmer,'other')
+          if(nextVal<registered.length){
+           setRemovePrompt({species:'other',label:tr('अन्य','Others'),targetCount:nextVal})
+           return
+          }
+          setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,nextVal))
+         }}
         ><Minus size={16}/></button>
         <input
          type="number"
@@ -334,6 +415,12 @@ export function FarmerScreen({
          onChange={e=>{
           const digits=e.target.value.replace(/[^\d]/g,'')
           const num=digits?Math.min(9999,parseInt(digits,10)):0
+          const registered=getRegisteredAnimalsForRemoval(farmer,'other')
+          if(num<registered.length){
+           setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,registered.length))
+           setRemovePrompt({species:'other',label:tr('अन्य','Others'),targetCount:num})
+           return
+          }
           setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,num))
          }}
         />
@@ -452,6 +539,52 @@ export function FarmerScreen({
      </article>
     })}</div>:<p className="chart-caption">{tr('अहिलेसम्म कुनै पशु ट्याग दर्ता भएको छैन। प्राविधिकले सेवा दिँदा ट्याग थप्न सक्नुहुन्छ।','No ear-tagged animals recorded yet. Your ward technician can add tags during visits.')}</p>}
    </section>
+   {removePrompt&&(()=>{
+    const matchingRegistered=getRegisteredAnimalsForRemoval(farmer,removePrompt.species,removePrompt.customName)
+    return <Modal
+     title={tr('कुन दर्ता भएको पशु हटाउने?','Which registered animal should be removed?')}
+     onClose={()=>{if(!removingAnimalTag)setRemovePrompt(null)}}
+    >
+     <p className="chart-caption">
+      {tr(
+       `${removePrompt.label} का लागि ${toNepaliDigits(String(matchingRegistered.length))} वटा स्थायी दर्ता भएको पशु ID छन्। संख्या घटाउन पहिले कुन दर्ता भएको पशु हटाउने छान्नुहोस् (पुराना सेवा अभिलेख सुरक्षित रहनेछन्)।`,
+       `You have ${matchingRegistered.length} permanently registered ${removePrompt.label} record${matchingRegistered.length===1?'':'s'}. Choose which registered animal ID to remove so the count can decrease (past service history is preserved).`
+      )}
+     </p>
+     <div className="follow-up-list">
+      {matchingRegistered.map(animal=>{
+       const latest=logs.find(l=>l.animalTag===animal.tag)
+       const displayLabel=animalDisplayLabel(animal,lang)
+       return <article className="follow-up-card" key={animal.tag}>
+        <div className="row-between">
+         <div>
+          <span className="animal-tag-pill"><PawPrint size={15}/> {animal.tag}</span>
+          <small className="block">
+           {displayLabel}
+           {animal.ageMonths!=null?` · ${animal.ageMonths} ${tr('महिना','mo')}`:''}
+           {' · '}
+           {tr('पछिल्लो सेवा','Latest service')}: {latest?`${t(latest.type)} (${formatBilingualDate(latest.date,lang)})`:'—'}
+          </small>
+         </div>
+         <button
+          type="button"
+          className="danger compact"
+          disabled={Boolean(removingAnimalTag)}
+          onClick={()=>void confirmRemoveRegisteredAnimal(animal)}
+         >
+          {removingAnimalTag===animal.tag?tr('हट्दैछ…','Removing…'):tr('हटाउनुहोस्','Remove')}
+         </button>
+        </div>
+       </article>
+      })}
+     </div>
+     <div className="inline-actions" style={{justifyContent:'flex-end',marginBottom:0}}>
+      <button type="button" className="secondary compact" disabled={Boolean(removingAnimalTag)} onClick={()=>setRemovePrompt(null)}>
+       {tr('रद्द गर्नुहोस्','Cancel')}
+      </button>
+     </div>
+    </Modal>
+   })()}
   </div>
  }
 

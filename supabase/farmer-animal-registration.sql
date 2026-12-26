@@ -2,6 +2,7 @@
 alter table public.animals add column if not exists registration_method text not null default 'legacy' check(registration_method in ('legacy','farmer_self','technician_assisted','admin_assisted'));
 alter table public.animals add column if not exists registration_consent_at timestamptz;
 alter table public.animals add column if not exists registration_actor uuid references public.profiles(id);
+alter table public.animals add column if not exists removed_at timestamptz;
 -- The system generates the permanent animal registry code; no tag number needs to be typed.
 drop function if exists public.register_farmer_animal(uuid,public.animal_species,boolean);
 create or replace function public.register_farmer_animal(
@@ -41,7 +42,7 @@ begin
  end if;
  select count(*)::int into prev_registered
  from public.animals a
- where a.farmer_id=p_farmer_id and a.species=p_species;
+ where a.farmer_id=p_farmer_id and a.species=p_species and a.removed_at is null;
  generated_code:='RPA-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
  insert into public.animals(farmer_id,tag_no,species,breed,species_pending,registration_method,registration_consent_at,registration_actor)
  values(p_farmer_id,generated_code,p_species,
@@ -68,3 +69,51 @@ end;
 $$;
 revoke all on function public.register_farmer_animal(uuid,public.animal_species,boolean,text) from public,anon;
 grant execute on function public.register_farmer_animal(uuid,public.animal_species,boolean,text) to authenticated;
+
+create or replace function public.remove_farmer_animal(
+ p_farmer_id uuid,
+ p_animal_tag text,
+ p_livestock_counts jsonb default null
+) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare
+ me public.profiles;
+ farm public.farmers;
+ clean_tag text := nullif(trim(coalesce(p_animal_tag,'')),'');
+begin
+ if auth.uid() is null then
+  raise exception 'Authentication required';
+ end if;
+ if clean_tag is null then
+  raise exception 'Animal tag required';
+ end if;
+ select * into strict me from public.profiles where id=auth.uid() and is_active for share;
+ if public.current_user_role() is null then
+  raise exception using errcode='PT403',message='Second factor required';
+ end if;
+ select * into strict farm from public.farmers where id=p_farmer_id for update;
+ if me.role='farmer' then
+  if me.farmer_id is distinct from p_farmer_id then raise exception 'Own farmer record required'; end if;
+ elsif me.role='technician' then
+  if not coalesce(farm.ward_no=any(me.assigned_wards),false) then raise exception 'Farmer outside assigned ward'; end if;
+ elsif me.role<>'admin' then
+  raise exception 'Removal not permitted';
+ end if;
+ update public.animals
+ set removed_at=now()
+ where farmer_id=p_farmer_id
+   and tag_no=clean_tag
+   and removed_at is null;
+ if not found then
+  raise exception 'Registered animal not found';
+ end if;
+ if p_livestock_counts is not null then
+  update public.farmers
+  set livestock_counts=rupa_private.sanitize_livestock_counts(p_livestock_counts)
+  where id=p_farmer_id;
+ end if;
+ return true;
+end;
+$$;
+revoke all on function public.remove_farmer_animal(uuid,text,jsonb) from public,anon;
+grant execute on function public.remove_farmer_animal(uuid,text,jsonb) to authenticated;

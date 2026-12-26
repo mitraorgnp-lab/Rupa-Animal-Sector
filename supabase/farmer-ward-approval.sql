@@ -9,6 +9,9 @@ begin;
 alter table public.farmers
  add column if not exists livestock_counts jsonb not null default '{"cow":0,"buffalo":0,"goat":0,"other":0}'::jsonb;
 
+alter table public.animals
+ add column if not exists removed_at timestamptz;
+
 alter table public.technician_requests
  add column if not exists previous_rejection_reason text,
  add column if not exists previous_completion_note text,
@@ -404,10 +407,10 @@ begin
     'tole',coalesce(f.tole,''),'ward',f.ward_no,'gpsLat',f.gps_lat,'gpsLng',f.gps_lng,
     'livestockCounts',coalesce(f.livestock_counts,'{"cow":0,"buffalo":0,"goat":0,"other":0}'::jsonb),
     'animals',(select coalesce(jsonb_agg(a.tag_no order by a.tag_no),'[]') from public.animals a
-      where a.farmer_id=f.id and a.tag_no is not null),
+      where a.farmer_id=f.id and a.tag_no is not null and a.removed_at is null),
     'animalDetails',(select coalesce(jsonb_agg(jsonb_build_object(
       'id',a.id,'tag',a.tag_no,'species',a.species,'breed',coalesce(a.breed,''),'ageMonths',a.age_months
-    ) order by a.tag_no),'[]') from public.animals a where a.farmer_id=f.id and a.tag_no is not null)
+    ) order by a.tag_no),'[]') from public.animals a where a.farmer_id=f.id and a.tag_no is not null and a.removed_at is null)
   ) order by f.created_at desc),'[]') from farms f),
   'rates',jsonb_build_object('ai',null,'pd',null,'vaccination',null,'treatment',null,'other',null)||
     coalesce((select jsonb_object_agg(rupa_private.ui_kind(k.service_type),k.rate_npr) from (
