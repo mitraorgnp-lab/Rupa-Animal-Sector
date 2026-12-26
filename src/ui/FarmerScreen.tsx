@@ -7,10 +7,8 @@ import {
  animalCardPhoto,
  animalDisplayLabel,
  extractCustomAnimalCounts,
- extractCustomAnimalTypes,
  getRegisteredAnimalsForRemoval,
  getWardTechniciansForFarmer,
- incrementLivestockCountForRegistration,
  initialLivestockCountsForFarmer,
  livestockDisplayEntries,
  normalizeCustomAnimalName,
@@ -82,14 +80,10 @@ export function FarmerScreen({
  const customCountState=useMemo(()=>extractCustomAnimalCounts(farmer,counts),[farmer,counts])
  const draftTotal=(counts.cow||0)+(counts.buffalo||0)+(counts.goat||0)+customCountState.entries.reduce((sum,e)=>sum+e.count,0)+customCountState.unnamedOther
  const countsDirty=JSON.stringify(normalizeLivestockCounts(counts))!==JSON.stringify(savedCounts)
- const customAnimalTypes=useMemo(()=>extractCustomAnimalTypes(farmer),[farmer])
  const displayBreakdown=useMemo(()=>livestockDisplayEntries(farmer),[farmer])
  const [profileEditing,setProfileEditing]=useState(false)
  const [profileSaving,setProfileSaving]=useState(false)
  const [profileDraft,setProfileDraft]=useState({phone:'',tole:'',ward:''})
- const [registeringSpecies,setRegisteringSpecies]=useState<string|null>(null)
- const [addingOtherAnimal,setAddingOtherAnimal]=useState(false)
- const [otherAnimalInput,setOtherAnimalInput]=useState('')
  const [addingOtherCount,setAddingOtherCount]=useState(false)
  const [newOtherCountName,setNewOtherCountName]=useState('')
  const [removePrompt,setRemovePrompt]=useState<{species:AnimalSpecies;customName?:string;label:string;targetCount:number}|null>(null)
@@ -121,57 +115,6 @@ export function FarmerScreen({
   }catch{
    notify(tr('प्रोफाइल सुरक्षित भएन। अनुमति र इन्टरनेट जाँचेर पुनः प्रयास गर्नुहोस्।','Could not save profile. Check permissions and connection, then try again.'))
   }finally{setProfileSaving(false)}
- }
-
- async function registerAnimal(species:AnimalSpecies,customName?:string){
-  if(!farmerId||registeringSpecies)return
-  const custom=species==='other'?normalizeCustomAnimalName(customName):''
-  const busyKey=species==='other'&&custom?`other:${custom.toLowerCase()}`:species
-  const targetCounts=incrementLivestockCountForRegistration(farmer,species,custom)
-  setRegisteringSpecies(busyKey)
-  try{
-   if(shared&&client){
-    const {error}=await client.rpc('register_farmer_animal',{
-     p_farmer_id:farmerId,
-     p_species:species,
-     p_farmer_consent:true,
-     ...(custom?{p_custom_name:custom}:{})
-    })
-    if(error)throw error
-    await shared.refresh()
-    setState(prev=>({
-     ...prev,
-     farmers:prev.farmers.map(item=>{
-      if(item.id!==farmerId)return item
-      const current=normalizeLivestockCounts(item.livestockCounts)
-      const merged=normalizeLivestockCounts({
-       cow:Math.max(current.cow,targetCounts.cow),
-       buffalo:Math.max(current.buffalo,targetCounts.buffalo),
-       goat:Math.max(current.goat,targetCounts.goat),
-       other:Math.max(current.other,targetCounts.other),
-       otherNote:current.otherNote||targetCounts.otherNote
-      })
-      return JSON.stringify(current)===JSON.stringify(merged)?item:{...item,livestockCounts:merged}
-     })
-    }))
-   }else{
-    const tag='RPA-'+crypto.randomUUID().replace(/-/g,'').slice(0,10).toUpperCase()
-    setState(prev=>({...prev,farmers:prev.farmers.map(item=>item.id===farmerId?{
-     ...item,
-     animals:[...item.animals,tag],
-     animalDetails:[...(item.animalDetails||[]),{tag,species,...(custom?{breed:custom}:{})}],
-     livestockCounts:targetCounts
-    }:item)}))
-    broadcastWorkspaceUpdate('state')
-   }
-   setAddingOtherAnimal(false)
-   setOtherAnimalInput('')
-   notify(custom
-    ?tr(`${custom} स्थायी रूपमा दर्ता भयो।`,`${custom} permanently registered.`)
-    :tr('पशु स्थायी रूपमा दर्ता भयो।','Animal permanently registered.'))
-  }catch{
-   notify(tr('पशु दर्ता हुन सकेन। इन्टरनेट वा अनुमति जाँच्नुहोस्।','Animal registration failed. Check connection or permissions.'))
-  }finally{setRegisteringSpecies(null)}
  }
 
  function adjustSpecies(key:AnimalSpecies,delta:number){
@@ -457,63 +400,6 @@ export function FarmerScreen({
     </form>:<Empty/>}
    </section>
 
-
-    <section className="panel farmer-register-animal" aria-labelledby="register-animal-title">
-     <div className="row-between"><h2 id="register-animal-title"><PawPrint size={20}/> {tr('नयाँ पशु स्थायी दर्ता','Register a new animal')}</h2><span className="range-pill">{tr('स्वतः ID','Auto ID')}</span></div>
-     <p className="chart-caption">{tr('पशुको प्रकार छान्नुहोस्। प्रणालीले आफैँ अद्वितीय पशु ID बनाउँछ।','Choose the animal type. The system creates a unique animal ID automatically.')}</p>
-     <div className="animal-photo-grid">
-      {SPECIES_META.filter(item=>item.key!=='other').map(item=><button type="button" key={item.key} className="animal-photo-card" disabled={registeringSpecies!==null} onClick={()=>void registerAnimal(item.key)}>
-       <div className="animal-photo-media">
-        <img className="animal-photo-img" src={item.photo||item.icon} alt="" aria-hidden="true"/>
-       </div>
-       <div className="animal-photo-strap">
-        <Plus size={14}/><span>{registeringSpecies===item.key?tr('दर्ता हुँदैछ…','Registering…'):(lang==='ne'?item.ne:item.en)}</span>
-       </div>
-      </button>)}
-      {customAnimalTypes.map(name=>{
-       const key=`other:${name.toLowerCase()}`
-       return <button type="button" key={key} className="animal-photo-card" disabled={registeringSpecies!==null} onClick={()=>void registerAnimal('other',name)}>
-        <div className="animal-photo-media">
-         <img className="animal-photo-img" src={animalCardPhoto('other',name)} alt="" aria-hidden="true"/>
-        </div>
-        <div className="animal-photo-strap">
-         <Plus size={14}/><span>{registeringSpecies===key?tr('दर्ता हुँदैछ…','Registering…'):name}</span>
-        </div>
-       </button>
-      })}
-      <button type="button" className={'animal-photo-card '+(addingOtherAnimal?'selected':'')} disabled={registeringSpecies!==null} onClick={()=>setAddingOtherAnimal(true)}>
-       <div className="animal-photo-media">
-        <img className="animal-photo-img" src="/animals/other-photo.jpg" alt="" aria-hidden="true"/>
-       </div>
-       <div className="animal-photo-strap">
-        <Plus size={14}/><span>{tr('अन्य पशु','Other animal')}</span>
-       </div>
-      </button>
-     </div>
-     {addingOtherAnimal&&<form className="farmer-custom-animal-box" onSubmit={e=>{e.preventDefault();const cleaned=normalizeCustomAnimalName(otherAnimalInput);if(!cleaned)return;void registerAnimal('other',cleaned)}}>
-      <label>
-       {tr('पशुको नाम लेख्नुहोस्','Enter animal name')}
-       <input
-        maxLength={60}
-        required
-        autoFocus
-        disabled={registeringSpecies!==null}
-        value={otherAnimalInput}
-        onChange={e=>setOtherAnimalInput(e.target.value)}
-        placeholder={tr('जस्तै: कुकुर, बङ्गुर, कुखुरा','e.g. Dog, Pig, Poultry')}
-       />
-      </label>
-      <div className="inline-actions" style={{margin:0}}>
-       <button type="submit" className="primary compact" disabled={registeringSpecies!==null||!normalizeCustomAnimalName(otherAnimalInput)}>
-        <Plus size={16}/> {registeringSpecies?'…':tr('स्थायी रूपमा थप्नुहोस्','Add permanently')}
-       </button>
-       <button type="button" className="secondary compact" disabled={registeringSpecies!==null} onClick={()=>{setAddingOtherAnimal(false);setOtherAnimalInput('')}}>
-        <X size={16}/> {tr('रद्द गर्नुहोस्','Cancel')}
-       </button>
-      </div>
-     </form>}
-     <small className="chart-caption">{tr('किसानले आफ्नै खाताबाट दर्ता गर्दा सहमति स्वतः पुष्टि हुन्छ। प्राविधिकले पनि किसानको सहमति लिएर दर्ता गर्न सक्छन्।','Registration from this farmer account is the farmer’s explicit action. A technician may also register with the farmer’s consent.')}</small>
-    </section>
    <section className="panel" id="farmer-animals">
     <div className="row-between">
      <h2><ClipboardList size={20}/> {tr('दर्ता भएका पशुहरू','Registered animals')}</h2>
