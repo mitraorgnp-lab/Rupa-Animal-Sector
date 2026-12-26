@@ -684,7 +684,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     </div>
    </div>
    <div className="table-scroll">
-    <table>
+    <table className="admin-directory-table">
      <thead>
       <tr>
        <th>{t('name')}</th>
@@ -697,22 +697,22 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      </thead>
      <tbody>
       {filteredTechnicians.map(u=><tr key={u.id}>
-       <td><div className="identity-cell"><ProfileAvatar role="technician" size={38}/><div>{displayName(u,lang)||tr('(नाम नलेखिएको)','(Unnamed technician)')}{u.email&&<small className="block">{u.email}</small>}</div></div></td>
+       <td className="col-identity"><div className="identity-cell"><ProfileAvatar role="technician" size={28}/><div>{displayName(u,lang)||tr('(नाम नलेखिएको)','(Unnamed technician)')}{u.email&&<small className="block">{u.email}</small>}</div></div></td>
        <td>{u.phone||'—'}</td>
-       <td>{u.licenseNumber||t('licenseMissing')}</td>
-       <td>{u.wards.length===7?tr('सबै (१–७)','All (1–7)'):u.wards.join(', ')||'—'}</td>
+       <td className="col-license">{u.licenseNumber||t('licenseMissing')}</td>
+       <td className="col-wards">{u.wards.length===7?tr('सबै (१–७)','All (1–7)'):u.wards.join(', ')||'—'}</td>
        <td>{!u.active?(u.wards.length?<span className="status rejected">{t('inactive')}</span>:<span className="status pending">{tr('स्वीकृति बाँकी','Pending approval')}</span>):<span className="status approved">{t('active')}</span>}</td>
-       <td>
-        <div className="inline-actions">
-         <button type="button" className="secondary compact" onClick={()=>setTechHistoryUser(u)}><History size={15}/> {tr('इतिहास','History')}{(techWorkCounts.get(u.id)||0)>0?` (${techWorkCounts.get(u.id)})`:''}</button>
-         <button className="secondary compact" onClick={()=>setUserModal(u)}><Pencil size={15}/> {t('edit')}</button>
+       <td className="col-actions">
+        <div className="table-row-actions">
+         <button type="button" className="secondary compact" onClick={()=>setTechHistoryUser(u)}><History size={13}/> {tr('इतिहास','History')}{(techWorkCounts.get(u.id)||0)>0?` (${techWorkCounts.get(u.id)})`:''}</button>
+         <button className="secondary compact" onClick={()=>setUserModal(u)}><Pencil size={13}/> {t('edit')}</button>
          <button
           type="button"
           className={u.active?'danger compact':'primary compact'}
           disabled={togglingId===u.id}
           onClick={()=>setToggleAccount({user:u,nextActive:!u.active})}
          >
-          {u.active?<><UserX size={15}/> {t('deactivate')}</>:<><UserCheck size={15}/> {t('activate')}</>}
+          {u.active?<><UserX size={13}/> {t('deactivate')}</>:<><UserCheck size={13}/> {t('activate')}</>}
          </button>
          {!shared&&<button className="danger compact" onClick={()=>setRemove(u)}>{t('remove')}</button>}
         </div>
@@ -879,7 +879,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     <input placeholder={t('tole')} value={tole} onChange={e=>{setTole(e.target.value);setIndex(0)}}/>
    </div>
    <div className="table-scroll">
-    <table>
+    <table className="admin-directory-table">
      <thead>
       <tr>
        <th>{t('farmer')}</th>
@@ -893,11 +893,11 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      </thead>
      <tbody>
       {filteredFarmers.slice(index*20,index*20+20).map(f=><tr key={f.key}>
-       <td><div className="identity-cell"><ProfileAvatar role="farmer" size={38}/><div>{lang==='ne'?(f.nameNe||f.name):f.name}{f.email&&<small className="block">{f.email}</small>}</div></div></td>
+       <td className="col-identity"><div className="identity-cell"><ProfileAvatar role="farmer" size={28}/><div>{lang==='ne'?(f.nameNe||f.name):f.name}{f.email&&<small className="block">{f.email}</small>}</div></div></td>
        <td>{f.ward??'—'}</td>
-       <td>{f.tole||'—'}</td>
+       <td className="col-tole">{f.tole||'—'}</td>
        <td>{f.phone||'—'}</td>
-       <td>{(()=>{
+       <td className="col-animals">{(()=>{
         const breakdown=livestockSpeciesBreakdown(f.farmerRecord)
         const countStr=breakdown.map(b=>`${b.species==='cow'?tr('गाई','Cow'):b.species==='buffalo'?tr('भैंसी','Buffalo'):b.species==='goat'?tr('बाख्रा','Goat'):tr('अन्य','Other')} ${b.count}`).join(', ')
         const tagStr=f.animals.join(', ')
@@ -905,17 +905,17 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
         return countStr||tagStr||'—'
        })()}</td>
        <td><span className={'status '+(f.active?'approved':'rejected')}>{t(f.active?'active':'inactive')}</span></td>
-       <td>
-        <div className="inline-actions">
-         {f.farmerRecord&&<button type="button" className="secondary compact" onClick={()=>setFarmerHistory(f.farmerRecord!)}><History size={15}/> {tr('इतिहास','History')}{(farmerHistoryCounts.get(f.farmerRecord.id)||0)>0?` (${farmerHistoryCounts.get(f.farmerRecord.id)})`:''}</button>}
-         <button className="secondary compact" onClick={()=>setFarmerModal({farmer:f.farmerRecord,user:f.userRecord})}><Pencil size={15}/> {t('edit')}</button>
+       <td className="col-actions">
+        <div className="table-row-actions">
+         {f.farmerRecord&&<button type="button" className="secondary compact" onClick={()=>setFarmerHistory(f.farmerRecord!)}><History size={13}/> {tr('इतिहास','History')}{(farmerHistoryCounts.get(f.farmerRecord.id)||0)>0?` (${farmerHistoryCounts.get(f.farmerRecord.id)})`:''}</button>}
+         <button className="secondary compact" onClick={()=>setFarmerModal({farmer:f.farmerRecord,user:f.userRecord})}><Pencil size={13}/> {t('edit')}</button>
          {f.userRecord&&<button
           type="button"
           className={f.userRecord.active?'danger compact':'primary compact'}
           disabled={togglingId===f.userRecord.id}
           onClick={()=>setToggleAccount({user:f.userRecord!,nextActive:!f.userRecord!.active})}
          >
-          {f.userRecord.active?<><UserX size={15}/> {t('deactivate')}</>:<><UserCheck size={15}/> {t('activate')}</>}
+          {f.userRecord.active?<><UserX size={13}/> {t('deactivate')}</>:<><UserCheck size={13}/> {t('activate')}</>}
          </button>}
          {!shared&&f.userRecord&&<button className="danger compact" onClick={()=>setRemove(f.userRecord!)}>{t('remove')}</button>}
         </div>

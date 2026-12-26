@@ -365,6 +365,24 @@ tbody tr:last-child td{border-bottom:0}
 tbody tr:hover{background:#f8fbf9}
 .dashboard-table th,.dashboard-table td{padding:.54rem .72rem;font-size:.83rem}
 
+/* Compact Admin directory tables (Farmers & Technicians fit cleanly without horizontal scroll) */
+.admin-directory-table{width:100%;border-collapse:collapse}
+.admin-directory-table th,.admin-directory-table td{padding:.4rem .48rem;vertical-align:middle}
+.admin-directory-table th{font-size:.7rem;white-space:nowrap}
+.admin-directory-table td{font-size:.8rem;line-height:1.3;white-space:nowrap}
+.admin-directory-table td.col-identity{white-space:normal;min-width:130px;max-width:190px;overflow-wrap:anywhere}
+.admin-directory-table td.col-tole{white-space:normal;max-width:120px;overflow-wrap:anywhere}
+.admin-directory-table td.col-animals{white-space:normal;max-width:155px;overflow-wrap:anywhere}
+.admin-directory-table td.col-wards{white-space:normal;max-width:105px;overflow-wrap:anywhere}
+.admin-directory-table td.col-license{white-space:normal;max-width:115px;overflow-wrap:anywhere}
+.admin-directory-table td.col-actions{text-align:right;width:1%;white-space:nowrap}
+.admin-directory-table .identity-cell{gap:.45rem;min-width:0}
+.admin-directory-table .identity-cell>div{min-width:0}
+.admin-directory-table .identity-cell small{font-size:.72rem;line-height:1.2;color:var(--muted)}
+.admin-directory-table .status{padding:.14rem .48rem;font-size:.72rem}
+.table-row-actions{display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:nowrap;gap:.28rem;margin:0}
+.table-row-actions button{min-height:28px;height:28px;padding:0 .48rem;font-size:.74rem;gap:.24rem;border-radius:7px;white-space:nowrap}
+
 /* Status pills */
 .status{display:inline-flex;align-items:center;border-radius:99px;padding:.2rem .66rem;font-size:.8rem;font-weight:700;border:1px solid transparent;line-height:1.3}
 .status.pending{background:#fff8e1;color:#92400e;border-color:#f6d98e}
@@ -968,4 +986,5 @@ tbody tr:hover{background:#f8fbf9}
 :root[lang="ne"] .bottom-nav button span{font-size:.76rem}
 :root[lang="ne"] th{text-transform:none}
 :root[lang="ne"] td{font-size:.88rem}
+:root[lang="ne"] .admin-directory-table td{font-size:.82rem}
 :root[lang="ne"] .language-switch button{font-size:.82rem}
