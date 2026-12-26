@@ -10,10 +10,12 @@ import {displayName,useApp} from './store'
 export function FarmerAnimalHistoryModal({
  farmer,
  initialTag,
+ defaultExpanded=false,
  onClose
 }:{
  farmer:Farmer
  initialTag?:string
+ defaultExpanded?:boolean
  onClose:()=>void
 }){
  const {state,t,lang}=useApp()
@@ -56,6 +58,7 @@ export function FarmerAnimalHistoryModal({
  return <Modal
   drawer
   expandable
+  defaultExpanded={defaultExpanded}
   title={`${displayName(farmer,lang)} · ${tr('पशु विवरण र इतिहास','Animals & history')}`}
   onClose={onClose}
  >

@@ -1,5 +1,5 @@
 import React,{useState} from 'react'
-import {Users,UserCheck,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,UserX,Wallet,PhoneCall} from 'lucide-react'
+import {Users,UserCheck,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,UserX,Wallet,PhoneCall,History} from 'lucide-react'
 import {useApp,displayName,id} from './store'
 import {Heading,Status,Modal,Empty} from './common'
 import {FarmerModal} from './FarmerModal'
@@ -25,7 +25,9 @@ import {MapPreview} from '../components/MapPreview'
 import {SharedSuperAdminPromote} from './SharedAdmin'
 import {TechnicianApplications} from './TechnicianApplications'
 import {FarmerApplications} from './FarmerApplications'
-import {livestockSpeciesBreakdown} from '../lib/farmerLivestock'
+import {buildFarmerAnimalHistory,livestockSpeciesBreakdown} from '../lib/farmerLivestock'
+import {FarmerAnimalHistoryModal} from './FarmerAnimalHistoryModal'
+import {TechnicianWorkHistoryModal} from './TechnicianWorkHistoryModal'
 import {ServicePhoto} from './ServicePhoto'
 import {LocalCheckouts} from './CheckoutList'
 import {checkoutTime} from '../lib/checkout'
@@ -60,6 +62,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const [liveFrom,setLiveFrom]=useState('')
  const [liveTo,setLiveTo]=useState('')
  const [userModal,setUserModal]=useState<User|null>(null),[remove,setRemove]=useState<User|null>(null),[farmerModal,setFarmerModal]=useState<{farmer?:Farmer;user?:User}|'new'|null>(null)
+ const [techHistoryUser,setTechHistoryUser]=useState<User|null>(null)
+ const [farmerHistory,setFarmerHistory]=useState<Farmer|null>(null)
  const [toggleAccount,setToggleAccount]=useState<{user:User;nextActive:boolean}|null>(null)
  const [togglingId,setTogglingId]=useState<string|null>(null)
  const [payModal,setPayModal]=useState<
@@ -379,6 +383,14 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    }
   })
  const allVerificationLogs=[...state.logs,...requestLogs].sort((a,b)=>(b.checkedOutAt||b.date).localeCompare(a.checkedOutAt||a.date))
+ const techWorkCounts=new Map<string,number>()
+ for(const l of allVerificationLogs){
+  if(l.userId)techWorkCounts.set(l.userId,(techWorkCounts.get(l.userId)||0)+1)
+ }
+ const farmerHistoryCounts=new Map<string,number>()
+ for(const f of state.farmers){
+  farmerHistoryCounts.set(f.id,buildFarmerAnimalHistory(f,state.logs,state.technicianRequests||[],state.users).allEntries.length)
+ }
  const pendingVerificationLogs=allVerificationLogs.filter(l=>l.status==='pending')
  const approvedVerificationLogsCount=allVerificationLogs.filter(l=>l.status==='approved').length
  const rejectedVerificationLogsCount=allVerificationLogs.filter(l=>l.status==='rejected').length
@@ -692,6 +704,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        <td>{!u.active?(u.wards.length?<span className="status rejected">{t('inactive')}</span>:<span className="status pending">{tr('स्वीकृति बाँकी','Pending approval')}</span>):<span className="status approved">{t('active')}</span>}</td>
        <td>
         <div className="inline-actions">
+         <button type="button" className="secondary compact" onClick={()=>setTechHistoryUser(u)}><History size={15}/> {tr('इतिहास','History')}{(techWorkCounts.get(u.id)||0)>0?` (${techWorkCounts.get(u.id)})`:''}</button>
          <button className="secondary compact" onClick={()=>setUserModal(u)}><Pencil size={15}/> {t('edit')}</button>
          <button
           type="button"
@@ -894,6 +907,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        <td><span className={'status '+(f.active?'approved':'rejected')}>{t(f.active?'active':'inactive')}</span></td>
        <td>
         <div className="inline-actions">
+         {f.farmerRecord&&<button type="button" className="secondary compact" onClick={()=>setFarmerHistory(f.farmerRecord!)}><History size={15}/> {tr('इतिहास','History')}{(farmerHistoryCounts.get(f.farmerRecord.id)||0)>0?` (${farmerHistoryCounts.get(f.farmerRecord.id)})`:''}</button>}
          <button className="secondary compact" onClick={()=>setFarmerModal({farmer:f.farmerRecord,user:f.userRecord})}><Pencil size={15}/> {t('edit')}</button>
          {f.userRecord&&<button
           type="button"
@@ -1098,6 +1112,8 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    <p className="chart-caption">{tr('यो अनुरोध प्राविधिकले स्वीकार/सम्पन्न गर्न बाँकी छ। सम्पन्न भएपछि यही प्रमाणीकरण कक्षमा समीक्षा र स्वीकृति/अस्वीकृति गर्न सकिन्छ।','This request is awaiting technician acceptance or completion. Once completed, it can be approved or rejected here in the Verification queue.')}</p>
   </div></Modal>
  })()}
+ {techHistoryUser&&<TechnicianWorkHistoryModal technician={techHistoryUser} logs={allVerificationLogs.filter(l=>l.userId===techHistoryUser.id)} onReviewLog={l=>{setTechHistoryUser(null);show(l)}} onClose={()=>setTechHistoryUser(null)}/>}
+ {farmerHistory&&<FarmerAnimalHistoryModal farmer={farmerHistory} defaultExpanded onClose={()=>setFarmerHistory(null)}/>}
  {userModal&&<UserModal user={userModal} onClose={()=>setUserModal(null)}/>}
  {payModal&&<Modal title={tr('भुक्तानी विवरण र मिति दर्ता','Record payment & date')} onClose={()=>setPayModal(null)}>
   <form className="form-grid" onSubmit={confirmMarkPaid}>
