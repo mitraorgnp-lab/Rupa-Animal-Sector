@@ -1,13 +1,15 @@
 import {useEffect,useEffectEvent,useState} from 'react'
 import {MapPin,ShieldCheck} from 'lucide-react'
 import type {Session} from '@supabase/supabase-js'
-import {sessionKey,supabase} from '../lib/supabaseClient'
-import {clearOwnerSnapshot,saveCachedProfile,type CachedProfile} from '../lib/sharedDatabase'
+import {clearStoredAuthSession,supabase} from '../lib/supabaseClient'
+import {isOfflineOrNetworkError} from '../lib/sessionStorage'
+import {clearOwnerSnapshot,loadSnapshot,saveCachedProfile,type CachedProfile} from '../lib/sharedDatabase'
 import {SharedCheckoutForm,SharedCheckoutHistory} from './SharedCheckouts'
 import {sharedWorkspace,supabaseUrl} from '../lib/supabaseConfig'
 import {SharedWorkspace} from './SharedWorkspace'
 import {AccountSignIn} from './AccountSignIn'
 import {PasswordReset} from './PasswordReset'
+import {PortalCreditFooter} from './PortalCreditFooter'
 import './workspace-start.css'
 
 type AccessProfile={id:string;role:'admin'|'technician'|'farmer';is_active:boolean;full_name:string|null;wards:number[]}
@@ -19,7 +21,12 @@ function isAccessRole(value:unknown):value is AccessProfile['role']{
 export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const client=supabase
  const resetting=/^\/(?:admin\/)?reset-password\/?$/.test(location.pathname)
- const [lang,setLang]=useState<'ne'|'en'>('en')
+ const [lang,setLang]=useState<'ne'|'en'>(()=>{
+  try{
+   const saved=localStorage.getItem('rupa-language')
+   return saved==='ne'||saved==='en'?saved:'en'
+  }catch{return 'en'}
+ })
  const [status,setStatus]=useState<AccessStatus>(()=>client?'loading':'signed_out')
  const [profile,setProfile]=useState<AccessProfile|null>(null)
  const [admin,setAdmin]=useState(()=>/^\/admin(?:\/|$)/.test(location.pathname))
@@ -28,7 +35,10 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const en=lang==='en'
  const text=(english:string,nepali:string)=>en?english:nepali
  const sessionText=useEffectEvent(text)
- useEffect(()=>{document.documentElement.lang=lang},[lang])
+ useEffect(()=>{
+  document.documentElement.lang=lang
+  try{localStorage.setItem('rupa-language',lang)}catch{/* ignore */}
+ },[lang])
 
  useEffect(()=>{
   if(resetting)return
@@ -45,17 +55,50 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    const opening=currentUser!==session.user.id
    if(opening)setStatus('loading')
    currentUser=session.user.id
-   const {data:role,error:denied}=await client.rpc('verified_role')
+   const ownerKey=supabaseUrl+'|'+session.user.id
+   const tryOfflineResume=async(err:unknown):Promise<boolean>=>{
+    if(!isOfflineOrNetworkError(err))return false
+    const cached=await loadSnapshot(ownerKey)
+    if(!mounted||version!==request)return true
+    if(cached?.profile&&cached.profile.id===session.user.id&&cached.profile.is_active===true&&isAccessRole(cached.profile.role)){
+     setError('')
+     const home=cached.profile.role==='admin'?'/admin':cached.profile.role==='farmer'?'/farmer':'/field'
+     if(location.pathname!==home&&!location.pathname.startsWith(home+'/'))history.replaceState({},'',home)
+     setAdmin(cached.profile.role==='admin')
+     setProfile(cached.profile)
+     setStatus('authenticated')
+     return true
+    }
+    return false
+   }
+   let role:unknown=null
+   let denied:unknown=null
+   try{
+    const res=await client.rpc('verified_role')
+    role=res.data
+    denied=res.error
+   }catch(err){
+    denied=err
+   }
    if(!mounted||version!==request)return
    if(denied||!isAccessRole(role)){
+    if(denied&&await tryOfflineResume(denied))return
     setProfile(null);setStatus('signed_out')
     setError(sessionText('Sign in again to verify your session.','सत्र प्रमाणित गर्न फेरि लगइन गर्नुहोस्।'))
     return
    }
-   const {data,error:profileError}=await client.from('profiles').select('id,role,is_active,full_name,assigned_wards').eq('id',session.user.id).maybeSingle()
+   let data:any=null
+   let profileError:unknown=null
+   try{
+    const res=await client.from('profiles').select('id,role,is_active,full_name,assigned_wards').eq('id',session.user.id).maybeSingle()
+    data=res.data
+    profileError=res.error
+   }catch(err){
+    profileError=err
+   }
    if(!mounted||version!==request)return
-   const ownerKey=supabaseUrl+'|'+session.user.id
    if(profileError){
+    if(await tryOfflineResume(profileError))return
     setError(sessionText('Unable to verify your account. Check the database setup or contact an administrator.','तपाईंको खाता प्रमाणित गर्न सकिएन। डाटाबेस सेटअप जाँच्नुहोस् वा प्रशासकलाई सम्पर्क गर्नुहोस्।'));setStatus('signed_out');return
    }
    if(!data||typeof data.id!=='string'||data.is_active!==true||data.role!==role||!isAccessRole(data.role)){
@@ -66,10 +109,15 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
     return
    }
    setError('')
-   const wards:number[]=Array.isArray(data.assigned_wards)?data.assigned_wards.filter(n=>Number.isInteger(n)&&n>=1&&n<=7):[]
+   const wards:number[]=Array.isArray(data.assigned_wards)?data.assigned_wards.filter((n:unknown)=>typeof n==='number'&&Number.isInteger(n)&&n>=1&&n<=7):[]
    const verifiedProfile:CachedProfile={id:data.id,role:data.role,is_active:true,full_name:typeof data.full_name==='string'?data.full_name:null,wards}
    if(sharedWorkspace){
-    if(opening)await clearOwnerSnapshot(ownerKey)
+    if(opening){
+     const existing=await loadSnapshot(ownerKey)
+     if(existing?.profile&&existing.profile.role!==verifiedProfile.role){
+      await clearOwnerSnapshot(ownerKey)
+     }
+    }
     await saveCachedProfile(ownerKey,verifiedProfile)
    }
    if(!mounted||version!==request)return
@@ -79,6 +127,12 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    setProfile(verifiedProfile)
    setStatus('authenticated')
   }
+  const onOnline=()=>{
+   void client.auth.getSession().then(({data})=>{
+    if(mounted&&data.session)void loadProfile(data.session)
+   })
+  }
+  window.addEventListener('online',onOnline)
   const {data:{subscription}}=client.auth.onAuthStateChange((_event,session)=>{
    window.setTimeout(()=>{void loadProfile(session)},0)
   })
@@ -87,7 +141,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    if(sessionError){setError(sessionText('Unable to restore your sign-in session. Please try again.','लगइन सत्र पुनःस्थापना गर्न सकिएन। फेरि प्रयास गर्नुहोस्।'));setStatus('signed_out');return}
    void loadProfile(data.session)
   })
-  return()=>{mounted=false;subscription.unsubscribe();window.removeEventListener('popstate',pop)}
+  return()=>{mounted=false;subscription.unsubscribe();window.removeEventListener('popstate',pop);window.removeEventListener('online',onOnline)}
  },[client,resetting])
 
  async function signOut(){
@@ -100,10 +154,10 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
   setProfile(null);setStatus('signed_out')
   setBusy(true);setError('')
   const {error:authError}=await client.auth.signOut({scope:'local'}).catch(()=>({error:true}))
+  clearStoredAuthSession()
   if(owner)await clearOwnerSnapshot(owner)
   setBusy(false)
   if(authError){
-   sessionStorage.removeItem(sessionKey)
    location.reload()
   }
  }
@@ -175,5 +229,6 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
     </>:null}
    </section>
   </div>
+  <PortalCreditFooter lang={lang}/>
  </main>
 }

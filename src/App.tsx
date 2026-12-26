@@ -84,7 +84,8 @@ function Shell(){
  const farmerPage:FarmerPage=farmerNav.some(([k])=>k===segment)?segment as FarmerPage:'home'
  const adminPage:AdminPage=adminNav.some(([k])=>k===resolvedAdminSegment)?resolvedAdminSegment as AdminPage:'overview'
  const navigate=(p:string)=>{history.pushState({},'',p);setPath(p);setDrawer(false);window.scrollTo(0,0)}
- const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');sessionStorage.removeItem('rupa-request-id');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
+ const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);try{localStorage.setItem('rupa-workspace-opened','yes')}catch{/* ignore */}sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');sessionStorage.removeItem('rupa-request-id');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
+ const leaveLocalWorkspace=()=>{try{localStorage.removeItem('rupa-workspace-opened')}catch{/* ignore */}sessionStorage.removeItem('rupa-workspace-opened');navigate('/start')}
  useEffect(()=>{const pop=()=>setPath(location.pathname);window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[])
  const expectedRole:WorkspaceRole=admin?'admin':farmer?'farmer':'technician'
  const directDemoRoute=localDemo&&!shared&&(path.startsWith('/farmer')||path.startsWith('/field')||path.startsWith('/admin'))
@@ -92,6 +93,7 @@ function Shell(){
   if(!directDemoRoute||profile?.role===expectedRole)return
   const match=state.users.find(u=>u.role===expectedRole&&u.active)
   if(match){
+   try{localStorage.setItem('rupa-workspace-opened','yes')}catch{/* ignore */}
    sessionStorage.setItem('rupa-workspace-opened','yes')
    setActiveUserId(match.id)
    return
@@ -104,11 +106,13 @@ function Shell(){
   const created=createWorkspaceProfile(preset,state.users,state.farmers,newId)
   if(created.ok){
    setState(s=>({...s,users:[...s.users,created.user],farmers:created.farmer?[created.farmer,...s.farmers]:s.farmers}))
+   try{localStorage.setItem('rupa-workspace-opened','yes')}catch{/* ignore */}
    sessionStorage.setItem('rupa-workspace-opened','yes')
    setActiveUserId(created.user.id)
   }
  },[directDemoRoute,expectedRole,profile?.role,setActiveUserId,setState,state.farmers,state.users])
- if(!shared&&(path==='/start'||(profile?.role!==expectedRole&&!directDemoRoute)||(path==='/'&&!sessionStorage.getItem('rupa-workspace-opened'))))return <Suspense fallback={<main className="workspace-start" role="status">Loading workspace… / कार्यक्षेत्र खुल्दैछ…</main>}><WorkspaceStart onOpen={openWorkspace}/></Suspense>
+ const workspaceOpened=(()=>{try{return Boolean(localStorage.getItem('rupa-workspace-opened')||sessionStorage.getItem('rupa-workspace-opened'))}catch{return Boolean(sessionStorage.getItem('rupa-workspace-opened'))}})()
+ if(!shared&&(path==='/start'||(profile?.role!==expectedRole&&!directDemoRoute)||(path==='/'&&!workspaceOpened)))return <Suspense fallback={<main className="workspace-start" role="status">Loading workspace… / कार्यक्षेत्र खुल्दैछ…</main>}><WorkspaceStart onOpen={openWorkspace}/></Suspense>
  if(directDemoRoute&&profile?.role!==expectedRole)return <main className="workspace-start" role="status">Opening {expectedRole} workspace…</main>
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
  const roleLabel=admin?tr('प्रशासन','Admin'):farmer?tr('किसान','Farmer'):tr('प्राविधिक','Technician')
@@ -138,7 +142,7 @@ function Shell(){
     {!standalone&&<button className="secondary compact header-install-btn" onClick={()=>void handleInstallClick()} title={tr('कम्प्युटर वा मोबाइलमा एप इन्स्टल गर्नुहोस्','Install app on Windows / Mobile')}>
      <Download size={15}/><span>{tr('इन्स्टल','Install')}</span>
     </button>}
-    <button className="secondary compact header-auth-btn" onClick={shared?shared.signOut:()=>navigate('/start')} title={shared?t('logout'):tr('कार्यक्षेत्र बदल्नुहोस्','Switch role')}><UserRound size={15}/><span>{shared?tr('लगआउट','Log out'):tr('भूमिका','Switch')}</span></button>
+    <button className="secondary compact header-auth-btn" onClick={shared?shared.signOut:leaveLocalWorkspace} title={shared?t('logout'):tr('कार्यक्षेत्र बदल्नुहोस्','Switch role')}><UserRound size={15}/><span>{shared?tr('लगआउट','Log out'):tr('भूमिका','Switch')}</span></button>
    </div>
   </div>
  </header>
@@ -147,7 +151,7 @@ function Shell(){
  {!admin&&!farmer&&<TechnicianWardAlerts onOpenRequests={()=>navigate('/field')} showOpenButton={fieldPage!=='home'}/>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
  <ErrorBoundary key={path} lang={lang} compact><Suspense fallback={<div className="screen-loading" role="status">{tr('पृष्ठ खुल्दैछ…','Loading view…')}</div>}>
- {farmer?<FarmerScreen page={farmerPage} onNavigate={p=>navigate(p==='home'?'/farmer':'/farmer/'+p)} onLogout={shared?shared.signOut:()=>navigate('/start')} install={handleInstallClick}/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} onLogout={shared?shared.signOut:()=>navigate('/start')} install={handleInstallClick} onNavigate={p=>navigate(p==='home'?'/field':'/field/'+p)}/>}
+ {farmer?<FarmerScreen page={farmerPage} onNavigate={p=>navigate(p==='home'?'/farmer':'/farmer/'+p)} onLogout={shared?shared.signOut:leaveLocalWorkspace} install={handleInstallClick}/>:admin?<AdminScreen page={adminPage} onNavigate={p=>navigate('/admin/'+p)}/>:<FieldScreen page={fieldPage} onLogout={shared?shared.signOut:leaveLocalWorkspace} install={handleInstallClick} onNavigate={p=>navigate(p==='home'?'/field':'/field/'+p)}/>}
  </Suspense></ErrorBoundary>
  </motion.main></AnimatePresence>
  {farmer&&<nav className="bottom-nav" aria-label={tr('किसान नेभिगेसन','Farmer navigation')}>{farmerNav.map(([key,Icon,labelKey])=><button key={key} className={farmerPage===key?'nav-active':''} onClick={()=>navigate(key==='home'?'/farmer':'/farmer/'+key)}>{farmerPage===key&&<motion.i className="nav-indicator" layoutId="farmer-active" transition={{type:'spring',stiffness:420,damping:34}}/>}<Icon size={22}/><span>{t(labelKey)}</span></button>)}</nav>}

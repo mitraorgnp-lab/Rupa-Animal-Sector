@@ -53,8 +53,16 @@ function useStoreValue(){
   setState(next)
   return true
  }
- const [activeUserId,setActiveUserId]=useState(()=>sessionStorage.getItem('rupa-workspace-user')||'')
- useEffect(()=>{sessionStorage.setItem('rupa-workspace-user',activeUserId)},[activeUserId])
+ const [activeUserId,setActiveUserId]=useState(()=>{
+  try{return localStorage.getItem('rupa-workspace-user')||sessionStorage.getItem('rupa-workspace-user')||''}catch{return ''}
+ })
+ useEffect(()=>{
+  try{
+   if(activeUserId)localStorage.setItem('rupa-workspace-user',activeUserId)
+   else localStorage.removeItem('rupa-workspace-user')
+   sessionStorage.setItem('rupa-workspace-user',activeUserId)
+  }catch{/* ignore */}
+ },[activeUserId])
  const [lang,setLang]=useState<Language>(()=>localStorage.getItem('rupa-language')==='en'?'en':'ne')
  const [online,setOnline]=useState(navigator.onLine)
  const [notice,setNotice]=useState('')

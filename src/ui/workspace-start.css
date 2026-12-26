@@ -2,16 +2,19 @@
 .portal-page{
  min-height:100dvh;
  display:flex;
+ flex-direction:column;
  align-items:center;
  justify-content:center;
+ gap:.75rem;
  background:var(--ivory,#f4f6f5);
  color:#18241f;
- padding:clamp(1rem,2.8vw,2.25rem);
+ padding:clamp(.75rem,2vw,1.65rem) clamp(1rem,2.8vw,2.25rem) .65rem;
 }
 
 .portal-container{
  width:min(1120px,100%);
- min-height:672px;
+ min-height:min(636px,calc(100dvh - 88px));
+ margin:auto 0;
  display:grid;
  grid-template-columns:minmax(320px,1.05fr) minmax(320px,1fr);
  gap:clamp(1.25rem,2.5vw,2rem);
@@ -21,6 +24,69 @@
  padding:clamp(1rem,2vw,1.5rem);
  box-shadow:0 8px 28px rgba(17,29,24,.06);
  align-items:stretch;
+}
+
+.portal-credit-footer{
+ width:100%;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ margin-top:auto;
+ padding:.2rem 0 .1rem;
+ flex-shrink:0;
+}
+
+.portal-credit-link{
+ display:inline-flex;
+ align-items:center;
+ gap:.42rem;
+ padding:.32rem .4rem .32rem .82rem;
+ border-radius:999px;
+ background:#ffffff;
+ border:1px solid #d5e2db;
+ box-shadow:0 1px 3px rgba(17,29,24,.05);
+ color:#465950;
+ font-size:.78rem;
+ line-height:1.2;
+ text-decoration:none;
+ white-space:nowrap;
+ transition:border-color .15s ease,background-color .15s ease,box-shadow .15s ease;
+}
+
+.portal-credit-link:hover,
+.portal-credit-link:focus-visible{
+ border-color:#146c43;
+ background:#f4fbf7;
+ box-shadow:0 2px 8px rgba(20,108,67,.12);
+ outline:none;
+}
+
+.portal-credit-prefix{
+ font-weight:500;
+ color:#4b5e55;
+}
+
+.portal-credit-brand{
+ font-weight:750;
+ color:#115737;
+}
+
+.portal-credit-icon{
+ display:inline-grid;
+ place-items:center;
+ width:24px;
+ height:24px;
+ border-radius:50%;
+ background:#e7f6ee;
+ color:#146c43;
+ flex-shrink:0;
+ transition:background-color .15s ease,color .15s ease;
+}
+
+.portal-credit-link:hover .portal-credit-icon,
+.portal-credit-link:focus-visible .portal-credit-icon{
+ background:#146c43;
+ color:#ffffff;
 }
 
 /* Left Section: Deep Himalayan Pine with single subtle transparent Rupa Gaupalika Wards 1–7 map */
@@ -572,15 +638,18 @@
 .auth-notice{margin:1rem 0;padding:1rem;border:1px solid #e8c66a;border-radius:12px;background:#fff8df;color:#654b06;line-height:1.55}
 .auth-notice p{margin:.5rem 0 0}
 
-/* Responsive Tablet & Mobile Breakpoints — Lifted so Login + Password + Submit fit on 1st screen without scroll */
+/* Responsive Tablet & Mobile Breakpoints — Lifted so Login + Password + Submit + Footer fit on 1st screen without scroll */
 @media(max-width:900px){
  .portal-page{
-  padding:.6rem;
-  align-items:flex-start;
+  padding:.55rem .55rem max(.55rem,env(safe-area-inset-bottom));
+  justify-content:flex-start;
+  align-items:stretch;
+  gap:.5rem;
  }
  .portal-container{
   grid-template-columns:1fr;
   min-height:auto;
+  margin:0;
   border-radius:18px;
   padding:.75rem;
   gap:.85rem;
@@ -687,13 +756,24 @@
 
 @media(max-width:520px){
  .portal-page{
-  padding:.45rem;
-  align-items:flex-start;
+  padding:.45rem .45rem max(.5rem,env(safe-area-inset-bottom));
+  justify-content:flex-start;
+  align-items:stretch;
+  gap:.45rem;
  }
  .portal-container{
+  margin:0;
   border-radius:16px;
   padding:.62rem;
   gap:.68rem;
+ }
+ .portal-credit-link{
+  font-size:.76rem;
+  padding:.28rem .36rem .28rem .74rem;
+ }
+ .portal-credit-icon{
+  width:22px;
+  height:22px;
  }
  .portal-left-panel{
   border-radius:13px;

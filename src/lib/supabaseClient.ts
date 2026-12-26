@@ -1,11 +1,26 @@
 import {createClient} from '@supabase/supabase-js'
 import type {ServiceRate} from './supabaseTypes'
 import {supabaseKey,supabaseUrl} from './supabaseConfig'
+import {createPersistentAuthStorage} from './sessionStorage'
 
 // Only public browser credentials belong in Vite's build-time environment.
 export const sessionKey='rupa-verified-'+supabaseUrl
+const authStorage=typeof window!=='undefined'
+ ?createPersistentAuthStorage(window.localStorage,window.sessionStorage)
+ :createPersistentAuthStorage(null,null)
+
+export function clearStoredAuthSession(){
+ authStorage.clearKey(sessionKey)
+}
+
 export const supabase=supabaseUrl&&supabaseKey?createClient(supabaseUrl,supabaseKey,{
- auth:{detectSessionInUrl:false,storage:sessionStorage,storageKey:sessionKey}
+ auth:{
+  detectSessionInUrl:false,
+  persistSession:true,
+  autoRefreshToken:true,
+  storage:authStorage,
+  storageKey:sessionKey
+ }
 }):null
 
 export async function checkProjectConnection():Promise<'unconfigured'|'reachable'|'unavailable'>{

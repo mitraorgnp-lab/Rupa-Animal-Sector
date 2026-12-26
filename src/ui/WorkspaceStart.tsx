@@ -5,6 +5,7 @@ import {localDate,wardLabel} from '../data/records'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {useApp,displayName,id} from './store'
 import {LanguageSwitch} from './common'
+import {PortalCreditFooter} from './PortalCreditFooter'
 import './workspace-start.css'
 
 const roles=[
@@ -91,5 +92,6 @@ export function WorkspaceStart({onOpen}:{onOpen:(id:string,role:WorkspaceRole)=>
    </section>}
    <p className="chart-caption"><UserRound size={15}/> {tr('स्थानीय मोडमा विवरण यस ब्राउजरमा मात्र सुरक्षित हुन्छ। साझा डाटाबेस बिना वास्तविक व्यक्तिगत विवरण नराख्नुहोस्।','In local mode, profiles are saved in this browser only. Do not enter real personal data without shared database configuration.')}</p>
   </div>
+  <PortalCreditFooter lang={lang}/>
  </main>
 }
