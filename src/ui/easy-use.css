@@ -207,6 +207,9 @@
 .livestock-stepper{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:.38rem;align-items:center}
 .livestock-stepper .stepper-btn{min-height:40px;height:40px;padding:0;border-radius:10px}
 .livestock-stepper input{min-height:40px;height:40px;text-align:center;font-size:1.05rem;font-weight:750;padding:.2rem .3rem}
+.livestock-others-trigger{width:100%;height:auto;min-height:104px;display:grid;align-content:space-between;justify-items:stretch;text-align:left;border:1.5px dashed #b8d3c3;background:#f7fbf8;cursor:pointer;transition:border-color .14s ease,background .14s ease}
+.livestock-others-trigger:hover,.livestock-others-trigger.active{border-color:#17784c;background:#edf7f1}
+.livestock-others-action{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;min-height:40px;border-radius:10px;background:#e7f4ec;color:#145938;border:1px solid #b8dcc6;font-size:.88rem;font-weight:700}
 .livestock-other-note{display:grid;gap:.32rem;font-weight:650;font-size:.9rem;color:#1e2f27}
 .livestock-summary-pills{display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem;margin:.35rem 0}
 .livestock-mini-pill{display:inline-flex;align-items:center;gap:.3rem;background:#f2f8f4;border:1px solid #cce3d4;border-radius:99px;padding:.18rem .56rem .18rem .26rem;font-size:.82rem;color:#143e2b;white-space:nowrap}

@@ -90,6 +90,7 @@ export function FarmerScreen({
  const [registeringSpecies,setRegisteringSpecies]=useState<string|null>(null)
  const [addingOtherAnimal,setAddingOtherAnimal]=useState(false)
  const [otherAnimalInput,setOtherAnimalInput]=useState('')
+ const [addingOtherCount,setAddingOtherCount]=useState(false)
  const [newOtherCountName,setNewOtherCountName]=useState('')
  const [removePrompt,setRemovePrompt]=useState<{species:AnimalSpecies;customName?:string;label:string;targetCount:number}|null>(null)
  const [removingAnimalTag,setRemovingAnimalTag]=useState<string|null>(null)
@@ -283,12 +284,33 @@ export function FarmerScreen({
  function addOtherAnimalToCounts(){
   const cleaned=normalizeCustomAnimalName(newOtherCountName)
   if(!cleaned)return
-  setCounts(prev=>{
-   const {entries}=extractCustomAnimalCounts(farmer,prev)
-   const current=entries.find(e=>e.name.toLowerCase()===cleaned.toLowerCase())?.count||0
-   return setCustomAnimalCountInLivestockCounts(farmer,prev,cleaned,current+1)
-  })
+  if(/^(cows?|गाई|buffalo(?:es)?|भैंसी|भैँसी|goats?|बाख्रा)$/i.test(cleaned)){
+   notify(tr(
+    `${cleaned} को लागि माथिको गाई / भैंसी / बाख्रा कार्ड प्रयोग गर्नुहोस्।`,
+    `Use the Cows, Buffaloes, or Goats card above for ${cleaned}.`
+   ))
+   return
+  }
+  const {entries}=extractCustomAnimalCounts(farmer,counts)
+  const current=entries.find(e=>e.name.toLowerCase()===cleaned.toLowerCase())?.count||0
+  const nextCounts=setCustomAnimalCountInLivestockCounts(farmer,counts,cleaned,current+1)
+  if(farmerId){
+   lastSyncedCountsKeyRef.current=JSON.stringify(nextCounts)
+   setCounts(nextCounts)
+   setState(prev=>({
+    ...prev,
+    farmers:prev.farmers.map(f=>f.id===farmerId?{...f,livestockCounts:nextCounts}:f)
+   }))
+   broadcastWorkspaceUpdate('state')
+  }else{
+   setCounts(nextCounts)
+  }
   setNewOtherCountName('')
+  setAddingOtherCount(false)
+  notify(tr(
+   `${cleaned} थपियो र सुरक्षित गरियो। अब संख्या घटाउन वा बढाउन सक्नुहुन्छ।`,
+   `${cleaned} added and saved. You can now increase or decrease its count.`
+  ))
  }
 
  function saveLivestockCounts(e:React.FormEvent){
@@ -384,78 +406,50 @@ export function FarmerScreen({
         ><Plus size={16}/></button>
        </div>
       </div>)}
-      {(customCountState.entries.length===0||customCountState.unnamedOther>0)&&<div className="livestock-species-card" key="other-unnamed">
+      <button
+       type="button"
+       key="other-add-trigger"
+       className={'livestock-species-card livestock-others-trigger'+(addingOtherCount?' active':'')}
+       aria-expanded={addingOtherCount}
+       onClick={()=>setAddingOtherCount(v=>!v)}
+      >
        <div className="livestock-species-head">
         <img className="livestock-species-photo" src="/animals/other-photo.jpg" alt="" aria-hidden="true"/>
         <strong>{tr('अन्य','Others')}</strong>
        </div>
-       <div className="livestock-stepper">
-        <button
-         type="button"
-         className="secondary stepper-btn"
-         aria-label={tr('अन्य घटाउनुहोस्','Decrease Others')}
-         disabled={customCountState.unnamedOther<=0}
-         onClick={()=>{
-          const nextVal=Math.max(0,customCountState.unnamedOther-1)
-          const registered=getRegisteredAnimalsForRemoval(farmer,'other')
-          if(nextVal<registered.length){
-           setRemovePrompt({species:'other',label:tr('अन्य','Others'),targetCount:nextVal})
-           return
-          }
-          setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,nextVal))
-         }}
-        ><Minus size={16}/></button>
-        <input
-         type="number"
-         inputMode="numeric"
-         min={0}
-         max={9999}
-         aria-label={tr('अन्य','Others')}
-         value={String(customCountState.unnamedOther)}
-         onChange={e=>{
-          const digits=e.target.value.replace(/[^\d]/g,'')
-          const num=digits?Math.min(9999,parseInt(digits,10)):0
-          const registered=getRegisteredAnimalsForRemoval(farmer,'other')
-          if(num<registered.length){
-           setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,registered.length))
-           setRemovePrompt({species:'other',label:tr('अन्य','Others'),targetCount:num})
-           return
-          }
-          setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,num))
-         }}
-        />
-        <button
-         type="button"
-         className="secondary stepper-btn"
-         aria-label={tr('अन्य थप्नुहोस्','Increase Others')}
-         onClick={()=>setCounts(prev=>setUnnamedOtherCountInLivestockCounts(farmer,prev,customCountState.unnamedOther+1))}
-        ><Plus size={16}/></button>
-       </div>
-      </div>}
+       <span className="livestock-others-action">
+        <Plus size={16}/> {tr('पशु थप्नुहोस्','Add animal')}
+       </span>
+      </button>
      </div>
 
-     <div className="livestock-other-note">
+     {addingOtherCount&&<div className="farmer-custom-animal-box">
       <label htmlFor="add-other-animal-count">
-       {tr('अन्य पशु थप्नुहोस् (जस्तै: कुकुर, बङ्गुर, कुखुरा)','Add other animal (e.g. Dog, Pig, Hen, Duck)')}
-      </label>
-      <div className="inline-actions" style={{margin:0}}>
+       {tr('अन्य पशुको नाम लेख्नुहोस्','Enter animal name')}
        <input
         id="add-other-animal-count"
         maxLength={60}
-        style={{flex:'1 1 200px'}}
+        autoFocus
         value={newOtherCountName}
         onChange={e=>setNewOtherCountName(e.target.value)}
         onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addOtherAnimalToCounts()}}}
-        placeholder={tr('जस्तै: कुकुर, बङ्गुर, कुखुरा','e.g. Dog, Pig, Hen, Duck')}
+        placeholder={tr('जस्तै: कुकुर, बङ्गुर, कुखुरा, हाँस','e.g. Dog, Pig, Hen, Duck')}
        />
+      </label>
+      <div className="inline-actions" style={{margin:0}}>
+       <button
+        type="button"
+        className="primary compact"
+        disabled={!normalizeCustomAnimalName(newOtherCountName)}
+        onClick={addOtherAnimalToCounts}
+       ><Plus size={16}/> {tr('थप्नुहोस् र सुरक्षित गर्नुहोस्','Add & save')}</button>
        <button
         type="button"
         className="secondary compact"
-        disabled={!normalizeCustomAnimalName(newOtherCountName)}
-        onClick={addOtherAnimalToCounts}
-       ><Plus size={16}/> {tr('थप्नुहोस्','Add')}</button>
+        onClick={()=>{setAddingOtherCount(false);setNewOtherCountName('')}}
+       ><X size={16}/> {tr('रद्द गर्नुहोस्','Cancel')}</button>
       </div>
-     </div>
+     </div>}
 
      <button type="submit" className="primary full" disabled={savingCounts||!countsDirty}>
       <Check size={18}/> {savingCounts?tr('सुरक्षित हुँदैछ…','Saving…'):countsDirty?tr('पशु संख्या सुरक्षित गर्नुहोस्','Save livestock counts'):tr('सुरक्षित छ','Saved')}
