@@ -355,8 +355,8 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    })
   :allRequests
 
- // Ward requests on the technician panel flush daily at 12:00 AM local time so previous days
- // do not stack up; Admin still sees full multi-day history.
+ // Open & accepted ward requests stay visible to technicians for 30 days (no daily midnight reset);
+ // Admin still sees full multi-day history.
  const activeTodayRequests=mode==='technician'
   ?wardScoped.filter(r=>(r.status==='pending'||r.status==='accepted')&&isActiveTodayWardRequest(r,today))
   :wardScoped.filter(r=>r.status==='pending'||r.status==='accepted')
@@ -1016,7 +1016,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       ?tr('अहिले कुनै बाँकी काम छैन।','No pending work right now.')
       :techTab==='history'
       ?tr('अहिलेसम्म सम्पन्न अनुरोध छैन।','No completed requests yet.')
-      :tr('आज तपाईंको वडामा कुनै सेवा अनुरोध छैन। (हरेक रात १२:०० बजे स्वतः खाली हुन्छ।)','No service requests in your ward today. (Resets daily at 12:00 AM.)')}
+      :tr('पछिल्लो ३० दिनमा तपाईंको वडामा कुनै सेवा अनुरोध छैन।','No open service requests in your ward (last 30 days).')}
     </p>}
     <div className="follow-up-list">
      {visible.map(req=>{
@@ -1076,7 +1076,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
          <b>{t(req.serviceType)}</b>
          {req.animalSpecies?` · ${speciesLabel(req.animalSpecies)}`:''}
          {req.animalTag?` · ${req.animalTag}`:''}
-         <small> · {timeStr}</small>
+         <small> · {req.requestedDate&&req.requestedDate!==today?`${req.requestedDate} · `:''}{timeStr}</small>
         </span>
         {farmerTel&&farmer?.phone&&<a className="call-action-pill" href={farmerTel} aria-label={tr(`किसानलाई फोन गर्नुहोस् ${farmer.phone}`,`Call farmer ${farmer.phone}`)}>
          <PhoneCall size={13}/> <span>{farmer.phone}</span>

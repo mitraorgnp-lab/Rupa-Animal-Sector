@@ -36,15 +36,17 @@ export function requestCompletionDate(req:Pick<TechnicianRequest,'completedAt'|'
  return localDateFromIso(req.completedAt)||requestCalendarDate(req)
 }
 
-// Ward requests in the technician panel flush every day at 12:00 AM local time so older
-// days' open requests do not stack across days. Admin retains full history.
+// Open & accepted ward requests stay visible on the technician panel for 30 days
+// instead of resetting daily at 12:00 AM. Admin retains full history.
+export const WARD_REQUEST_RETENTION_DAYS=30
+
 export function isActiveTodayWardRequest(
  req:Pick<TechnicianRequest,'requestedDate'|'requestedAt'>,
  todayAd:string=formatLocalDate()
 ):boolean{
  const reqDate=requestCalendarDate(req)
  if(!reqDate||!ISO_DATE_RE.test(todayAd))return false
- return reqDate>=todayAd
+ return reqDate>=subtractAdDays(todayAd,WARD_REQUEST_RETENTION_DAYS)
 }
 
 function subtractAdDays(adDate:string,days:number):string{
@@ -277,6 +279,7 @@ export function buildTechnicianApprovedExport(input:{
  const approvedRows:Record<string,string|number>[]=approvedLogs.map((log,idx):Record<string,string|number>=>{
   const f=farmerMap.get(log.farmerId)
   const svc=SERVICE_LABELS[log.type]?.[ne?0:1]||log.type
+  const rate=Number(log.rate)||0
   return ne?{
    'क्र.सं.':idx+1,
    'मिति (वि.सं.)':formatBsCell(log.date,'ne'),
@@ -288,7 +291,7 @@ export function buildTechnicianApprovedExport(input:{
    'सेवा':svc,
    'पशु प्रजाति':log.species||'—',
    'ट्याग':log.animalTag||'—',
-   'दर (रु.)':Number(log.rate)||0,
+   'दर (रु.)':rate>0?rate:'भुक्तानी बाँकी',
    'विवरण':log.notes||'—'
   }:{
    SN:idx+1,
@@ -301,7 +304,7 @@ export function buildTechnicianApprovedExport(input:{
    Service:svc,
    Species:log.species||'—',
    Animal_Tag:log.animalTag||'—',
-   Rate_NPR:Number(log.rate)||0,
+   Rate_NPR:rate>0?rate:'Unpaid',
    Notes:log.notes||'—'
   }
  })

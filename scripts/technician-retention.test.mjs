@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {bsMonthRange,bsToAd} from '../src/lib/nepaliDates.ts'
 import {rowsToCsvLines} from '../src/lib/bsExport.ts'
 import {
+ WARD_REQUEST_RETENTION_DAYS,
  buildTechnicianApprovedExport,
  collectTechnicianLogs,
  getTechnicianLogRetentionWindow,
@@ -11,21 +12,22 @@ import {
  msUntilNextLocalMidnight
 } from '../src/lib/technicianRetention.ts'
 
-test('ward requests stay active during the same day and flush at 12:00 AM local midnight',()=>{
+test('ward requests stay active for 30 days instead of resetting at local midnight',()=>{
+ assert.equal(WARD_REQUEST_RETENTION_DAYS,30)
  const yesterdayReq={requestedDate:'2026-12-22',requestedAt:'2026-12-22T18:10:00.000Z'}
  const todayReq={requestedDate:'2026-12-23',requestedAt:'2026-12-22T18:20:00.000Z'}
- const olderReq={requestedDate:'2026-12-19',requestedAt:'2026-12-19T05:00:00.000Z'}
+ const day30Req={requestedDate:'2026-11-23',requestedAt:'2026-11-23T05:00:00.000Z'}
+ const expiredReq={requestedDate:'2026-11-22',requestedAt:'2026-11-22T05:00:00.000Z'}
 
- // Before 12:00 AM (on 2026-12-22)
- assert.equal(isActiveTodayWardRequest(yesterdayReq,'2026-12-22'),true)
- assert.equal(isActiveTodayWardRequest(olderReq,'2026-12-22'),false)
-
- // After 12:00 AM (on 2026-12-23): yesterday's ward requests flush immediately
- assert.equal(isActiveTodayWardRequest(yesterdayReq,'2026-12-23'),false)
- assert.equal(isActiveTodayWardRequest(olderReq,'2026-12-23'),false)
+ // Same day, yesterday, and 30 days ago stay visible
  assert.equal(isActiveTodayWardRequest(todayReq,'2026-12-23'),true)
+ assert.equal(isActiveTodayWardRequest(yesterdayReq,'2026-12-23'),true)
+ assert.equal(isActiveTodayWardRequest(day30Req,'2026-12-23'),true)
 
- // Midnight timer schedules just past local 00:00:00
+ // Older than 30 days expires from the technician ward queue
+ assert.equal(isActiveTodayWardRequest(expiredReq,'2026-12-23'),false)
+
+ // Midnight timer still schedules just past local 00:00:00
  const oneMinBeforeMidnight=new Date(2026,11,22,23,59,0,0)
  const delayMs=msUntilNextLocalMidnight(oneMinBeforeMidnight)
  assert.equal(delayMs,60_500)
@@ -139,4 +141,21 @@ test('collectTechnicianLogs unifies completed requests with service logs without
  assert.equal(exportedNe.totalCount,2)
  assert.equal(exportedNe.totalNpr,750)
  assert.ok('क्र.सं.' in exportedNe.approvedRows[0])
+ assert.equal(exportedEn.approvedRows[0].Rate_NPR,250)
+ assert.equal(exportedEn.approvedRows[1].Rate_NPR,500)
+ assert.equal(exportedNe.approvedRows[0]['दर (रु.)'],250)
+ assert.equal(exportedNe.approvedRows[1]['दर (रु.)'],500)
+
+ // Zero-rate approved services display 'Unpaid' (EN) / 'भुक्तानी बाँकी' (NE) instead of 0
+ const withZeroRate=[
+  ...unified,
+  {id:'l-zero',farmerId:'f1',userId:'t1',type:'ai',date:poush.startAd,species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'Manual review',lat:null,lng:null,accuracy:null,checkedOutAt:poush.startAd+'T09:00:00Z',photo:null,status:'approved',reason:'',rate:0}
+ ]
+ const zeroEn=buildTechnicianApprovedExport({logs:withZeroRate,farmers,technician,bsYear:2083,bsMonth:9,lang:'en'})
+ assert.equal(zeroEn.totalCount,3)
+ assert.equal(zeroEn.totalNpr,750)
+ assert.equal(zeroEn.approvedRows[2].Rate_NPR,'Unpaid')
+ const zeroNe=buildTechnicianApprovedExport({logs:withZeroRate,farmers,technician,bsYear:2083,bsMonth:9,lang:'ne'})
+ assert.equal(zeroNe.totalNpr,750)
+ assert.equal(zeroNe.approvedRows[2]['दर (रु.)'],'भुक्तानी बाँकी')
 })

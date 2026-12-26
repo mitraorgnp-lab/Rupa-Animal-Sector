@@ -5,6 +5,7 @@ import {
  animalCardPhoto,
  animalDisplayLabel,
  buildFarmerAnimalHistory,
+ extractCustomAnimalCounts,
  extractCustomAnimalTypes,
  getWardFarmersForTechnician,
  getWardTechniciansForFarmer,
@@ -15,6 +16,8 @@ import {
  normalizeCustomAnimalName,
  normalizeLivestockCounts,
  registeredSpeciesCounts,
+ setCustomAnimalCountInLivestockCounts,
+ setUnnamedOtherCountInLivestockCounts,
  totalLivestockHeadcount
 } from '../src/lib/farmerLivestock.ts'
 import {changes} from '../src/lib/workspaceChanges.ts'
@@ -210,6 +213,60 @@ test('registered animals count toward My livestock counts even when DB livestock
  const withManualHigher={...farmerFromDb,livestockCounts:{cow:3,buffalo:0,goat:0,other:1,otherNote:'Dog'}}
  assert.deepEqual(incrementLivestockCountForRegistration(withManualHigher,'cow'),{cow:4,buffalo:0,goat:0,other:1,otherNote:'Dog'})
  assert.deepEqual(incrementLivestockCountForRegistration(withManualHigher,'other','dog'),{cow:3,buffalo:0,goat:0,other:2,otherNote:'Dog'})
+})
+
+test('custom animal stepper helpers increase, decrease, zero out, parse Nepali digits, and preserve unnamed other',()=>{
+ const farmer={
+  id:'f-step',name:'Hari',nameNe:'हरि',phone:'9846011077',ward:1,tole:'Simpani',
+  animals:['D-1'],
+  animalDetails:[{tag:'D-1',species:'other',breed:'Dog'}],
+  livestockCounts:{cow:3,buffalo:0,goat:0,other:1,otherNote:'Dog: 1'}
+ }
+
+ // Increase Dog from 1 to 3
+ const dog3=setCustomAnimalCountInLivestockCounts(farmer,farmer.livestockCounts,'Dog',3)
+ assert.deepEqual(dog3,{cow:3,buffalo:0,goat:0,other:3,otherNote:'Dog: 3'})
+
+ // Add Pig with count 2
+ const dog3Pig2=setCustomAnimalCountInLivestockCounts(farmer,dog3,'pig',2)
+ assert.deepEqual(dog3Pig2,{cow:3,buffalo:0,goat:0,other:5,otherNote:'Dog: 3, Pig: 2'})
+ assert.deepEqual(livestockDisplayEntries({...farmer,livestockCounts:dog3Pig2}),[
+  {key:'cow',species:'cow',count:3},
+  {key:'custom:dog',species:'other',count:3,customName:'Dog'},
+  {key:'custom:pig',species:'other',count:2,customName:'Pig'}
+ ])
+
+ // Decrease Dog to 0 while Pig stays 2 -> Dog stays editable at 0, omitted from display entries
+ const dog0Pig2=setCustomAnimalCountInLivestockCounts(farmer,dog3Pig2,'Dog',0)
+ assert.equal(dog0Pig2.other,2)
+ assert.equal(dog0Pig2.otherNote,'Pig: 2, Dog: 0')
+ assert.deepEqual(extractCustomAnimalCounts(farmer,dog0Pig2),{
+  entries:[{name:'Dog',count:0},{name:'Pig',count:2}],
+  unnamedOther:0
+ })
+ assert.deepEqual(livestockDisplayEntries({...farmer,livestockCounts:dog0Pig2}),[
+  {key:'cow',species:'cow',count:3},
+  {key:'custom:pig',species:'other',count:2,customName:'Pig'}
+ ])
+
+ // Decrease all custom animals to 0 -> other: 0 and otherNote cleared
+ const allZero=setCustomAnimalCountInLivestockCounts(farmer,dog0Pig2,'Pig',0)
+ assert.deepEqual(allZero,{cow:3,buffalo:0,goat:0,other:0})
+
+ // Nepali digits in otherNote parse cleanly
+ const nepaliFarmer={...farmer,animalDetails:[],livestockCounts:{cow:0,buffalo:0,goat:0,other:3,otherNote:'बङ्गुर: ३'}}
+ assert.deepEqual(extractCustomAnimalCounts(nepaliFarmer),{
+  entries:[{name:'बङ्गुर',count:3}],
+  unnamedOther:0
+ })
+
+ // Adjusting unnamedOther preserves named custom animal counts
+ const withUnnamed=setUnnamedOtherCountInLivestockCounts(farmer,dog3Pig2,2)
+ assert.deepEqual(withUnnamed,{cow:3,buffalo:0,goat:0,other:7,otherNote:'Dog: 3, Pig: 2'})
+ assert.deepEqual(extractCustomAnimalCounts(farmer,withUnnamed),{
+  entries:[{name:'Dog',count:3},{name:'Pig',count:2}],
+  unnamedOther:2
+ })
 })
 
 test('buildFarmerAnimalHistory deduplicates logs & completed requests, matches tags case-insensitively, and orders newest-first',()=>{
