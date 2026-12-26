@@ -8,10 +8,12 @@ import {
  animalDisplayLabel,
  extractCustomAnimalTypes,
  getWardTechniciansForFarmer,
+ incrementLivestockCountForRegistration,
  initialLivestockCountsForFarmer,
  livestockDisplayEntries,
  normalizeCustomAnimalName,
  normalizeLivestockCounts,
+ registeredSpeciesCounts,
  sumLivestockCounts,
  totalLivestockHeadcount
 } from '../lib/farmerLivestock'
@@ -61,6 +63,7 @@ export function FarmerScreen({
   [farmer,state.users]
  )
 
+ const registeredCounts=useMemo(()=>registeredSpeciesCounts(farmer),[farmer])
  const savedCounts=useMemo(()=>initialLivestockCountsForFarmer(farmer),[farmer])
  const savedCountsKey=JSON.stringify(savedCounts)
  const lastSyncedCountsKeyRef=useRef(savedCountsKey)
@@ -117,6 +120,7 @@ export function FarmerScreen({
   if(!farmerId||registeringSpecies)return
   const custom=species==='other'?normalizeCustomAnimalName(customName):''
   const busyKey=species==='other'&&custom?`other:${custom.toLowerCase()}`:species
+  const targetCounts=incrementLivestockCountForRegistration(farmer,species,custom)
   setRegisteringSpecies(busyKey)
   try{
    if(shared&&client){
@@ -128,9 +132,29 @@ export function FarmerScreen({
     })
     if(error)throw error
     await shared.refresh()
+    setState(prev=>({
+     ...prev,
+     farmers:prev.farmers.map(item=>{
+      if(item.id!==farmerId)return item
+      const current=normalizeLivestockCounts(item.livestockCounts)
+      const merged=normalizeLivestockCounts({
+       cow:Math.max(current.cow,targetCounts.cow),
+       buffalo:Math.max(current.buffalo,targetCounts.buffalo),
+       goat:Math.max(current.goat,targetCounts.goat),
+       other:Math.max(current.other,targetCounts.other),
+       otherNote:current.otherNote||targetCounts.otherNote
+      })
+      return JSON.stringify(current)===JSON.stringify(merged)?item:{...item,livestockCounts:merged}
+     })
+    }))
    }else{
     const tag='RPA-'+crypto.randomUUID().replace(/-/g,'').slice(0,10).toUpperCase()
-    setState(prev=>({...prev,farmers:prev.farmers.map(item=>item.id===farmerId?{...item,animals:[...item.animals,tag],animalDetails:[...(item.animalDetails||[]),{tag,species,...(custom?{breed:custom}:{})}]}:item)}))
+    setState(prev=>({...prev,farmers:prev.farmers.map(item=>item.id===farmerId?{
+     ...item,
+     animals:[...item.animals,tag],
+     animalDetails:[...(item.animalDetails||[]),{tag,species,...(custom?{breed:custom}:{})}],
+     livestockCounts:targetCounts
+    }:item)}))
     broadcastWorkspaceUpdate('state')
    }
    setAddingOtherAnimal(false)
@@ -144,15 +168,18 @@ export function FarmerScreen({
  }
 
  function adjustSpecies(key:AnimalSpecies,delta:number){
+  const minVal=registeredCounts[key]||0
   setCounts(prev=>{
-   const nextVal=Math.max(0,Math.min(9999,(prev[key]||0)+delta))
+   const nextVal=Math.max(minVal,Math.min(9999,(prev[key]||0)+delta))
    return {...prev,[key]:nextVal}
   })
  }
 
  function setSpeciesDirect(key:AnimalSpecies,raw:string){
+  const minVal=registeredCounts[key]||0
   const digits=raw.replace(/[^\d]/g,'')
-  const num=digits?Math.min(9999,parseInt(digits,10)):0
+  const parsed=digits?Math.min(9999,parseInt(digits,10)):0
+  const num=Math.max(minVal,parsed)
   setCounts(prev=>({...prev,[key]:num}))
  }
 
@@ -161,7 +188,13 @@ export function FarmerScreen({
   if(!farmerId||savingCounts)return
   setSavingCounts(true)
   try{
-   const normalized=normalizeLivestockCounts(counts)
+   const normalized=normalizeLivestockCounts({
+    cow:Math.max(counts.cow||0,registeredCounts.cow),
+    buffalo:Math.max(counts.buffalo||0,registeredCounts.buffalo),
+    goat:Math.max(counts.goat||0,registeredCounts.goat),
+    other:Math.max(counts.other||0,registeredCounts.other),
+    otherNote:counts.otherNote
+   })
    setState(prev=>({
     ...prev,
     farmers:prev.farmers.map(f=>f.id===farmerId?{...f,livestockCounts:normalized}:f)
@@ -199,13 +232,13 @@ export function FarmerScreen({
          type="button"
          className="secondary stepper-btn"
          aria-label={tr(`${item.ne} घटाउनुहोस्`,`Decrease ${item.en}`)}
-         disabled={(counts[item.key]||0)<=0}
+         disabled={(counts[item.key]||0)<=(registeredCounts[item.key]||0)}
          onClick={()=>adjustSpecies(item.key,-1)}
         ><Minus size={16}/></button>
         <input
          type="number"
          inputMode="numeric"
-         min={0}
+         min={registeredCounts[item.key]||0}
          max={9999}
          aria-label={lang==='ne'?item.ne:item.en}
          value={String(counts[item.key]||0)}

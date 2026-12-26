@@ -17,6 +17,12 @@ declare
  animal_id uuid;
  generated_code text;
  clean_name text := nullif(left(trim(coalesce(p_custom_name,'')),60),'');
+ cur_counts jsonb;
+ species_key text := p_species::text;
+ prev_explicit int;
+ prev_registered int;
+ next_count int;
+ cur_note text;
 begin
  if auth.uid() is null or p_farmer_consent is not true then
   raise exception 'Explicit farmer consent required';
@@ -25,7 +31,7 @@ begin
  if public.current_user_role() is null then
   raise exception using errcode='PT403',message='Second factor required';
  end if;
- select * into strict farm from public.farmers where id=p_farmer_id;
+ select * into strict farm from public.farmers where id=p_farmer_id for update;
  if me.role='farmer' then
   if me.farmer_id is distinct from p_farmer_id then raise exception 'Own farmer record required'; end if;
  elsif me.role='technician' then
@@ -33,6 +39,9 @@ begin
  elsif me.role<>'admin' then
   raise exception 'Registration not permitted';
  end if;
+ select count(*)::int into prev_registered
+ from public.animals a
+ where a.farmer_id=p_farmer_id and a.species=p_species;
  generated_code:='RPA-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
  insert into public.animals(farmer_id,tag_no,species,breed,species_pending,registration_method,registration_consent_at,registration_actor)
  values(p_farmer_id,generated_code,p_species,
@@ -41,6 +50,19 @@ begin
   case me.role when 'farmer' then 'farmer_self' when 'technician' then 'technician_assisted' else 'admin_assisted' end,
   now(),me.id)
  returning id into animal_id;
+ cur_counts:=coalesce(farm.livestock_counts,'{"cow":0,"buffalo":0,"goat":0,"other":0}'::jsonb);
+ prev_explicit:=greatest(0,coalesce(nullif(cur_counts->>species_key,'')::int,0));
+ next_count:=least(9999,greatest(prev_explicit,prev_registered)+1);
+ cur_counts:=jsonb_set(cur_counts,array[species_key],to_jsonb(next_count),true);
+ if p_species='other' and clean_name is not null then
+  cur_note:=trim(coalesce(cur_counts->>'otherNote',''));
+  if cur_note='' then
+   cur_counts:=jsonb_set(cur_counts,'{otherNote}',to_jsonb(clean_name),true);
+  elsif position(lower(clean_name) in lower(cur_note))=0 and length(cur_note||', '||clean_name)<=120 then
+   cur_counts:=jsonb_set(cur_counts,'{otherNote}',to_jsonb(cur_note||', '||clean_name),true);
+  end if;
+ end if;
+ update public.farmers set livestock_counts=cur_counts where id=p_farmer_id;
  return animal_id;
 end;
 $$;

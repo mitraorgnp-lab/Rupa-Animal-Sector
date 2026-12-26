@@ -30,21 +30,73 @@ export function hasExplicitLivestockCounts(farmer?:Farmer|null):boolean{
  return typeof c.cow==='number'||typeof c.buffalo==='number'||typeof c.goat==='number'||typeof c.other==='number'
 }
 
-export function initialLivestockCountsForFarmer(farmer?:Farmer|null):LivestockCounts{
- if(!farmer)return emptyLivestockCounts()
- if(hasExplicitLivestockCounts(farmer)){
-  return normalizeLivestockCounts(farmer.livestockCounts)
- }
- const counts=emptyLivestockCounts()
- if(farmer.animalDetails?.length){
+export function registeredSpeciesCounts(farmer?:Farmer|null):{cow:number;buffalo:number;goat:number;other:number}{
+ const counts={cow:0,buffalo:0,goat:0,other:0}
+ if(farmer?.animalDetails?.length){
   for(const item of farmer.animalDetails){
    if(item.species==='cow')counts.cow++
    else if(item.species==='buffalo')counts.buffalo++
    else if(item.species==='goat')counts.goat++
    else counts.other++
   }
+  return counts
  }
- return normalizeLivestockCounts(counts)
+ if(farmer?.animals?.length){
+  counts.other=farmer.animals.length
+ }
+ return counts
+}
+
+export function initialLivestockCountsForFarmer(farmer?:Farmer|null):LivestockCounts{
+ if(!farmer)return emptyLivestockCounts()
+ const explicit=hasExplicitLivestockCounts(farmer)
+  ?normalizeLivestockCounts(farmer.livestockCounts)
+  :emptyLivestockCounts()
+ const registered=registeredSpeciesCounts(farmer)
+ return normalizeLivestockCounts({
+  cow:Math.max(explicit.cow,registered.cow),
+  buffalo:Math.max(explicit.buffalo,registered.buffalo),
+  goat:Math.max(explicit.goat,registered.goat),
+  other:Math.max(explicit.other,registered.other),
+  otherNote:explicit.otherNote
+ })
+}
+
+export function incrementLivestockCountForRegistration(
+ farmer:Farmer|null|undefined,
+ species:AnimalSpecies,
+ customName?:string|null
+):LivestockCounts{
+ const base=initialLivestockCountsForFarmer(farmer)
+ const nextVal=Math.min(MAX_LIVESTOCK_PER_SPECIES,(base[species]||0)+1)
+ let otherNote=base.otherNote||''
+ if(species==='other'){
+  const cleanName=normalizeCustomAnimalName(customName)
+  if(cleanName){
+   const tokens=otherNote
+    ?otherNote.split(/[,/&;\n]+/).map(part=>part.trim()).filter(Boolean)
+    :[]
+   const exists=tokens.some(part=>{
+    const stripped=part.replace(/^[\d०-९\s.:-]+|[\d०-९\s.:-]+$/g,'').trim()
+    return stripped.toLowerCase()===cleanName.toLowerCase()
+   })
+   if(!exists){
+    const nextTokens=[...tokens,cleanName]
+    const joined=nextTokens.join(', ')
+    if(joined.length<=120)otherNote=joined
+    else{
+     const kept:string[]=[]
+     for(let i=nextTokens.length-1;i>=0;i--){
+      const candidate=[nextTokens[i],...kept].join(', ')
+      if(candidate.length>120)break
+      kept.unshift(nextTokens[i])
+     }
+     otherNote=kept.length?kept.join(', '):cleanName.slice(0,120)
+    }
+   }
+  }
+ }
+ return normalizeLivestockCounts({...base,[species]:nextVal,otherNote})
 }
 
 export function sumLivestockCounts(counts?:Partial<LivestockCounts>|null):number{
@@ -54,9 +106,9 @@ export function sumLivestockCounts(counts?:Partial<LivestockCounts>|null):number
 
 export function totalLivestockHeadcount(farmer?:Farmer|null):number{
  if(!farmer)return 0
- const explicitSum=hasExplicitLivestockCounts(farmer)?sumLivestockCounts(farmer.livestockCounts):0
+ const mergedSum=sumLivestockCounts(initialLivestockCountsForFarmer(farmer))
  const taggedCount=Math.max(farmer.animalDetails?.length||0,farmer.animals?.length||0)
- return explicitSum>0?explicitSum:taggedCount
+ return Math.max(mergedSum,taggedCount)
 }
 
 export function livestockSpeciesBreakdown(farmer?:Farmer|null):{species:AnimalSpecies;count:number}[]{

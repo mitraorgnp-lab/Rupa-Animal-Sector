@@ -8,11 +8,13 @@ import {
  extractCustomAnimalTypes,
  getWardFarmersForTechnician,
  getWardTechniciansForFarmer,
+ incrementLivestockCountForRegistration,
  initialLivestockCountsForFarmer,
  livestockDisplayEntries,
  livestockSpeciesBreakdown,
  normalizeCustomAnimalName,
  normalizeLivestockCounts,
+ registeredSpeciesCounts,
  totalLivestockHeadcount
 } from '../src/lib/farmerLivestock.ts'
 import {changes} from '../src/lib/workspaceChanges.ts'
@@ -183,6 +185,31 @@ test('addCustomAnimalToLivestockCounts persists custom animal types and avoids d
  assert.equal(addedPig.name,'Pig')
  assert.deepEqual(addedPig.livestockCounts,{cow:1,buffalo:1,goat:0,other:2,otherNote:'Dog, Pig'})
  assert.deepEqual(extractCustomAnimalTypes({...withDog,livestockCounts:addedPig.livestockCounts}),['Dog','Pig'])
+})
+
+test('registered animals count toward My livestock counts even when DB livestockCounts starts at 0 and increment on new registration',()=>{
+ const farmerFromDb={
+  id:'f-reg',name:'Ramesh',nameNe:'रमेश',phone:'9846011077',ward:2,tole:'Thumki',
+  animals:['RPA-6545BD841C','RPA-6FE2BC29EE'],
+  animalDetails:[
+   {tag:'RPA-6545BD841C',species:'cow'},
+   {tag:'RPA-6FE2BC29EE',species:'other',breed:'Dog'}
+  ],
+  livestockCounts:{cow:0,buffalo:0,goat:0,other:0}
+ }
+ assert.deepEqual(registeredSpeciesCounts(farmerFromDb),{cow:1,buffalo:0,goat:0,other:1})
+ assert.deepEqual(initialLivestockCountsForFarmer(farmerFromDb),{cow:1,buffalo:0,goat:0,other:1})
+ assert.equal(totalLivestockHeadcount(farmerFromDb),2)
+
+ const afterSecondCow=incrementLivestockCountForRegistration(farmerFromDb,'cow')
+ assert.deepEqual(afterSecondCow,{cow:2,buffalo:0,goat:0,other:1})
+
+ const afterSecondDog=incrementLivestockCountForRegistration(farmerFromDb,'other','Dog')
+ assert.deepEqual(afterSecondDog,{cow:1,buffalo:0,goat:0,other:2,otherNote:'Dog'})
+
+ const withManualHigher={...farmerFromDb,livestockCounts:{cow:3,buffalo:0,goat:0,other:1,otherNote:'Dog'}}
+ assert.deepEqual(incrementLivestockCountForRegistration(withManualHigher,'cow'),{cow:4,buffalo:0,goat:0,other:1,otherNote:'Dog'})
+ assert.deepEqual(incrementLivestockCountForRegistration(withManualHigher,'other','dog'),{cow:3,buffalo:0,goat:0,other:2,otherNote:'Dog'})
 })
 
 test('buildFarmerAnimalHistory deduplicates logs & completed requests, matches tags case-insensitively, and orders newest-first',()=>{

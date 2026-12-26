@@ -5,6 +5,7 @@ import {PasswordField} from './PasswordField'
 import {useApp,id} from './store'
 import {wardLabel,type AnimalRecord,type AnimalSpecies,type Farmer,type User} from '../data/records'
 import {checkPasswordStrength,getPhoneError,isValidEmail,normalizePhone} from '../lib/authValidation'
+import {incrementLivestockCountForRegistration,normalizeLivestockCounts} from '../lib/farmerLivestock'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 
 function initialAnimals(existing?:Farmer):AnimalRecord[]{
@@ -47,11 +48,32 @@ export function FarmerModal({existing,linkedUser,onClose,onAdded}:{existing?:Far
 
  async function registerWithFarmerConsent(){
   if(!existing||!client||!shared||!farmerConsent||registerBusy)return
+  const targetCounts=incrementLivestockCountForRegistration(existing,newSpecies,newSpecies==='other'?newBreed:undefined)
   setRegisterBusy(true)
   try{
-   const {error}=await client.rpc('register_farmer_animal',{p_farmer_id:existing.id,p_species:newSpecies,p_farmer_consent:true})
+   const {error}=await client.rpc('register_farmer_animal',{
+    p_farmer_id:existing.id,
+    p_species:newSpecies,
+    p_farmer_consent:true,
+    ...(newSpecies==='other'&&newBreed.trim()?{p_custom_name:newBreed.trim()}:{})
+   })
    if(error)throw error
    await shared.refresh()
+   setState(prev=>({
+    ...prev,
+    farmers:prev.farmers.map(item=>{
+     if(item.id!==existing.id)return item
+     const current=normalizeLivestockCounts(item.livestockCounts)
+     const merged=normalizeLivestockCounts({
+      cow:Math.max(current.cow,targetCounts.cow),
+      buffalo:Math.max(current.buffalo,targetCounts.buffalo),
+      goat:Math.max(current.goat,targetCounts.goat),
+      other:Math.max(current.other,targetCounts.other),
+      otherNote:current.otherNote||targetCounts.otherNote
+     })
+     return JSON.stringify(current)===JSON.stringify(merged)?item:{...item,livestockCounts:merged}
+    })
+   }))
    setFarmerConsent(false)
    notify(tr('किसानको सहमतिमा पशु स्थायी रूपमा दर्ता भयो।','Animal permanently registered with farmer consent.'))
   }catch{
