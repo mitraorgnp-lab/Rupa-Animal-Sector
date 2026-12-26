@@ -1,4 +1,4 @@
-import {serviceTypes,type Log,type PaymentBatchRecord,type ServiceType,type User} from '../data/records.ts'
+import {serviceTypes,type Farmer,type Log,type PaymentBatchRecord,type ServiceType,type User} from '../data/records.ts'
 
 export interface TechnicianPayoutRow {
  user:User
@@ -405,6 +405,160 @@ export function buildPaidPaymentSheetRows(
   'Paid Amount (NPR)':round2(totalNpr),
   Remarks:'',
   Status:''
+ })
+ return rows
+}
+
+export interface ServicePayoutExportItem {
+ id:string
+ technicianId:string
+ technicianName:string
+ phone:string
+ serviceDate:string
+ farmerName:string
+ ward:number|null
+ animalTag:string
+ serviceType:ServiceType
+ earningNpr:number
+ paidNpr:number
+ unpaidNpr:number
+ paymentStatus:'paid'|'unpaid'
+}
+
+export function getServicePayoutExportRows(input:{
+ users:User[]
+ farmers:Farmer[]
+ logs:Log[]
+ batches:PaymentBatchRecord[]
+ technicianId?:string
+ startDate?:string
+ endDate?:string
+ nameOfUser?:(user:User)=>string
+ nameOfFarmer?:(farmer:Farmer)=>string
+}):{items:ServicePayoutExportItem[];totalEarnedNpr:number;totalPaidNpr:number;totalUnpaidNpr:number}{
+ const targetTechs=input.technicianId
+  ?input.users.filter(u=>u.id===input.technicianId)
+  :input.users.filter(u=>u.role==='technician')
+ const farmerMap=new Map(input.farmers.map(f=>[f.id,f]))
+ const items:ServicePayoutExportItem[]=[]
+
+ for(const tech of targetTechs){
+  let paidRemaining=round2(
+   input.batches
+    .filter(b=>b.technicianId===tech.id&&b.status==='paid')
+    .reduce((sum,b)=>sum+(Number.isFinite(Number(b.totalAmountNpr))?Number(b.totalAmountNpr):0),0)
+  )
+  const ownApproved=input.logs
+   .filter(l=>l.userId===tech.id&&l.status==='approved'&&!l.historical)
+   .slice()
+   .sort((a,b)=>a.date.localeCompare(b.date)||(a.checkedOutAt||'').localeCompare(b.checkedOutAt||'')||a.id.localeCompare(b.id))
+  const technicianName=input.nameOfUser?input.nameOfUser(tech):tech.name
+
+  for(const log of ownApproved){
+   const earningNpr=round2(Number.isFinite(log.rate)&&log.rate>=0?log.rate:0)
+   const rawPaid=earningNpr<=0?0:round2(Math.min(earningNpr,Math.max(0,paidRemaining)))
+   const rawUnpaid=round2(Math.max(0,earningNpr-rawPaid))
+   const isPaid=rawUnpaid<=0.005
+   const paidNpr=isPaid?earningNpr:rawPaid
+   const unpaidNpr=isPaid?0:rawUnpaid
+   paidRemaining=round2(Math.max(0,paidRemaining-paidNpr))
+
+   if((input.startDate&&log.date<input.startDate)||(input.endDate&&log.date>input.endDate))continue
+   const farmer=farmerMap.get(log.farmerId)
+   const farmerName=farmer?(input.nameOfFarmer?input.nameOfFarmer(farmer):farmer.name):log.farmerId
+   items.push({
+    id:log.id,
+    technicianId:tech.id,
+    technicianName,
+    phone:tech.phone||'',
+    serviceDate:log.date,
+    farmerName,
+    ward:farmer?.ward??null,
+    animalTag:log.animalTag||'',
+    serviceType:log.type,
+    earningNpr,
+    paidNpr,
+    unpaidNpr,
+    paymentStatus:isPaid?'paid':'unpaid'
+   })
+  }
+ }
+
+ items.sort((a,b)=>a.technicianName.localeCompare(b.technicianName)||a.serviceDate.localeCompare(b.serviceDate)||a.id.localeCompare(b.id))
+ const totalEarnedNpr=round2(items.reduce((sum,item)=>sum+item.earningNpr,0))
+ const totalPaidNpr=round2(items.reduce((sum,item)=>sum+item.paidNpr,0))
+ const totalUnpaidNpr=round2(items.reduce((sum,item)=>sum+item.unpaidNpr,0))
+ return {items,totalEarnedNpr,totalPaidNpr,totalUnpaidNpr}
+}
+
+export function buildServicePayoutSheetRows(
+ items:ServicePayoutExportItem[],
+ totals:{totalEarnedNpr:number;totalPaidNpr:number;totalUnpaidNpr:number},
+ lang:'ne'|'en',
+ formatDate:(iso:string)=>string,
+ formatServiceType:(type:ServiceType)=>string,
+ totalLabel?:string
+):Record<string,string|number>[]{
+ if(!items.length)return []
+ const resolvedTotal=totalLabel||(lang==='ne'?'कुल जम्मा':'Grand Total')
+ if(lang==='ne'){
+  const rows:Record<string,string|number>[]=items.map((item,i)=>({
+   'क्र.सं.':i+1,
+   'प्राविधिक':item.technicianName,
+   'फोन':item.phone||'—',
+   'सेवा मिति':item.serviceDate?formatDate(item.serviceDate):'—',
+   'किसान':item.farmerName||'—',
+   'वडा':item.ward??'—',
+   'पशु ट्याग':item.animalTag||'—',
+   'सेवा प्रकार':formatServiceType(item.serviceType),
+   'कमाई (रु.)':item.earningNpr,
+   'भुक्तानी भयो (रु.)':item.paidNpr,
+   'बाँकी (रु.)':item.unpaidNpr,
+   'भुक्तानी अवस्था':item.paymentStatus==='paid'?'भुक्तानी भयो':'भुक्तानी बाँकी'
+  }))
+  rows.push({
+   'क्र.सं.':'',
+   'प्राविधिक':resolvedTotal,
+   'फोन':'',
+   'सेवा मिति':'',
+   'किसान':'',
+   'वडा':'',
+   'पशु ट्याग':'',
+   'सेवा प्रकार':'',
+   'कमाई (रु.)':round2(totals.totalEarnedNpr),
+   'भुक्तानी भयो (रु.)':round2(totals.totalPaidNpr),
+   'बाँकी (रु.)':round2(totals.totalUnpaidNpr),
+   'भुक्तानी अवस्था':''
+  })
+  return rows
+ }
+ const rows:Record<string,string|number>[]=items.map((item,i)=>({
+  SN:i+1,
+  Technician:item.technicianName,
+  Phone:item.phone||'—',
+  'Service Date':item.serviceDate?formatDate(item.serviceDate):'—',
+  Farmer:item.farmerName||'—',
+  Ward:item.ward??'—',
+  'Animal Tag':item.animalTag||'—',
+  'Service Type':formatServiceType(item.serviceType),
+  'Earning (NPR)':item.earningNpr,
+  'Paid (NPR)':item.paidNpr,
+  'Unpaid (NPR)':item.unpaidNpr,
+  'Payment Status':item.paymentStatus==='paid'?'Paid':'Unpaid'
+ }))
+ rows.push({
+  SN:'',
+  Technician:resolvedTotal,
+  Phone:'',
+  'Service Date':'',
+  Farmer:'',
+  Ward:'',
+  'Animal Tag':'',
+  'Service Type':'',
+  'Earning (NPR)':round2(totals.totalEarnedNpr),
+  'Paid (NPR)':round2(totals.totalPaidNpr),
+  'Unpaid (NPR)':round2(totals.totalUnpaidNpr),
+  'Payment Status':''
  })
  return rows
 }

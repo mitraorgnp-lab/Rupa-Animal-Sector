@@ -3,12 +3,14 @@ import assert from 'node:assert/strict'
 import {upcomingFollowUps} from '../src/lib/followUps.ts'
 import {
  buildPaidPaymentSheetRows,
+ buildServicePayoutSheetRows,
  calculateSingleTechnicianBalance,
  calculateTechnicianPaymentBalances,
  calculateTechnicianPayouts,
  createPayableEntry,
  createPaymentBatch,
  getPaidPaymentExportRows,
+ getServicePayoutExportRows,
  markBatchPaid,
  monthDateRange,
  recordDirectPayment
@@ -209,4 +211,64 @@ test('paid payment Excel export emits each paid record as a separate row per tec
  assert.equal(allEnRows[4].Technician,'Grand Total')
  assert.equal(allEnRows[4]['Paid Amount (NPR)'],3054)
  assert.deepEqual(buildPaidPaymentSheetRows([],0,'en',d=>d),[])
+})
+
+test('by-service Excel export allocates paid amount FIFO and marks each approved service Paid or Unpaid',()=>{
+ const svcLogs=[
+  // Prior-month service (200) consumes paid balance before December services
+  {id:'s0',farmerId:'f1',userId:'t1',type:'ai',date:'2026-11-20',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:200,feedback:'completed',animalTag:'C-00'},
+  // December services for t1: 300 (fully paid), 400 (partial: 150 paid, 250 unpaid -> unpaid), 250 (0 paid -> unpaid)
+  {id:'s1',farmerId:'f1',userId:'t1',type:'ai',date:'2026-12-02',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:300,feedback:'completed',animalTag:'C-01'},
+  {id:'s2',farmerId:'f1',userId:'t1',type:'treatment',date:'2026-12-05',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:400,feedback:'completed',animalTag:'C-02'},
+  {id:'s3',farmerId:'f1',userId:'t1',type:'pd',date:'2026-12-10',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:250,feedback:'completed',animalTag:'C-03'},
+  // Pending & historical logs must be excluded
+  {id:'s4',farmerId:'f1',userId:'t1',type:'vaccination',date:'2026-12-11',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'',lat:null,lng:null,accuracy:null,photo:null,status:'pending',reason:'',rate:100,feedback:'completed',animalTag:'C-04'},
+  {id:'s5',farmerId:'f1',userId:'t1',type:'ai',date:'2026-12-12',species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:0,feedback:'completed',animalTag:'C-05',historical:{reference:'REG-2',outcome:'unknown'}},
+  // December service for t2 (500, unpaid since t2 has only draft batch)
+  {id:'s6',farmerId:'f2',userId:'t2',type:'vaccination',date:'2026-12-06',species:'buffalo',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:500,feedback:'completed',animalTag:'B-01'}
+ ]
+ const svcBatches=[
+  // Total paid for t1 = 650 (covers 200 Nov + 300 s1 + 150 of s2)
+  {id:'b1',technicianId:'t1',periodLabel:'Paid 1',startDate:'2026-11-01',endDate:'2026-12-31',totalApprovedCount:1,totalAmountNpr:650,status:'paid',paidDate:'2026-12-15',generatedBy:'a1',generatedAt:'2026-12-15T04:00:00Z'},
+  // Draft batch must NOT count as paid
+  {id:'b2',technicianId:'t2',periodLabel:'Draft 1',startDate:'2026-12-01',endDate:'2026-12-31',totalApprovedCount:1,totalAmountNpr:500,status:'draft',generatedBy:'a1',generatedAt:'2026-12-15T05:00:00Z'}
+ ]
+
+ // Single technician (t1) in December
+ const t1Svc=getServicePayoutExportRows({users,farmers,logs:svcLogs,batches:svcBatches,technicianId:'t1',startDate:'2026-12-01',endDate:'2026-12-31'})
+ assert.equal(t1Svc.items.length,3)
+ assert.deepEqual(t1Svc.items.map(x=>x.id),['s1','s2','s3'])
+ assert.deepEqual(t1Svc.items.map(x=>x.paymentStatus),['paid','unpaid','unpaid'])
+ assert.deepEqual(t1Svc.items.map(x=>x.paidNpr),[300,150,0])
+ assert.deepEqual(t1Svc.items.map(x=>x.unpaidNpr),[0,250,250])
+ assert.equal(t1Svc.totalEarnedNpr,950)
+ assert.equal(t1Svc.totalPaidNpr,450)
+ assert.equal(t1Svc.totalUnpaidNpr,500)
+
+ const enRows=buildServicePayoutSheetRows(t1Svc.items,t1Svc,'en',d=>`EN:${d}`,st=>st.toUpperCase(),'Total')
+ assert.equal(enRows.length,4)
+ assert.equal(enRows[0]['Payment Status'],'Paid')
+ assert.equal(enRows[0].Ward,3)
+ assert.equal(enRows[1]['Payment Status'],'Unpaid')
+ assert.equal(enRows[1]['Paid (NPR)'],150)
+ assert.equal(enRows[1]['Unpaid (NPR)'],250)
+ assert.equal(enRows[3].Technician,'Total')
+ assert.equal(enRows[3]['Earning (NPR)'],950)
+ assert.equal(enRows[3]['Paid (NPR)'],450)
+ assert.equal(enRows[3]['Unpaid (NPR)'],500)
+
+ // Nepali headers check
+ const neRows=buildServicePayoutSheetRows(t1Svc.items,t1Svc,'ne',d=>d,st=>st,'जम्मा')
+ assert.equal(neRows[0]['भुक्तानी अवस्था'],'भुक्तानी भयो')
+ assert.equal(neRows[1]['भुक्तानी अवस्था'],'भुक्तानी बाँकी')
+ assert.equal(neRows[3]['प्राविधिक'],'जम्मा')
+ assert.equal(neRows[3]['बाँकी (रु.)'],500)
+
+ // All technicians in December
+ const allSvc=getServicePayoutExportRows({users,farmers,logs:svcLogs,batches:svcBatches,startDate:'2026-12-01',endDate:'2026-12-31'})
+ assert.equal(allSvc.items.length,4)
+ assert.equal(allSvc.totalEarnedNpr,1450)
+ assert.equal(allSvc.totalPaidNpr,450)
+ assert.equal(allSvc.totalUnpaidNpr,1000)
+ assert.deepEqual(buildServicePayoutSheetRows([],{totalEarnedNpr:0,totalPaidNpr:0,totalUnpaidNpr:0},'en',d=>d,st=>st),[])
 })
