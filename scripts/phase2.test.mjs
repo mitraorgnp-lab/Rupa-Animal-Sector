@@ -2,11 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {upcomingFollowUps} from '../src/lib/followUps.ts'
 import {
+ buildPaidPaymentSheetRows,
  calculateSingleTechnicianBalance,
  calculateTechnicianPaymentBalances,
  calculateTechnicianPayouts,
  createPayableEntry,
  createPaymentBatch,
+ getPaidPaymentExportRows,
  markBatchPaid,
  monthDateRange,
  recordDirectPayment
@@ -162,4 +164,49 @@ test('workspaceChanges detects farmer_update and payment_batch without interferi
  assert.equal(rateDiff.length,1)
  assert.equal(rateDiff[0].kind,'decision')
  assert.equal(rateDiff[0].data.rate,425)
+})
+
+test('paid payment Excel export emits each paid record as a separate row per technician and for all technicians',()=>{
+ const batches=[
+  {id:'p1',technicianId:'t1',periodLabel:'Payment · 2026-12-26',startDate:'2026-12-01',endDate:'2026-12-31',totalApprovedCount:1,totalAmountNpr:1000,status:'paid',paidDate:'2026-12-26',paymentNote:'nice work',generatedBy:'a1',generatedAt:'2026-12-26T04:00:00Z'},
+  {id:'p2',technicianId:'t1',periodLabel:'Payment · 2026-12-26',startDate:'2026-12-01',endDate:'2026-12-31',totalApprovedCount:1,totalAmountNpr:888,status:'paid',paidDate:'2026-12-26',generatedBy:'a1',generatedAt:'2026-12-26T04:05:00Z'},
+  {id:'p3',technicianId:'t1',periodLabel:'Payment · 2026-12-20',startDate:'2026-12-01',endDate:'2026-12-31',totalApprovedCount:1,totalAmountNpr:500,status:'paid',paidDate:'2026-12-20',generatedBy:'a1',generatedAt:'2026-12-20T04:00:00Z'},
+  {id:'p4',technicianId:'t1',periodLabel:'Draft payable',startDate:'2026-12-01',endDate:'2026-12-31',totalApprovedCount:1,totalAmountNpr:250,status:'draft',generatedBy:'a1',generatedAt:'2026-12-26T05:00:00Z'},
+  {id:'p5',technicianId:'t2',periodLabel:'Payment · 2026-12-26',startDate:'2026-12-01',endDate:'2026-12-31',totalApprovedCount:1,totalAmountNpr:666,status:'paid',paidDate:'2026-12-26',generatedBy:'a1',generatedAt:'2026-12-26T04:10:00Z'},
+  {id:'p6',technicianId:'t1',periodLabel:'November payment',startDate:'2026-11-01',endDate:'2026-11-30',totalApprovedCount:1,totalAmountNpr:300,status:'paid',paidDate:'2026-11-15',generatedBy:'a1',generatedAt:'2026-11-15T04:00:00Z'}
+ ]
+
+ // Single technician in December: 3 separate rows (500, 1000, 888) + 1 Total row (2388); draft & November excluded
+ const t1Dec=getPaidPaymentExportRows({users,batches,technicianId:'t1',startDate:'2026-12-01',endDate:'2026-12-31'})
+ assert.equal(t1Dec.items.length,3)
+ assert.deepEqual(t1Dec.items.map(x=>x.amountNpr),[500,1000,888])
+ assert.equal(t1Dec.totalNpr,2388)
+
+ const enRows=buildPaidPaymentSheetRows(t1Dec.items,t1Dec.totalNpr,'en',d=>`EN:${d}`,'Total')
+ assert.equal(enRows.length,4) // 3 payment rows + 1 Total row
+ assert.equal(enRows[0]['Paid Amount (NPR)'],500)
+ assert.equal(enRows[1]['Paid Amount (NPR)'],1000)
+ assert.equal(enRows[1].Remarks,'nice work')
+ assert.equal(enRows[2]['Paid Amount (NPR)'],888)
+ assert.equal(enRows[3].Technician,'Total')
+ assert.equal(enRows[3]['Paid Amount (NPR)'],2388)
+
+ // Nepali headers check
+ const neRows=buildPaidPaymentSheetRows(t1Dec.items,t1Dec.totalNpr,'ne',d=>`NE:${d}`,'जम्मा')
+ assert.equal(neRows.length,4)
+ assert.equal(neRows[0]['प्राविधिक'],'Tech One')
+ assert.equal(neRows[0]['भुक्तानी रकम (रु.)'],500)
+ assert.equal(neRows[0]['अवस्था'],'भुक्तानी भयो')
+ assert.equal(neRows[3]['प्राविधिक'],'जम्मा')
+ assert.equal(neRows[3]['भुक्तानी रकम (रु.)'],2388)
+
+ // All technicians in December: 4 separate paid rows + 1 Grand Total row (3054)
+ const allDec=getPaidPaymentExportRows({users,batches,startDate:'2026-12-01',endDate:'2026-12-31'})
+ assert.equal(allDec.items.length,4)
+ assert.equal(allDec.totalNpr,3054)
+ const allEnRows=buildPaidPaymentSheetRows(allDec.items,allDec.totalNpr,'en',d=>d)
+ assert.equal(allEnRows.length,5)
+ assert.equal(allEnRows[4].Technician,'Grand Total')
+ assert.equal(allEnRows[4]['Paid Amount (NPR)'],3054)
+ assert.deepEqual(buildPaidPaymentSheetRows([],0,'en',d=>d),[])
 })

@@ -7,10 +7,12 @@ import {serviceTypes,localDate,feedbackLabel,type User,type Log,type Farmer,type
 import {integrityFlagLabel,locationSourceLabel} from '../lib/locationIntegrity'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {
+ buildPaidPaymentSheetRows,
  calculateTechnicianPaymentBalances,
  calculateTechnicianPayouts,
  createPayableEntry,
  createPaymentBatch,
+ getPaidPaymentExportRows,
  markBatchPaid,
  monthDateRange,
  recordDirectPayment,
@@ -413,6 +415,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
  const batches=(state.paymentBatches||[]).slice().sort((a,b)=>(b.paidDate||b.generatedAt).localeCompare(a.paidDate||a.generatedAt))
  const userById=new Map(state.users.map(u=>[u.id,u]))
  const filteredBatches=batches.filter(b=>matchesPaymentBatchTechnicianFilter(b,userById.get(b.technicianId),batchTechSearch,batchTechId))
+ const filteredPaidBatches=filteredBatches.filter(b=>b.status==='paid')
  const filteredBatchTotalNpr=filteredBatches.reduce((sum,b)=>sum+(Number.isFinite(Number(b.totalAmountNpr))?Number(b.totalAmountNpr):0),0)
  const wards=<select aria-label={t('ward')} value={ward} onChange={e=>{setWard(e.target.value);setIndex(0)}}><option value="all">{t('ward')} · {t('all')}</option>{[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{t('ward')} {n}</option>)}</select>
  const proofBadge=(l:Log)=><span className="inline-proof">
@@ -430,33 +433,46 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   setState(s=>({...s,farmers:[...imported,...s.farmers]}));if(!shared)notify(t('imported'))
   }catch{notify(t('invalid'))}
  }
- async function exportReport(){
-  const XLSX=await import('xlsx')
-  const sheetRows=payoutSummary.rows.map(p=>lang==='ne'?{
-   'प्राविधिक':displayName(p.user,lang),
-   'AI':p.countsByType.ai,
-   'PD':p.countsByType.pd,
-   'खोप':p.countsByType.vaccination,
-   'उपचार':p.countsByType.treatment,
-   'अन्य':p.countsByType.other,
-   'स्वीकृत जम्मा':p.totalCount,
-   'जम्मा रकम (रु.)':p.totalNpr,
-   'अवधि':`${period.startDate} – ${period.endDate}`
-  }:{
-   Technician:displayName(p.user,lang),
-   AI:p.countsByType.ai,
-   PD:p.countsByType.pd,
-   Vaccination:p.countsByType.vaccination,
-   Treatment:p.countsByType.treatment,
-   Other:p.countsByType.other,
-   Approved:p.totalCount,
-   Total_NPR:p.totalNpr,
-   Period:`${period.startDate} – ${period.endDate}`
+ function slugifyFilePart(text:string,fallback:string){
+  const slug=text.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')
+  return slug||fallback
+ }
+ function sanitizeSheetName(text:string,fallback:string){
+  const cleaned=text.replace(/[:\\/?*[\]]/g,' ').trim().slice(0,31)
+  return cleaned||fallback
+ }
+ async function exportReport(technicianUser?:User,customBatches?:PaymentBatchRecord[],fileScopeLabel?:string){
+  const sourceBatches=customBatches??(state.paymentBatches||[])
+  const {items,totalNpr}=getPaidPaymentExportRows({
+   users:state.users,
+   batches:sourceBatches,
+   technicianId:technicianUser?.id,
+   ...(customBatches?{}:{startDate:period.startDate,endDate:period.endDate}),
+   nameOf:u=>displayName(u,lang)
   })
+  if(!items.length){
+   notify(technicianUser
+    ?tr(`${displayName(technicianUser,lang)} का लागि निर्यात गर्ने भुक्तानी अभिलेख छैन।`,`No paid payment records found for ${displayName(technicianUser,lang)}.`)
+    :tr('निर्यात गर्नका लागि यो अवधिमा भुक्तानी अभिलेख छैन।','No paid payment records found to export for this period.'))
+   return
+  }
+  const XLSX=await import('xlsx')
+  const sheetRows=buildPaidPaymentSheetRows(
+   items,
+   totalNpr,
+   lang,
+   d=>formatBilingualDate(d,lang),
+   technicianUser?tr('जम्मा','Total'):tr('कुल जम्मा','Grand Total')
+  )
   const sheet=XLSX.utils.json_to_sheet(sheetRows)
   const book=XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(book,sheet,lang==='ne'?'भुक्तानी':'Payout')
-  XLSX.writeFile(book,`rupa-payout-${month}-${lang}.xlsx`)
+  const sheetName=sanitizeSheetName(technicianUser?displayName(technicianUser,lang):(lang==='ne'?'भुक्तानी विवरण':'Paid Payments'),'Paid Payments')
+  XLSX.utils.book_append_sheet(book,sheet,sheetName)
+  const scope=fileScopeLabel||month
+  const fileName=technicianUser
+   ?`rupa-paid-${slugifyFilePart(technicianUser.name,technicianUser.id.slice(0,8))}-${scope}-${lang}.xlsx`
+   :`rupa-paid-${scope}-${lang}.xlsx`
+  XLSX.writeFile(book,fileName)
  }
  function generateBatch(technicianId:string){
   const result=createPaymentBatch({
@@ -924,7 +940,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    </table>
    {!paymentBalances.rows.length&&<Empty/>}
   </div>
- </section><section className="panel"><div className="row-between"><h2>{tr('भुक्तानी अभिलेख र ब्याच','Payment history & batches')} <span className="inline-count-pill">{filteredBatches.length}</span></h2><div className="inline-actions"><input type="search" style={{width:'260px',maxWidth:'100%'}} placeholder={tr('प्राविधिकको नाम वा फोन खोज्नुहोस्','Search technician name or phone')} value={batchTechSearch} onChange={e=>setBatchTechSearch(e.target.value)}/><select aria-label={t('technician')} style={{width:'auto',minWidth:'160px'}} value={batchTechId} onChange={e=>setBatchTechId(e.target.value)}><option value="all">{t('technician')} · {t('all')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select></div></div>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{t('technician')}</th><th>{t('total')} NPR</th><th>{tr('भुक्तानी मिति','Date of payment')}</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{filteredBatches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td><td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td><td>{b.paymentNote||'—'}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('भुक्तानी बाँकी','To be paid')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>openBatchPayModal(b)}><CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody>{filteredBatches.length>0&&<tfoot><tr><th colSpan={2}>{tr('जम्मा','Total')}</th><th>रु. {filteredBatchTotalNpr.toFixed(2)}</th><th colSpan={4}/></tr></tfoot>}</table>{!filteredBatches.length&&<Empty/>}</div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख तयार भएको छैन।','No payment records generated yet.')}</p>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section><BsMonthlyExportPanel/><ServiceAnalytics/><HouseRadiusPanel/></>}
+ </section><section className="panel"><div className="row-between"><h2>{tr('भुक्तानी अभिलेख र ब्याच','Payment history & batches')} <span className="inline-count-pill">{filteredBatches.length}</span></h2><div className="inline-actions"><input type="search" style={{width:'260px',maxWidth:'100%'}} placeholder={tr('प्राविधिकको नाम वा फोन खोज्नुहोस्','Search technician name or phone')} value={batchTechSearch} onChange={e=>setBatchTechSearch(e.target.value)}/><select aria-label={t('technician')} style={{width:'auto',minWidth:'160px'}} value={batchTechId} onChange={e=>setBatchTechId(e.target.value)}><option value="all">{t('technician')} · {t('all')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select><button type="button" className="secondary compact" disabled={!filteredPaidBatches.length} onClick={()=>{const selectedTech=batchTechId!=='all'?userById.get(batchTechId):undefined;void exportReport(selectedTech,filteredPaidBatches,'history')}}><FileSpreadsheet size={15}/> {t('export')}{filteredPaidBatches.length>0?` (${filteredPaidBatches.length})`:''}</button></div></div>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{t('technician')}</th><th>{t('total')} NPR</th><th>{tr('भुक्तानी मिति','Date of payment')}</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{filteredBatches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td><td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td><td>{b.paymentNote||'—'}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('भुक्तानी बाँकी','To be paid')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>openBatchPayModal(b)}><CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody>{filteredBatches.length>0&&<tfoot><tr><th colSpan={2}>{tr('जम्मा','Total')}</th><th>रु. {filteredBatchTotalNpr.toFixed(2)}</th><th colSpan={4}/></tr></tfoot>}</table>{!filteredBatches.length&&<Empty/>}</div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख तयार भएको छैन।','No payment records generated yet.')}</p>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{t('export')}</button><button className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));const paidInMonthCount=getPaidPaymentExportRows({users:state.users,batches:state.paymentBatches||[],technicianId:p.user.id,startDate:period.startDate,endDate:period.endDate,nameOf:u=>displayName(u,lang)}).items.length;return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><div className="inline-actions" style={{margin:0}}><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button><button type="button" className="secondary compact" disabled={!paidInMonthCount} title={!paidInMonthCount?tr('यो महिनामा भुक्तानी अभिलेख छैन','No paid records in this month'):tr(`${displayName(p.user,lang)} को प्रत्येक भुक्तानी Excel मा डाउनलोड गर्नुहोस्`,`Export each paid record for ${displayName(p.user,lang)} to Excel`)} onClick={()=>void exportReport(p.user)}><FileSpreadsheet size={15}/> {t('export')}{paidInMonthCount>0?` (${paidInMonthCount})`:''}</button></div></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th/></tr></tfoot></table></div><div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section><BsMonthlyExportPanel/><ServiceAnalytics/><HouseRadiusPanel/></>}
  {review&&(()=>{
   const reviewFarmer=state.farmers.find(f=>f.id===review.farmerId)
   const reviewTech=state.users.find(u=>u.id===review.userId)

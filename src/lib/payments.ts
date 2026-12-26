@@ -302,3 +302,109 @@ export function recordDirectPayment(
   }
  }
 }
+
+export interface PaidPaymentExportItem {
+ id:string
+ technicianId:string
+ technicianName:string
+ phone:string
+ paidDate:string
+ periodLabel:string
+ amountNpr:number
+ remarks:string
+}
+
+function effectivePaidDate(batch:PaymentBatchRecord):string{
+ return batch.paidDate&&/^\d{4}-\d{2}-\d{2}$/.test(batch.paidDate.trim())
+  ?batch.paidDate.trim()
+  :(batch.generatedAt||'').slice(0,10)
+}
+
+export function getPaidPaymentExportRows(input:{
+ users:User[]
+ batches:PaymentBatchRecord[]
+ technicianId?:string
+ startDate?:string
+ endDate?:string
+ nameOf?:(user:User)=>string
+}):{items:PaidPaymentExportItem[];totalNpr:number}{
+ const userMap=new Map(input.users.map(u=>[u.id,u]))
+ const items:PaidPaymentExportItem[]=input.batches
+  .filter(b=>b.status==='paid')
+  .filter(b=>!input.technicianId||b.technicianId===input.technicianId)
+  .map(b=>{
+   const tech=userMap.get(b.technicianId)
+   const paidDate=effectivePaidDate(b)
+   const amountNpr=round2(Number.isFinite(Number(b.totalAmountNpr))?Number(b.totalAmountNpr):0)
+   const technicianName=tech?(input.nameOf?input.nameOf(tech):tech.name):b.technicianId
+   return {
+    id:b.id,
+    technicianId:b.technicianId,
+    technicianName,
+    phone:tech?.phone||'',
+    paidDate,
+    periodLabel:b.periodLabel||'',
+    amountNpr,
+    remarks:b.paymentNote||''
+   }
+  })
+  .filter(item=>(!input.startDate||item.paidDate>=input.startDate)&&(!input.endDate||item.paidDate<=input.endDate))
+  .sort((a,b)=>a.technicianName.localeCompare(b.technicianName)||a.paidDate.localeCompare(b.paidDate)||a.id.localeCompare(b.id))
+ const totalNpr=round2(items.reduce((sum,item)=>sum+item.amountNpr,0))
+ return {items,totalNpr}
+}
+
+export function buildPaidPaymentSheetRows(
+ items:PaidPaymentExportItem[],
+ totalNpr:number,
+ lang:'ne'|'en',
+ formatDate:(iso:string)=>string,
+ totalLabel?:string
+):Record<string,string|number>[]{
+ if(!items.length)return []
+ const resolvedTotal=totalLabel||(lang==='ne'?'कुल जम्मा':'Grand Total')
+ if(lang==='ne'){
+  const rows:Record<string,string|number>[]=items.map((item,i)=>({
+   'क्र.सं.':i+1,
+   'प्राविधिक':item.technicianName,
+   'फोन':item.phone||'—',
+   'भुक्तानी मिति':item.paidDate?formatDate(item.paidDate):'—',
+   'अवधि / विवरण':item.periodLabel||'—',
+   'भुक्तानी रकम (रु.)':item.amountNpr,
+   'कैफियत':item.remarks||'—',
+   'अवस्था':'भुक्तानी भयो'
+  }))
+  rows.push({
+   'क्र.सं.':'',
+   'प्राविधिक':resolvedTotal,
+   'फोन':'',
+   'भुक्तानी मिति':'',
+   'अवधि / विवरण':'',
+   'भुक्तानी रकम (रु.)':round2(totalNpr),
+   'कैफियत':'',
+   'अवस्था':''
+  })
+  return rows
+ }
+ const rows:Record<string,string|number>[]=items.map((item,i)=>({
+  SN:i+1,
+  Technician:item.technicianName,
+  Phone:item.phone||'—',
+  'Payment Date':item.paidDate?formatDate(item.paidDate):'—',
+  'Period / Details':item.periodLabel||'—',
+  'Paid Amount (NPR)':item.amountNpr,
+  Remarks:item.remarks||'—',
+  Status:'Paid'
+ }))
+ rows.push({
+  SN:'',
+  Technician:resolvedTotal,
+  Phone:'',
+  'Payment Date':'',
+  'Period / Details':'',
+  'Paid Amount (NPR)':round2(totalNpr),
+  Remarks:'',
+  Status:''
+ })
+ return rows
+}
