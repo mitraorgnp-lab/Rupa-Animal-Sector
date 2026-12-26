@@ -365,6 +365,60 @@ tbody tr:last-child td{border-bottom:0}
 tbody tr:hover{background:#f8fbf9}
 .dashboard-table th,.dashboard-table td{padding:.54rem .72rem;font-size:.83rem}
 
+/* Admin Registered Farmers & Technicians — 100%-Fit Vibrant Civic Registry Table */
+.registry-panel{border-top:3px solid #146c43}
+.registry-panel-head{gap:.65rem;flex-wrap:wrap}
+.registry-summary-strip{display:flex;align-items:center;gap:.42rem;flex-wrap:wrap}
+.registry-stat-pill{display:inline-flex;align-items:center;gap:.3rem;padding:.24rem .62rem;border-radius:999px;font-size:.77rem;font-weight:650;border:1px solid var(--line);background:#f7faf8;color:#1e362b;white-space:nowrap}
+.registry-stat-pill b{font-weight:800}
+.registry-stat-pill.stat-active{background:#ecfdf5;border-color:#b7e4ca;color:#115e38}
+.registry-stat-pill.stat-inactive{background:#fef2f2;border-color:#f5c2c2;color:#991b1b}
+.registry-stat-pill.stat-animals{background:#fff8e6;border-color:#f2d896;color:#8c520a}
+.registry-filter-bar{background:#f5faf7;border:1px solid #dcebe2;border-radius:12px;padding:.58rem .68rem;margin:.65rem 0 .2rem}
+.registry-table-wrap{border-color:#d5e4dc;box-shadow:0 2px 10px rgba(17,29,24,.04);overflow-x:auto}
+.admin-registry-table{width:100%;border-collapse:collapse;table-layout:fixed}
+.admin-registry-table thead th{background:#ebf5ef;color:#154734;border-bottom:2px solid #c9e1d3;padding:.62rem .58rem;font-size:.73rem;font-weight:800;letter-spacing:.03em}
+.admin-registry-table tbody td{padding:.54rem .58rem;vertical-align:middle;border-bottom:1px solid #eaf1ed;font-size:.84rem;white-space:normal;overflow-wrap:anywhere}
+.admin-registry-table tbody tr:nth-child(even){background:#fafdfb}
+.admin-registry-table tbody tr:hover{background:#eff8f3}
+.registry-actions-head{text-align:right}
+.registry-identity-td .identity-cell{gap:.5rem;min-width:0}
+.registry-name-col{min-width:0;display:grid;gap:.08rem}
+.registry-name{display:block;font-size:.86rem;font-weight:700;color:#12271e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.registry-name.is-unnamed{font-weight:500;font-style:italic;color:#74857c}
+.registry-sub{display:block;font-size:.73rem;color:#5a6e64;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.registry-location-td{display:table-cell}
+.registry-ward-list{display:flex;flex-wrap:wrap;gap:.24rem}
+.registry-ward-pill{display:inline-flex;align-items:center;gap:.2rem;padding:.14rem .46rem;border-radius:999px;background:#e8f5ee;border:1px solid #bde0cc;color:#135d3b;font-size:.74rem;font-weight:750;white-space:nowrap;width:fit-content}
+.registry-tole{display:block;margin-top:.18rem;font-size:.76rem;color:#4f6359;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.registry-phone-link{display:inline-flex;align-items:center;gap:.22rem;padding:.16rem .38rem;border-radius:8px;background:#f2f8f4;border:1px solid #d2e6da;color:#145838;font-size:.77rem;font-weight:650;font-variant-numeric:tabular-nums;text-decoration:none;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;transition:background-color .14s ease,border-color .14s ease}
+.registry-phone-link:hover{background:#e2f3ea;border-color:#96ceb0}
+.registry-phone-link svg{flex-shrink:0;color:#16794b}
+.registry-license-pill{display:inline-block;padding:.15rem .45rem;border-radius:7px;background:#f3f6f8;border:1px solid #d4dfe6;color:#274459;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.74rem;font-weight:650;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.registry-empty{color:#91a299;font-size:.82rem}
+.registry-animals-td{padding:.44rem .55rem!important}
+.registry-animals-box{display:grid;gap:.3rem;min-width:0}
+.registry-species-row{display:flex;flex-wrap:wrap;gap:.24rem;align-items:center}
+.registry-species-pill{display:inline-flex;align-items:center;gap:.22rem;padding:.12rem .46rem;border-radius:999px;font-size:.73rem;font-weight:700;line-height:1.25;border:1px solid transparent;white-space:nowrap}
+.registry-species-pill b{font-weight:800}
+.registry-species-pill.sp-cow{background:#fef6e4;border-color:#f0d494;color:#8a5308}
+.registry-species-pill.sp-buffalo{background:#edf3fa;border-color:#c3d6ec;color:#1e4675}
+.registry-species-pill.sp-goat{background:#eaf7ef;border-color:#b8dfc6;color:#145e3a}
+.registry-species-pill.sp-other{background:#fdf1ec;border-color:#f0c9b8;color:#8f3b1b}
+.registry-animal-tags{display:flex;flex-wrap:wrap;gap:.22rem;max-height:52px;overflow-y:auto;padding:.24rem .3rem;border-radius:8px;background:#f6faf7;border:1px solid #dde9e2;scrollbar-width:thin;scrollbar-color:#b6d2c2 transparent}
+.registry-animal-tags::-webkit-scrollbar{width:5px}
+.registry-animal-tags::-webkit-scrollbar-thumb{background:#b6d2c2;border-radius:99px}
+.registry-tag-chip{display:inline-flex;align-items:center;padding:.08rem .34rem;border-radius:5px;background:#ffffff;border:1px solid #d5e3db;color:#274236;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.69rem;font-weight:650;line-height:1.3;white-space:nowrap}
+.admin-registry-table .status{white-space:nowrap;overflow-wrap:normal;padding:.18rem .52rem;font-size:.76rem}
+.registry-actions-td{text-align:right}
+.registry-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.26rem}
+.registry-btn{min-height:30px!important;height:30px;padding:.22rem .5rem!important;font-size:.76rem!important;border-radius:8px!important;gap:.26rem!important;white-space:nowrap}
+.registry-btn svg{flex-shrink:0}
+@media(max-width:1080px){
+ .admin-registry-table{table-layout:auto;min-width:820px}
+ .registry-animals-td{min-width:210px;max-width:260px}
+}
+
 /* Status pills */
 .status{display:inline-flex;align-items:center;border-radius:99px;padding:.2rem .66rem;font-size:.8rem;font-weight:700;border:1px solid transparent;line-height:1.3}
 .status.pending{background:#fff8e1;color:#92400e;border-color:#f6d98e}

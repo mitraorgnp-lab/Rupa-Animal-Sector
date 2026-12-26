@@ -1,5 +1,5 @@
 import React,{useState} from 'react'
-import {Users,UserCheck,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,UserX,Wallet,PhoneCall,History} from 'lucide-react'
+import {Users,UserCheck,Plus,UserPlus,FileSpreadsheet,Printer,MapPin,ShieldCheck,Smartphone,TriangleAlert,Pencil,Camera,CheckCircle,UserX,Wallet,PhoneCall,History,PawPrint} from 'lucide-react'
 import {useApp,displayName,id} from './store'
 import {Heading,Status,Modal,Empty} from './common'
 import {FarmerModal} from './FarmerModal'
@@ -25,7 +25,7 @@ import {MapPreview} from '../components/MapPreview'
 import {SharedSuperAdminPromote} from './SharedAdmin'
 import {TechnicianApplications} from './TechnicianApplications'
 import {FarmerApplications} from './FarmerApplications'
-import {buildFarmerAnimalHistory,livestockSpeciesBreakdown} from '../lib/farmerLivestock'
+import {buildFarmerAnimalHistory,livestockSpeciesBreakdown,totalLivestockHeadcount} from '../lib/farmerLivestock'
 import {FarmerAnimalHistoryModal} from './FarmerAnimalHistoryModal'
 import {TechnicianWorkHistoryModal} from './TechnicianWorkHistoryModal'
 import {ServicePhoto} from './ServicePhoto'
@@ -683,8 +683,16 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      </select>
     </div>
    </div>
-   <div className="table-scroll">
-    <table>
+   <div className="table-scroll registry-table-wrap">
+    <table className="admin-registry-table technicians-registry-table">
+     <colgroup>
+      <col style={{width:'20%'}}/>
+      <col style={{width:'14%'}}/>
+      <col style={{width:'14%'}}/>
+      <col style={{width:'19%'}}/>
+      <col style={{width:'11%'}}/>
+      <col style={{width:'22%'}}/>
+     </colgroup>
      <thead>
       <tr>
        <th>{t('name')}</th>
@@ -692,29 +700,29 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
        <th>{t('license')}</th>
        <th>{t('wards')}</th>
        <th>{t('status')}</th>
-       <th/>
+       <th className="registry-actions-head">{tr('कार्य','Actions')}</th>
       </tr>
      </thead>
      <tbody>
       {filteredTechnicians.map(u=><tr key={u.id}>
-       <td><div className="identity-cell"><ProfileAvatar role="technician" size={38}/><div>{displayName(u,lang)||tr('(नाम नलेखिएको)','(Unnamed technician)')}{u.email&&<small className="block">{u.email}</small>}</div></div></td>
-       <td>{u.phone||'—'}</td>
-       <td>{u.licenseNumber||t('licenseMissing')}</td>
-       <td>{u.wards.length===7?tr('सबै (१–७)','All (1–7)'):u.wards.join(', ')||'—'}</td>
-       <td>{!u.active?(u.wards.length?<span className="status rejected">{t('inactive')}</span>:<span className="status pending">{tr('स्वीकृति बाँकी','Pending approval')}</span>):<span className="status approved">{t('active')}</span>}</td>
-       <td>
-        <div className="inline-actions">
-         <button type="button" className="secondary compact" onClick={()=>setTechHistoryUser(u)}><History size={15}/> {tr('इतिहास','History')}{(techWorkCounts.get(u.id)||0)>0?` (${techWorkCounts.get(u.id)})`:''}</button>
-         <button className="secondary compact" onClick={()=>setUserModal(u)}><Pencil size={15}/> {t('edit')}</button>
+       <td className="registry-identity-td"><div className="identity-cell"><ProfileAvatar role="technician" size={34}/><div className="registry-name-col"><strong className="registry-name">{displayName(u,lang)||tr('(नाम नलेखिएको)','(Unnamed technician)')}</strong>{u.email&&<small className="registry-sub" title={u.email}>{u.email}</small>}</div></div></td>
+       <td>{u.phone?<a className="registry-phone-link" href={buildTelHref(u.phone)}><PhoneCall size={12}/><span>{u.phone}</span></a>:<span className="registry-empty">—</span>}</td>
+       <td>{u.licenseNumber?<span className="registry-license-pill">{u.licenseNumber}</span>:<span className="registry-empty">{t('licenseMissing')}</span>}</td>
+       <td className="registry-wrap-td">{u.wards.length===7?<span className="registry-ward-pill"><MapPin size={11}/> {tr('सबै (१–७)','All (1–7)')}</span>:u.wards.length?<div className="registry-ward-list">{u.wards.map(w=><span className="registry-ward-pill" key={w}>{tr(`वडा ${w}`,`W${w}`)}</span>)}</div>:<span className="registry-empty">—</span>}</td>
+       <td>{!u.active?(u.wards.length?<span className="status rejected">{t('inactive')}</span>:<span className="status pending">{tr('स्वीकृति बाँकी','Pending')}</span>):<span className="status approved">{t('active')}</span>}</td>
+       <td className="registry-actions-td">
+        <div className="registry-actions">
+         <button type="button" className="secondary compact registry-btn" onClick={()=>setTechHistoryUser(u)}><History size={14}/> <span>{tr('इतिहास','History')}{(techWorkCounts.get(u.id)||0)>0?` (${techWorkCounts.get(u.id)})`:''}</span></button>
+         <button className="secondary compact registry-btn" onClick={()=>setUserModal(u)}><Pencil size={14}/> <span>{t('edit')}</span></button>
          <button
           type="button"
-          className={u.active?'danger compact':'primary compact'}
+          className={(u.active?'danger':'primary')+' compact registry-btn'}
           disabled={togglingId===u.id}
           onClick={()=>setToggleAccount({user:u,nextActive:!u.active})}
          >
-          {u.active?<><UserX size={15}/> {t('deactivate')}</>:<><UserCheck size={15}/> {t('activate')}</>}
+          {u.active?<><UserX size={14}/> <span>{t('deactivate')}</span></>:<><UserCheck size={14}/> <span>{t('activate')}</span></>}
          </button>
-         {!shared&&<button className="danger compact" onClick={()=>setRemove(u)}>{t('remove')}</button>}
+         {!shared&&<button className="danger compact registry-btn" onClick={()=>setRemove(u)}>{t('remove')}</button>}
         </div>
        </td>
       </tr>)}
@@ -869,58 +877,92 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
 
   <FarmerApplications mode="admin"/>
 
-  <section className="panel">
-   <div className="row-between">
-    <h2><Users size={20}/> {tr('सबै दर्ता भएका किसानहरू','All registered farmers')} ({filteredFarmers.length})</h2>
+  <section className="panel registry-panel">
+   <div className="row-between registry-panel-head">
+    <h2><Users size={20}/> {tr('सबै दर्ता भएका किसानहरू','All registered farmers')} <span className="inline-count-pill">{filteredFarmers.length}</span></h2>
+    <div className="registry-summary-strip">
+     <span className="registry-stat-pill stat-active"><CheckCircle size={13}/> {tr('सक्रिय','Active')}: <b>{filteredFarmers.filter(f=>f.active).length}</b></span>
+     {filteredFarmers.some(f=>!f.active)&&<span className="registry-stat-pill stat-inactive"><UserX size={13}/> {tr('निष्क्रिय','Inactive')}: <b>{filteredFarmers.filter(f=>!f.active).length}</b></span>}
+     <span className="registry-stat-pill stat-animals"><PawPrint size={13}/> {tr('कुल पशु','Animals')}: <b>{filteredFarmers.reduce((sum,f)=>sum+totalLivestockHeadcount(f.farmerRecord),0)}</b></span>
+    </div>
    </div>
-   <div className="filter-grid">
+   <div className="filter-grid registry-filter-bar">
     <input placeholder={t('search')} value={search} onChange={e=>{setSearch(e.target.value);setIndex(0)}}/>
     {wards}
     <input placeholder={t('tole')} value={tole} onChange={e=>{setTole(e.target.value);setIndex(0)}}/>
    </div>
-   <div className="table-scroll">
-    <table>
+   <div className="table-scroll registry-table-wrap">
+    <table className="admin-registry-table farmers-registry-table">
+     <colgroup>
+      <col style={{width:'18%'}}/>
+      <col style={{width:'12%'}}/>
+      <col style={{width:'14%'}}/>
+      <col style={{width:'25%'}}/>
+      <col style={{width:'10%'}}/>
+      <col style={{width:'21%'}}/>
+     </colgroup>
      <thead>
       <tr>
        <th>{t('farmer')}</th>
-       <th>{t('ward')}</th>
-       <th>{t('tole')}</th>
+       <th>{tr('वडा / टोल','Ward / Tole')}</th>
        <th>{t('phone')}</th>
        <th>{t('animals')}</th>
        <th>{t('status')}</th>
-       <th/>
+       <th className="registry-actions-head">{tr('कार्य','Actions')}</th>
       </tr>
      </thead>
      <tbody>
-      {filteredFarmers.slice(index*20,index*20+20).map(f=><tr key={f.key}>
-       <td><div className="identity-cell"><ProfileAvatar role="farmer" size={38}/><div>{lang==='ne'?(f.nameNe||f.name):f.name}{f.email&&<small className="block">{f.email}</small>}</div></div></td>
-       <td>{f.ward??'—'}</td>
-       <td>{f.tole||'—'}</td>
-       <td>{f.phone||'—'}</td>
-       <td>{(()=>{
-        const breakdown=livestockSpeciesBreakdown(f.farmerRecord)
-        const countStr=breakdown.map(b=>`${b.species==='cow'?tr('गाई','Cow'):b.species==='buffalo'?tr('भैंसी','Buffalo'):b.species==='goat'?tr('बाख्रा','Goat'):tr('अन्य','Other')} ${b.count}`).join(', ')
-        const tagStr=f.animals.join(', ')
-        if(countStr&&tagStr)return `${countStr} (${tagStr})`
-        return countStr||tagStr||'—'
-       })()}</td>
-       <td><span className={'status '+(f.active?'approved':'rejected')}>{t(f.active?'active':'inactive')}</span></td>
-       <td>
-        <div className="inline-actions">
-         {f.farmerRecord&&<button type="button" className="secondary compact" onClick={()=>setFarmerHistory(f.farmerRecord!)}><History size={15}/> {tr('इतिहास','History')}{(farmerHistoryCounts.get(f.farmerRecord.id)||0)>0?` (${farmerHistoryCounts.get(f.farmerRecord.id)})`:''}</button>}
-         <button className="secondary compact" onClick={()=>setFarmerModal({farmer:f.farmerRecord,user:f.userRecord})}><Pencil size={15}/> {t('edit')}</button>
-         {f.userRecord&&<button
-          type="button"
-          className={f.userRecord.active?'danger compact':'primary compact'}
-          disabled={togglingId===f.userRecord.id}
-          onClick={()=>setToggleAccount({user:f.userRecord!,nextActive:!f.userRecord!.active})}
-         >
-          {f.userRecord.active?<><UserX size={15}/> {t('deactivate')}</>:<><UserCheck size={15}/> {t('activate')}</>}
-         </button>}
-         {!shared&&f.userRecord&&<button className="danger compact" onClick={()=>setRemove(f.userRecord!)}>{t('remove')}</button>}
-        </div>
-       </td>
-      </tr>)}
+      {filteredFarmers.slice(index*20,index*20+20).map(f=>{
+       const farmerLabel=(lang==='ne'?(f.nameNe||f.name):f.name)?.trim()
+       const breakdown=livestockSpeciesBreakdown(f.farmerRecord)
+       const historyCount=f.farmerRecord?(farmerHistoryCounts.get(f.farmerRecord.id)||0):0
+       return <tr key={f.key}>
+        <td className="registry-identity-td">
+         <div className="identity-cell">
+          <ProfileAvatar role="farmer" size={34}/>
+          <div className="registry-name-col">
+           <strong className={'registry-name'+(!farmerLabel?' is-unnamed':'')} title={farmerLabel||undefined}>{farmerLabel||tr('(नाम नलेखिएको)','(Unnamed)')}</strong>
+           {f.email&&<small className="registry-sub" title={f.email}>{f.email}</small>}
+          </div>
+         </div>
+        </td>
+        <td className="registry-location-td">
+         {f.ward!=null?<span className="registry-ward-pill"><MapPin size={11}/> {tr(`वडा ${f.ward}`,`Ward ${f.ward}`)}</span>:<span className="registry-empty">—</span>}
+         {f.tole&&<small className="registry-tole" title={f.tole}>{f.tole}</small>}
+        </td>
+        <td>
+         {f.phone?<a className="registry-phone-link" href={buildTelHref(f.phone)}><PhoneCall size={12}/><span>{f.phone}</span></a>:<span className="registry-empty">—</span>}
+        </td>
+        <td className="registry-animals-td">
+         {breakdown.length||f.animals.length?<div className="registry-animals-box">
+          {breakdown.length>0&&<div className="registry-species-row">
+           {breakdown.map(b=><span className={'registry-species-pill sp-'+b.species} key={b.species}>
+            {b.species==='cow'?tr('गाई','Cow'):b.species==='buffalo'?tr('भैंसी','Buffalo'):b.species==='goat'?tr('बाख्रा','Goat'):tr('अन्य','Other')} <b>{b.count}</b>
+           </span>)}
+          </div>}
+          {f.animals.length>0&&<div className="registry-animal-tags" title={f.animals.join(', ')}>
+           {f.animals.map(tag=><span className="registry-tag-chip" key={tag}>{tag}</span>)}
+          </div>}
+         </div>:<span className="registry-empty">—</span>}
+        </td>
+        <td><span className={'status '+(f.active?'approved':'rejected')}>{t(f.active?'active':'inactive')}</span></td>
+        <td className="registry-actions-td">
+         <div className="registry-actions">
+          {f.farmerRecord&&<button type="button" className="secondary compact registry-btn" onClick={()=>setFarmerHistory(f.farmerRecord!)}><History size={14}/> <span>{tr('इतिहास','History')}{historyCount>0?` (${historyCount})`:''}</span></button>}
+          <button className="secondary compact registry-btn" onClick={()=>setFarmerModal({farmer:f.farmerRecord,user:f.userRecord})}><Pencil size={14}/> <span>{t('edit')}</span></button>
+          {f.userRecord&&<button
+           type="button"
+           className={(f.userRecord.active?'danger':'primary')+' compact registry-btn'}
+           disabled={togglingId===f.userRecord.id}
+           onClick={()=>setToggleAccount({user:f.userRecord!,nextActive:!f.userRecord!.active})}
+          >
+           {f.userRecord.active?<><UserX size={14}/> <span>{t('deactivate')}</span></>:<><UserCheck size={14}/> <span>{t('activate')}</span></>}
+          </button>}
+          {!shared&&f.userRecord&&<button className="danger compact registry-btn" onClick={()=>setRemove(f.userRecord!)}>{t('remove')}</button>}
+         </div>
+        </td>
+       </tr>
+      })}
      </tbody>
     </table>
     {!filteredFarmers.length&&<Empty/>}
