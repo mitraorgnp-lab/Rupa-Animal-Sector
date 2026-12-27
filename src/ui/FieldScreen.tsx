@@ -6,6 +6,7 @@ import {shortWardLabel,wardLabel,type Farmer,type ServiceType} from '../data/rec
 import {rowsToCsvLines} from '../lib/bsExport'
 import {animalDisplayLabel,buildFarmerAnimalHistory,getWardFarmersForTechnician,livestockDisplayEntries,totalLivestockHeadcount} from '../lib/farmerLivestock'
 import {FarmerAnimalHistoryModal} from './FarmerAnimalHistoryModal'
+import {VoiceDictationControl} from './VoiceDictationControl'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {calculateSingleTechnicianBalance} from '../lib/payments'
 import {sanitizeSheetRows} from '../lib/spreadsheetSafe'
@@ -331,15 +332,23 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
      {l.status==='rejected'&&<>
       <p className="reason">{l.reason||tr('प्रशासनबाट अस्वीकृत — आवश्यक विवरण सुधार गरी पुनः पठाउनुहोस्।','Rejected by admin — update the required details and resubmit.')}</p>
       {resubmitId===l.id?<div className="tick-complete-area">
-       <label className="completion-note-field">
-        <span>{tr('सुधारिएको विवरण / टिपोट (अनिवार्य)','Updated details / technician note (required)')}</span>
+       <div className="completion-note-field">
+        <div className="note-field-head">
+         <label htmlFor={`field-resubmit-note-${l.id}`}>{tr('सुधारिएको विवरण / टिपोट (अनिवार्य)','Updated details / technician note (required)')}</label>
+         <VoiceDictationControl
+          lang={lang}
+          value={resubmitNote}
+          onChange={nextVal=>{setResubmitNote(nextVal);if(nextVal.trim()&&resubmitError)setResubmitError('')}}
+         />
+        </div>
         <textarea
+         id={`field-resubmit-note-${l.id}`}
          rows={2}
          value={resubmitNote}
          onChange={e=>{setResubmitNote(e.target.value);if(resubmitError)setResubmitError('')}}
          placeholder={tr('प्रशासनले मागेको आवश्यक विवरण वा सुधारिएको जानकारी लेख्नुहोस्','Enter the required correction, service details, or explanation')}
         />
-       </label>
+       </div>
        <div className="inline-actions">
         <button type="button" className="secondary compact" disabled={resubmitGpsBusy} onClick={()=>void captureResubmitGps()}>
          <MapPin size={15}/> {resubmitGpsBusy?tr('GPS लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ GPS लिनुहोस् (ऐच्छिक)','Capture fresh GPS (optional)')}

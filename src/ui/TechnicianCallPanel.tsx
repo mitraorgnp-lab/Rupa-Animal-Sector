@@ -4,6 +4,7 @@ import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Farmer,type Log
 import {estimateAiDates} from '../lib/aiDates'
 import {animalDisplayLabel,normalizeCustomAnimalName} from '../lib/farmerLivestock'
 import {FarmerAnimalHistoryModal} from './FarmerAnimalHistoryModal'
+import {VoiceDictationControl} from './VoiceDictationControl'
 import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 import {
@@ -304,16 +305,26 @@ export function FarmerCallPanel({farmerId,initialServiceType,initialAnimalSpecie
      </select>
     </label>
    </div>
-   <label className="farmer-extra-service-note">
-    <span>{tr('थप विवरण लेख्नुहोस् (ऐच्छिक)','Add extra service details (optional)')}</span>
+   <div className="farmer-extra-service-note">
+    <div className="note-field-head">
+     <label htmlFor={`farmer-extra-note-${farmerId}`}>{tr('थप विवरण लेख्नुहोस् (ऐच्छिक)','Add extra service details (optional)')}</label>
+     <VoiceDictationControl
+      lang={lang}
+      value={extraNote}
+      onChange={setExtraNote}
+      maxLength={1000}
+      disabled={submitting}
+     />
+    </div>
     <textarea
-     maxLength={300}
+     id={`farmer-extra-note-${farmerId}`}
+     maxLength={1000}
      rows={2}
      value={extraNote}
      onChange={e=>setExtraNote(e.target.value)}
      placeholder={tr('चाहनुहुन्छ भने थप समस्या वा विवरण यहाँ लेख्न सक्नुहुन्छ…','Type any extra symptoms or details here if you wish…')}
     />
-   </label>
+   </div>
    {error&&<p className="reason" role="alert"><ShieldAlert size={17}/> {error}</p>}
    <button className="primary full" type="submit" disabled={submitting}>
     <PhoneCall size={19}/> {submitting?tr('अनुरोध पठाउँदैछ…','Sending request…'):tr('विवरणसहित प्राविधिक बोलाउनुहोस्','Call technicians with details')}
@@ -1104,9 +1115,23 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
        </div>}
 
        {assignedToMe&&<div className="tick-complete-area">
-        <label className="completion-note-field">
-         <span>{tr('प्राविधिक टिपोट (अनिवार्य)','Technician note (required)')}</span>
+        <div className="completion-note-field">
+         <div className="note-field-head">
+          <label htmlFor={`tech-completion-note-${req.id}`}>{tr('प्राविधिक टिपोट (अनिवार्य)','Technician note (required)')}</label>
+          <VoiceDictationControl
+           lang={lang}
+           value={completionNotes[req.id]||''}
+           disabled={checkingId===req.id}
+           onChange={nextVal=>{
+            setCompletionNotes(prev=>({...prev,[req.id]:nextVal}))
+            if(nextVal.trim()&&noteErr){
+             setNoteErrors(prev=>{const copy={...prev};delete copy[req.id];return copy})
+            }
+           }}
+          />
+         </div>
          <textarea
+          id={`tech-completion-note-${req.id}`}
           rows={2}
           required
           value={completionNotes[req.id]||''}
@@ -1119,7 +1144,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
           }}
           placeholder={tr('गरिएको सेवा, औषधी/सिमेन विवरण वा कारण लेख्नुहोस्','Write service details, medicine/straw info, or remarks')}
          />
-        </label>
+        </div>
         {noteErr&&<p className="field-error" role="alert">{noteErr}</p>}
         <div className="inline-actions req-compact-actions full">
          <button
@@ -1169,15 +1194,23 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
         {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
         {rejected&&!req.adminReviewNote&&<p className="problem-note-line">{tr('कारण बिना अस्वीकृत — विवरण सुधार गरी पुनः पठाउनुहोस्।','Rejected without reason — update the details and re-request.')}</p>}
         {rejected&&(resubmitReqId===req.id?<div className="tick-complete-area">
-         <label className="completion-note-field">
-          <span>{tr('सुधारिएको विवरण / टिपोट (अनिवार्य)','Updated details / technician note (required)')}</span>
+         <div className="completion-note-field">
+          <div className="note-field-head">
+           <label htmlFor={`tech-resubmit-note-${req.id}`}>{tr('सुधारिएको विवरण / टिपोट (अनिवार्य)','Updated details / technician note (required)')}</label>
+           <VoiceDictationControl
+            lang={lang}
+            value={resubmitNote}
+            onChange={nextVal=>{setResubmitNote(nextVal);if(nextVal.trim()&&resubmitError)setResubmitError('')}}
+           />
+          </div>
           <textarea
+           id={`tech-resubmit-note-${req.id}`}
            rows={2}
            value={resubmitNote}
            onChange={e=>{setResubmitNote(e.target.value);if(resubmitError)setResubmitError('')}}
            placeholder={tr('प्रशासनले मागेको आवश्यक विवरण वा सुधारिएको जानकारी लेख्नुहोस्','Enter the required correction, service details, or explanation')}
           />
-         </label>
+         </div>
          <div className="inline-actions req-compact-actions">
           <button type="button" className="secondary compact" disabled={resubmitGpsBusy} onClick={()=>void captureResubmitGps()}>
            <MapPin size={14}/> {resubmitGpsBusy?tr('GPS लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ GPS (ऐच्छिक)','Fresh GPS (optional)')}
