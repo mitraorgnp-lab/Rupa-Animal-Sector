@@ -160,8 +160,8 @@ export function speechErrorMessage(code: string, lang: 'ne' | 'en', isManualStop
    )
   case 'language-not-supported':
    return tr(
-    'छानिएको भाषा यो ब्राउजरमा समर्थित छैन। Google Chrome प्रयोग गर्नुहोस् वा ने / EN बदल्नुहोस्।',
-    'Selected speech language is not supported in this browser. Try Google Chrome or switch ने / EN.'
+    'नेपाली बोली पहिचान यो ब्राउजरमा समर्थित छैन। कृपया Google Chrome प्रयोग गर्नुहोस्।',
+    'Nepali speech recognition is not supported in this browser. Please use Google Chrome.'
    )
   case 'aborted':
    if (isManualStop) return ''

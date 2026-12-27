@@ -44,7 +44,7 @@ export function VoiceDictationControl({
  const {online} = useApp()
  const tr = (ne: string, en: string) => (lang === 'ne' ? ne : en)
  const [supported] = useState<boolean>(() => isSpeechRecognitionSupported())
- const [locale, setLocale] = useState<SpeechLocale>(defaultLocale)
+ const locale = defaultLocale
  const [phase, setPhase] = useState<DictationPhase>('idle')
  const [audioHeard, setAudioHeard] = useState(false)
  const [interim, setInterim] = useState('')
@@ -342,8 +342,8 @@ export function VoiceDictationControl({
     if(activeStop === stopFnRef.current) activeStop = null
     if(!receivedTranscriptRef.current){
      setError(tr(
-      'कुनै बोली चिनिएन। माइक्रोफोन अन छ कि जाँच्नुहोस् वा ने/EN बदली पुनः प्रयास गर्नुहोस्।',
-      'No speech was captured. Check your active microphone or try switching ने / EN.'
+      'कुनै बोली चिनिएन। माइक्रोफोन अन छ कि जाँच्नुहोस् र पुनः प्रयास गर्नुहोस्।',
+      'No speech was captured. Check your active microphone and try again.'
      ))
     }
     return
@@ -457,33 +457,10 @@ export function VoiceDictationControl({
   })
  }
 
- const disableLocaleToggle = active || disabled || !supported
  const langLabel = locale === 'ne-NP' ? tr('नेपाली','Nepali') : tr('अङ्ग्रेजी','English')
 
  return <div ref={wrapRef} className="voice-stt-wrap">
   <div className="voice-stt-controls">
-   <div className="voice-lang-toggle" role="group" aria-label={tr('बोली भाषा','Speech language')}>
-    <button
-     type="button"
-     className={locale === 'ne-NP' ? 'active' : ''}
-     aria-pressed={locale === 'ne-NP'}
-     disabled={disableLocaleToggle}
-     onClick={() => setLocale('ne-NP')}
-     title={tr('नेपाली बोली (ne-NP)','Nepali speech (ne-NP)')}
-    >
-     ने
-    </button>
-    <button
-     type="button"
-     className={locale === 'en-US' ? 'active' : ''}
-     aria-pressed={locale === 'en-US'}
-     disabled={disableLocaleToggle}
-     onClick={() => setLocale('en-US')}
-     title={tr('अङ्ग्रेजी बोली (en-US)','English speech (en-US)')}
-    >
-     EN
-    </button>
-   </div>
    {!supported ? (
     <button
      type="button"
