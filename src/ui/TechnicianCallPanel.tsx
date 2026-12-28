@@ -1,10 +1,12 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {BellRing,Check,CircleCheck,CircleX,History,Lock,MapPin,PhoneCall,RotateCcw,ShieldAlert,ShieldBan,SquareCheck,TriangleAlert,UserCheck,UserRound} from 'lucide-react'
+import {BellRing,Camera,Check,CircleCheck,CircleX,History,Lock,MapPin,PhoneCall,RotateCcw,ShieldAlert,ShieldBan,SquareCheck,TriangleAlert,UserCheck,UserRound,X} from 'lucide-react'
 import {localDate,serviceTypes,wardLabel,type AnimalSpecies,type Farmer,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {animalDisplayLabel,normalizeCustomAnimalName} from '../lib/farmerLivestock'
 import {FarmerAnimalHistoryModal} from './FarmerAnimalHistoryModal'
 import {VoiceDictationControl} from './VoiceDictationControl'
+import {ServicePhoto} from './ServicePhoto'
+import {compressImage,estimateDataUrlBytes,formatPhotoSizeKb} from '../lib/imageCompress'
 import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
 import {
@@ -393,14 +395,54 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
  const [blockedAttempts,setBlockedAttempts]=useState<Record<string,SecurityBlockAttempt>>({})
  const [noteErrors,setNoteErrors]=useState<Record<string,string>>({})
  const [completionNotes,setCompletionNotes]=useState<Record<string,string>>({})
+ const [completionPhotos,setCompletionPhotos]=useState<Record<string,string>>({})
+ const [photoBusyId,setPhotoBusyId]=useState<string|null>(null)
+ const [photoErrors,setPhotoErrors]=useState<Record<string,string>>({})
  const [adminNotes,setAdminNotes]=useState<Record<string,string>>({})
  const [mapOverrides,setMapOverrides]=useState<Record<string,boolean>>({})
  const [historyTarget,setHistoryTarget]=useState<{farmer:Farmer;tag?:string}|null>(null)
  const [resubmitReqId,setResubmitReqId]=useState<string|null>(null)
  const [resubmitNote,setResubmitNote]=useState('')
+ const [resubmitPhoto,setResubmitPhoto]=useState('')
+ const [resubmitPhotoBusy,setResubmitPhotoBusy]=useState(false)
  const [resubmitPoint,setResubmitPoint]=useState<VerifiedGeoPoint|null>(null)
  const [resubmitGpsBusy,setResubmitGpsBusy]=useState(false)
  const [resubmitError,setResubmitError]=useState('')
+
+ async function handlePickCompletionPhoto(reqId:string,file:File){
+  setPhotoBusyId(reqId)
+  setPhotoErrors(prev=>{const next={...prev};delete next[reqId];return next})
+  try{
+   const compressed=await compressImage(file)
+   setCompletionPhotos(prev=>({...prev,[reqId]:compressed}))
+  }catch{
+   setPhotoErrors(prev=>({
+    ...prev,
+    [reqId]:tr(
+     'तस्बिर कम्प्रेस गर्न सकिएन। कृपया स्पष्ट र सानो आकारको अर्को तस्बिर लिनुहोस्।',
+     'Could not compress photo. Please retake a clearer photo.'
+    )
+   }))
+  }finally{
+   setPhotoBusyId(null)
+  }
+ }
+
+ async function handlePickResubmitPhoto(file:File){
+  setResubmitPhotoBusy(true)
+  setResubmitError('')
+  try{
+   const compressed=await compressImage(file)
+   setResubmitPhoto(compressed)
+  }catch{
+   setResubmitError(tr(
+    'तस्बिर कम्प्रेस गर्न सकिएन। कृपया अर्को स्पष्ट तस्बिर लिनुहोस्।',
+    'Could not compress photo. Please try another clearer photo.'
+   ))
+  }finally{
+   setResubmitPhotoBusy(false)
+  }
+ }
 
  async function captureResubmitGps(){
   if(resubmitGpsBusy)return
@@ -425,8 +467,10 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    return
   }
   const nowIso=new Date().toISOString()
+  const nextPhoto=resubmitPhoto.trim()||req.completionPhoto||''
   const result=resubmitRejectedRequest(req,activeUserId,resubmitPoint,nowIso,{
    problemNote:trimmed,
+   ...(nextPhoto?{completionPhoto:nextPhoto}:{}),
    ...(resubmitPoint?{integrity:resubmitPoint.integrity}:{}),
    priorCompletions:state.technicianRequests||[]
   })
@@ -448,6 +492,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       resubmittedAt:nowIso,
       reason:'',
       notes:trimmed,
+      ...(nextPhoto?{photo:nextPhoto}:{}),
       ...(l.locationVerification?{locationVerification:{...l.locationVerification,problemNote:trimmed}}:{}),
       ...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})
      }
@@ -456,6 +501,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   broadcastWorkspaceUpdate('state')
   setResubmitReqId(null)
   setResubmitNote('')
+  setResubmitPhoto('')
   setResubmitPoint(null)
   setResubmitError('')
   notify(tr('अनुरोध पुनः समीक्षाको लागि प्रशासनमा पठाइयो।','Re-submitted for admin review.'))
@@ -596,14 +642,30 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
  async function handleComplete(req:TechnicianRequest){
   if(checkingId||mode!=='technician')return
   const note=(completionNotes[req.id]||'').trim()
+  const photo=(completionPhotos[req.id]||'').trim()
+  let hasValidationError=false
   if(!note){
    setNoteErrors(prev=>({
     ...prev,
     [req.id]:tr('सम्पन्न चिन्ह लगाउनुअघि अनिवार्य टिपोट लेख्नुहोस्।','Please write a technician note before marking completed.')
    }))
-   return
+   hasValidationError=true
+  }else{
+   setNoteErrors(prev=>{const next={...prev};delete next[req.id];return next})
   }
-  setNoteErrors(prev=>{const next={...prev};delete next[req.id];return next})
+  if(!photo){
+   setPhotoErrors(prev=>({
+    ...prev,
+    [req.id]:tr(
+     'सम्पन्न चिन्ह लगाउनुअघि किसान, नागरिकता र पशुसँगै देखिने १ वटा तस्बिर अनिवार्य रूपमा लिनुहोस्।',
+     'Please capture 1 combined photo showing the farmer, citizenship, and treated animal before marking completed.'
+    )
+   }))
+   hasValidationError=true
+  }else{
+   setPhotoErrors(prev=>{const next={...prev};delete next[req.id];return next})
+  }
+  if(hasValidationError)return
 
   setCheckingId(req.id)
   const captured=await captureCurrentLocation()
@@ -619,12 +681,14 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   const nowIso=new Date().toISOString()
   const logId=req.linkedLogId||id()
 
-  // Fixed +-100 m auto-approval range; technician note is compulsory for EVERY completion.
+  // Fixed +-100 m auto-approval range; technician note + 1 combined proof photo are compulsory.
   const result=completeTechnicianRequest(req,activeUserId,point,nowIso,{
    permittedRadiusMeters:DEFAULT_HOUSE_AREA_RADIUS_METERS,
    linkedLogId:logId,
    allowProblemOverride:true,
    problemNote:note,
+   completionPhoto:photo,
+   requireCompletionPhoto:true,
    integrity:point?.integrity,
    priorCompletions:state.technicianRequests||[],
    requireAndroidApp
@@ -635,6 +699,16 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
     setNoteErrors(prev=>({
      ...prev,
      [req.id]:tr('सम्पन्न चिन्ह लगाउनुअघि अनिवार्य टिपोट लेख्नुहोस्।','Please write a technician note before marking completed.')
+    }))
+    return
+   }
+   if(result.reason==='missing_completion_photo'){
+    setPhotoErrors(prev=>({
+     ...prev,
+     [req.id]:tr(
+      'सम्पन्न चिन्ह लगाउनुअघि किसान, नागरिकता र पशुसँगै देखिने १ वटा तस्बिर अनिवार्य रूपमा लिनुहोस्।',
+      'Please capture 1 combined photo showing the farmer, citizenship, and treated animal before marking completed.'
+     )
     }))
     return
    }
@@ -688,7 +762,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    lng:completedReq.completionLocation?.lng??null,
    accuracy:completedReq.completionLocation?.accuracy??null,
    checkedOutAt:completedReq.completedAt,
-   photo:null,
+   photo:completedReq.completionPhoto||photo||null,
    status:isApproved?'approved':'pending',
    reason:'',
    rate:state.rates[req.serviceType]??0,
@@ -715,7 +789,9 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   broadcastWorkspaceUpdate('state')
   setBlockedAttempts(prev=>{const next={...prev};delete next[req.id];return next})
   setNoteErrors(prev=>{const next={...prev};delete next[req.id];return next})
+  setPhotoErrors(prev=>{const next={...prev};delete next[req.id];return next})
   setCompletionNotes(prev=>{const next={...prev};delete next[req.id];return next})
+  setCompletionPhotos(prev=>{const next={...prev};delete next[req.id];return next})
   setTechTab('history')
 
   notify(locationVerified
@@ -1146,12 +1222,54 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
          />
         </div>
         {noteErr&&<p className="field-error" role="alert">{noteErr}</p>}
+        {(()=>{
+         const attachedPhoto=completionPhotos[req.id]||''
+         const photoErr=photoErrors[req.id]||''
+         const busyPhoto=photoBusyId===req.id
+         const sizeBytes=attachedPhoto?estimateDataUrlBytes(attachedPhoto):0
+         return <div className="completion-photo-box">
+          <div className="completion-photo-head">
+           <strong><Camera size={15}/> {tr('प्रमाण तस्बिर (अनिवार्य)','Proof photo (required)')}</strong>
+           {attachedPhoto&&<span className="photo-size-pill">{formatPhotoSizeKb(sizeBytes)} · WebP</span>}
+          </div>
+          <p className="completion-photo-hint">
+           {tr(
+            'किसान, नागरिकता र उपचार गरिएको पशुसँगै स्पष्ट देखिने १ वटा तस्बिर लिनुहोस्। (स्टोरेज बचाउन स्वतः कम्प्रेस हुन्छ)',
+            'Take 1 combined photo with the farmer, their citizenship, and the treated animal. (Auto-compressed to save storage)'
+           )}
+          </p>
+          <div className="inline-actions req-compact-actions" style={{margin:0}}>
+           <label className="secondary compact file-button">
+            <Camera size={14}/> {busyPhoto?tr('कम्प्रेस हुँदैछ…','Compressing…'):attachedPhoto?tr('तस्बिर बदल्नुहोस्','Retake photo'):tr('तस्बिर लिनुहोस्','Take / upload photo')}
+            <input
+             type="file"
+             accept="image/*"
+             capture="environment"
+             disabled={busyPhoto||checkingId===req.id}
+             onChange={e=>{const f=e.target.files?.[0];if(f)void handlePickCompletionPhoto(req.id,f);e.target.value=''}}
+            />
+           </label>
+           {attachedPhoto&&<button
+            type="button"
+            className="text-button"
+            style={{marginLeft:0,display:'inline-flex',alignItems:'center',gap:'.2rem'}}
+            onClick={()=>setCompletionPhotos(prev=>{const next={...prev};delete next[req.id];return next})}
+           >
+            <X size={13}/> {tr('हटाउनुहोस्','Remove')}
+           </button>}
+          </div>
+          {attachedPhoto&&<div className="completion-photo-preview">
+           <ServicePhoto value={attachedPhoto}/>
+          </div>}
+          {photoErr&&<p className="field-error" role="alert" style={{margin:0}}>{photoErr}</p>}
+         </div>
+        })()}
         <div className="inline-actions req-compact-actions full">
          <button
           type="button"
           className="primary"
           style={{flex:1}}
-          disabled={checkingId===req.id}
+          disabled={checkingId===req.id||photoBusyId===req.id}
           onClick={()=>void handleComplete(req)}
          >
           <SquareCheck size={18}/>
@@ -1211,6 +1329,35 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
            placeholder={tr('प्रशासनले मागेको आवश्यक विवरण वा सुधारिएको जानकारी लेख्नुहोस्','Enter the required correction, service details, or explanation')}
           />
          </div>
+         <div className="completion-photo-box">
+          <div className="completion-photo-head">
+           <strong><Camera size={14}/> {tr('प्रमाण तस्बिर (किसान, नागरिकता र पशु)','Proof photo (farmer, citizenship & animal)')}</strong>
+           {(resubmitPhoto||req.completionPhoto)&&resubmitPhoto.startsWith('data:image/')&&<span className="photo-size-pill">{formatPhotoSizeKb(estimateDataUrlBytes(resubmitPhoto))} · WebP</span>}
+          </div>
+          <div className="inline-actions req-compact-actions" style={{margin:0}}>
+           <label className="secondary compact file-button">
+            <Camera size={14}/> {resubmitPhotoBusy?tr('कम्प्रेस हुँदैछ…','Compressing…'):(resubmitPhoto||req.completionPhoto)?tr('नयाँ तस्बिर लिनुहोस्','Retake photo'):tr('तस्बिर थप्नुहोस्','Add proof photo')}
+            <input
+             type="file"
+             accept="image/*"
+             capture="environment"
+             disabled={resubmitPhotoBusy}
+             onChange={e=>{const f=e.target.files?.[0];if(f)void handlePickResubmitPhoto(f);e.target.value=''}}
+            />
+           </label>
+           {resubmitPhoto&&<button
+            type="button"
+            className="text-button"
+            style={{marginLeft:0,display:'inline-flex',alignItems:'center',gap:'.2rem'}}
+            onClick={()=>setResubmitPhoto('')}
+           >
+            <X size={13}/> {tr('रद्द','Clear')}
+           </button>}
+          </div>
+          {(resubmitPhoto||req.completionPhoto)&&<div className="completion-photo-preview">
+           <ServicePhoto value={resubmitPhoto||req.completionPhoto!}/>
+          </div>}
+         </div>
          <div className="inline-actions req-compact-actions">
           <button type="button" className="secondary compact" disabled={resubmitGpsBusy} onClick={()=>void captureResubmitGps()}>
            <MapPin size={14}/> {resubmitGpsBusy?tr('GPS लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ GPS (ऐच्छिक)','Fresh GPS (optional)')}
@@ -1218,15 +1365,15 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
          </div>
          {resubmitError&&<p className="field-error" role="alert">{resubmitError}</p>}
          <div className="inline-actions req-compact-actions">
-          <button type="button" className="primary compact" onClick={()=>handleResubmitRequest(req)}>
+          <button type="button" className="primary compact" disabled={resubmitPhotoBusy} onClick={()=>handleResubmitRequest(req)}>
            <RotateCcw size={15}/> {tr('पुनः समीक्षाको लागि पठाउनुहोस्','Resubmit for admin review')}
           </button>
-          <button type="button" className="secondary compact" onClick={()=>{setResubmitReqId(null);setResubmitError('')}}>
+          <button type="button" className="secondary compact" onClick={()=>{setResubmitReqId(null);setResubmitPhoto('');setResubmitError('')}}>
            {t('cancel')}
           </button>
          </div>
         </div>:<div className="inline-actions req-compact-actions">
-         <button type="button" className="primary compact" onClick={()=>{setResubmitReqId(req.id);setResubmitNote(req.completionProblemNote||'');setResubmitPoint(null);setResubmitError('')}}>
+         <button type="button" className="primary compact" onClick={()=>{setResubmitReqId(req.id);setResubmitNote(req.completionProblemNote||'');setResubmitPhoto('');setResubmitPoint(null);setResubmitError('')}}>
           <RotateCcw size={15}/> {tr('सुधार गरी पुनः पठाउनुहोस्','Update & re-request')}
          </button>
         </div>)}

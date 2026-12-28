@@ -42,7 +42,8 @@ alter table public.technician_requests
  add column if not exists previous_rejection_reason text,
  add column if not exists previous_completion_note text,
  add column if not exists resubmitted_at timestamptz,
- add column if not exists earned_amount_npr numeric(12,2);
+ add column if not exists earned_amount_npr numeric(12,2),
+ add column if not exists completion_photo_url text;
 
 create index if not exists technician_requests_accepted_by_idx
  on public.technician_requests(accepted_by)

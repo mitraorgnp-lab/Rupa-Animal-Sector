@@ -330,3 +330,53 @@ test('reviewCompletedRequest and updateApprovedRequestEarning persist custom ear
  assert.deepEqual(updateApprovedRequestEarning(base,'admin-1',300,'2026-12-20T11:00:00Z'),{ok:false,reason:'not_approved'})
  assert.deepEqual(updateApprovedRequestEarning(approved.request,'admin-1',-10,'2026-12-20T11:00:00Z'),{ok:false,reason:'invalid_amount'})
 })
+
+test('completeTechnicianRequest enforces combined proof photo when required and resubmitRejectedRequest preserves or replaces it',()=>{
+ const req={
+  id:'req-photo-1',farmerId:'f1',requestedByUserId:'u-farmer',serviceType:'treatment',notes:'Fever',
+  requestedDate:'2026-12-28',requestedAt:'2026-12-28T08:00:00Z',
+  applicantLocation:farmerHouse,permittedRadiusMeters:100,
+  status:'accepted',acceptedByUserId:'tech-1',acceptedAt:'2026-12-28T08:05:00Z'
+ }
+
+ const missing=completeTechnicianRequest(req,'tech-1',within100m,'2026-12-28T09:00:00Z',{
+  problemNote:'Treated cow',
+  requireCompletionPhoto:true
+ })
+ assert.equal(missing.ok,false)
+ assert.equal(missing.reason,'missing_completion_photo')
+
+ const firstPhoto='data:image/webp;base64,YWJj'
+ const completed=completeTechnicianRequest(req,'tech-1',within100m,'2026-12-28T09:00:00Z',{
+  problemNote:'Treated cow with farmer and citizenship visible',
+  completionPhoto:firstPhoto,
+  requireCompletionPhoto:true
+ })
+ assert.equal(completed.ok,true)
+ if(!completed.ok)return
+ assert.equal(completed.request.completionPhoto,firstPhoto)
+
+ const rejected=reviewCompletedRequest(completed.request,'admin-1','rejected','Photo blurry','2026-12-28T09:30:00Z')
+ assert.equal(rejected.ok,true)
+ if(!rejected.ok)return
+
+ // Resubmitting without a new photo keeps the existing photo.
+ const kept=resubmitRejectedRequest(rejected.request,'tech-1',null,'2026-12-28T10:00:00Z',{
+  problemNote:'Added medicine dosage details'
+ })
+ assert.equal(kept.ok,true)
+ if(kept.ok){
+  assert.equal(kept.request.completionPhoto,firstPhoto)
+ }
+
+ // Resubmitting with a replacement photo updates it cleanly.
+ const secondPhoto='data:image/webp;base64,ZGVm'
+ const replaced=resubmitRejectedRequest(rejected.request,'tech-1',null,'2026-12-28T10:05:00Z',{
+  problemNote:'Retook clearer combined photo',
+  completionPhoto:secondPhoto
+ })
+ assert.equal(replaced.ok,true)
+ if(replaced.ok){
+  assert.equal(replaced.request.completionPhoto,secondPhoto)
+ }
+})

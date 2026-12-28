@@ -55,6 +55,7 @@ export interface TechnicianRequest {
  previousCompletionNote?:string
  resubmittedAt?:string
  earnedAmountNpr?:number|null
+ completionPhoto?:string|null
  linkedLogId?:string
 }
 
@@ -99,6 +100,7 @@ export type CompleteRequestFailureReason=
  |'not_rejected'
  |'assigned_to_other'
  |'missing_problem_note'
+ |'missing_completion_photo'
  |'mock_location_detected'
  |'android_app_required'
  |LocationCheckReason
@@ -282,6 +284,8 @@ export function completeTechnicianRequest(
   allowProblemOverride?:boolean
   submitPendingWhenOutOfRange?:boolean
   problemNote?:string
+  completionPhoto?:string|null
+  requireCompletionPhoto?:boolean
   integrity?:LocationIntegrity
   priorCompletions?:PriorCompletionSample[]
   requireAndroidApp?:boolean
@@ -333,6 +337,11 @@ export function completeTechnicianRequest(
   return {ok:false,reason:'missing_problem_note',check,integrity:enrichedIntegrity}
  }
 
+ const completionPhoto=(options?.completionPhoto||'').trim()
+ if(options?.requireCompletionPhoto&&!completionPhoto){
+  return {ok:false,reason:'missing_completion_photo',check,integrity:enrichedIntegrity}
+ }
+
  // Within permitted range (+-100 m) -> mark location verified, keep pending for Admin earning entry & review.
  if(check.allowed&&cleanPoint&&check.distanceMeters!==null){
   const updated:TechnicianRequest={
@@ -349,6 +358,7 @@ export function completeTechnicianRequest(
    completionProblemNote:note,
    approvalStatus:'pending',
    autoApproved:false,
+   ...(completionPhoto?{completionPhoto}:{}),
    ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
    ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
   }
@@ -375,6 +385,7 @@ export function completeTechnicianRequest(
   completionProblemNote:note,
   approvalStatus:'pending',
   autoApproved:false,
+  ...(completionPhoto?{completionPhoto}:{}),
   ...(enrichedIntegrity?{completionIntegrity:enrichedIntegrity}:{}),
   ...(options?.linkedLogId?{linkedLogId:options.linkedLogId}:{})
  }
@@ -437,6 +448,7 @@ export function resubmitRejectedRequest(
  submittedAt:string,
  options:{
   problemNote:string
+  completionPhoto?:string|null
   integrity?:LocationIntegrity
   priorCompletions?:PriorCompletionSample[]
  }
@@ -481,6 +493,7 @@ export function resubmitRejectedRequest(
  const {adminReviewedByUserId:_by,adminReviewedAt:_at,...rest}=request
  const previousRejectionReason=(request.adminReviewNote||'').trim()||request.previousRejectionReason
  const previousCompletionNote=(request.completionProblemNote||'').trim()||request.previousCompletionNote
+ const nextPhoto=(options.completionPhoto||'').trim()||request.completionPhoto||''
  return {
   ok:true,
   check,
@@ -497,6 +510,7 @@ export function resubmitRejectedRequest(
    approvalStatus:'pending',
    autoApproved:false,
    adminReviewNote:'',
+   ...(nextPhoto?{completionPhoto:nextPhoto}:{}),
    ...(previousRejectionReason?{previousRejectionReason}:{}),
    ...(previousCompletionNote?{previousCompletionNote}:{}),
    resubmittedAt:submittedAt,

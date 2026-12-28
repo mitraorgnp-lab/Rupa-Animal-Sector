@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react'
-import {CalendarDays,ClipboardList,MapPin,PhoneCall,Search,ShieldCheck,TriangleAlert,UserCheck} from 'lucide-react'
+import {CalendarDays,Camera,ClipboardList,MapPin,PhoneCall,Search,ShieldCheck,TriangleAlert,UserCheck} from 'lucide-react'
 import {serviceTypes,wardLabel,type Log,type ServiceType,type User} from '../data/records'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {calculateSingleTechnicianBalance} from '../lib/payments'
@@ -194,6 +194,7 @@ export function TechnicianWorkHistoryModal({
           ?<small className="os-badge os-native"><ShieldCheck size={12}/>{tr('प्रमाणित','Verified')}</small>
           :<small className="flagged-pill"><TriangleAlert size={12}/>{tr('स्थान फरक','Flagged')}</small>)
         :(!log.historical&&log.lat!==null&&log.lng!==null?<small className="os-badge os-web"><MapPin size={12}/>GPS</small>:null)}
+       {log.photo&&<small className="os-badge os-native"><Camera size={12}/>{tr('तस्बिर','Photo')}</small>}
       </div>
       {log.status==='approved'&&!log.historical&&typeof log.rate==='number'&&Number.isFinite(log.rate)&&<span className="log-earning-badge">{tr('कमाई','Earning')}: रु. {log.rate.toFixed(2)}</span>}
       {detailPairs.length>0&&<dl className="history-detail-grid">

@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react'
-import {CalendarDays,Clock,Download,FileSpreadsheet,History,LogOut,MapPin,PhoneCall,RotateCcw,Search,UserPlus,Users,Wallet,X} from 'lucide-react'
+import {CalendarDays,Camera,Clock,Download,FileSpreadsheet,History,LogOut,MapPin,PhoneCall,RotateCcw,Search,UserPlus,Users,Wallet,X} from 'lucide-react'
 import {useApp,displayName} from './store'
 import {Heading,Status,Empty} from './common'
 import {shortWardLabel,wardLabel,type Farmer,type ServiceType} from '../data/records'
@@ -7,6 +7,8 @@ import {rowsToCsvLines} from '../lib/bsExport'
 import {animalDisplayLabel,buildFarmerAnimalHistory,getWardFarmersForTechnician,livestockDisplayEntries,totalLivestockHeadcount} from '../lib/farmerLivestock'
 import {FarmerAnimalHistoryModal} from './FarmerAnimalHistoryModal'
 import {VoiceDictationControl} from './VoiceDictationControl'
+import {ServicePhoto} from './ServicePhoto'
+import {compressImage,estimateDataUrlBytes,formatPhotoSizeKb} from '../lib/imageCompress'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {calculateSingleTechnicianBalance} from '../lib/payments'
 import {sanitizeSheetRows} from '../lib/spreadsheetSafe'
@@ -49,6 +51,8 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
  const [historyModal,setHistoryModal]=useState<{farmer:Farmer;tag?:string}|null>(null)
  const [resubmitId,setResubmitId]=useState<string|null>(null)
  const [resubmitNote,setResubmitNote]=useState('')
+ const [resubmitPhoto,setResubmitPhoto]=useState('')
+ const [resubmitPhotoBusy,setResubmitPhotoBusy]=useState(false)
  const [resubmitPoint,setResubmitPoint]=useState<VerifiedGeoPoint|null>(null)
  const [resubmitGpsBusy,setResubmitGpsBusy]=useState(false)
  const [resubmitError,setResubmitError]=useState('')
@@ -57,8 +61,24 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
   const matchedReq=log.requestId?(state.technicianRequests||[]).find(r=>r.id===log.requestId):undefined
   setResubmitId(log.id)
   setResubmitNote(matchedReq?.completionProblemNote||log.notes||'')
+  setResubmitPhoto('')
   setResubmitPoint(null)
   setResubmitError('')
+ }
+
+ async function handlePickResubmitPhoto(file:File){
+  setResubmitPhotoBusy(true)
+  setResubmitError('')
+  try{
+   setResubmitPhoto(await compressImage(file))
+  }catch{
+   setResubmitError(tr(
+    'तस्बिर कम्प्रेस गर्न सकिएन। कृपया अर्को स्पष्ट तस्बिर लिनुहोस्।',
+    'Could not compress photo. Please try another clearer photo.'
+   ))
+  }finally{
+   setResubmitPhotoBusy(false)
+  }
  }
 
  async function captureResubmitGps(){
@@ -86,8 +106,10 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
   const nowIso=new Date().toISOString()
   const matchedReq=log.requestId?(state.technicianRequests||[]).find(r=>r.id===log.requestId):undefined
   if(matchedReq){
+   const nextPhoto=resubmitPhoto.trim()||matchedReq.completionPhoto||log.photo||''
    const result=resubmitRejectedRequest(matchedReq,activeUserId,resubmitPoint,nowIso,{
     problemNote:trimmed,
+    ...(nextPhoto?{completionPhoto:nextPhoto}:{}),
     ...(resubmitPoint?{integrity:resubmitPoint.integrity}:{}),
     priorCompletions:state.technicianRequests||[]
    })
@@ -109,12 +131,14 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
        resubmittedAt:nowIso,
        reason:'',
        notes:trimmed,
+       ...(nextPhoto?{photo:nextPhoto}:{}),
        ...(item.locationVerification?{locationVerification:{...item.locationVerification,problemNote:trimmed}}:{}),
        ...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})
       }
      :item)
    }))
   }else{
+   const nextPhoto=resubmitPhoto.trim()||log.photo||''
    setState(s=>({
     ...s,
     logs:s.logs.map(item=>item.id===log.id
@@ -126,6 +150,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
        resubmittedAt:nowIso,
        reason:'',
        notes:trimmed,
+       ...(nextPhoto?{photo:nextPhoto}:{}),
        ...(item.locationVerification?{locationVerification:{...item.locationVerification,problemNote:trimmed}}:{}),
        ...(resubmitPoint?{lat:resubmitPoint.lat,lng:resubmitPoint.lng,accuracy:resubmitPoint.accuracy,checkedOutAt:nowIso}:{})
       }
@@ -135,6 +160,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
   broadcastWorkspaceUpdate('state')
   setResubmitId(null)
   setResubmitNote('')
+  setResubmitPhoto('')
   setResubmitPoint(null)
   setResubmitError('')
   notify(tr('अनुरोध पुनः समीक्षाको लागि प्रशासनमा पठाइयो।','Re-submitted for admin review.'))
@@ -349,6 +375,35 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
          placeholder={tr('प्रशासनले मागेको आवश्यक विवरण वा सुधारिएको जानकारी लेख्नुहोस्','Enter the required correction, service details, or explanation')}
         />
        </div>
+       <div className="completion-photo-box">
+        <div className="completion-photo-head">
+         <strong><Camera size={14}/> {tr('प्रमाण तस्बिर (किसान, नागरिकता र पशु)','Proof photo (farmer, citizenship & animal)')}</strong>
+         {resubmitPhoto.startsWith('data:image/')&&<span className="photo-size-pill">{formatPhotoSizeKb(estimateDataUrlBytes(resubmitPhoto))} · WebP</span>}
+        </div>
+        <div className="inline-actions" style={{margin:0}}>
+         <label className="secondary compact file-button">
+          <Camera size={14}/> {resubmitPhotoBusy?tr('कम्प्रेस हुँदैछ…','Compressing…'):(resubmitPhoto||l.photo)?tr('नयाँ तस्बिर लिनुहोस्','Retake photo'):tr('तस्बिर थप्नुहोस्','Add proof photo')}
+          <input
+           type="file"
+           accept="image/*"
+           capture="environment"
+           disabled={resubmitPhotoBusy}
+           onChange={e=>{const f=e.target.files?.[0];if(f)void handlePickResubmitPhoto(f);e.target.value=''}}
+          />
+         </label>
+         {resubmitPhoto&&<button
+          type="button"
+          className="text-button"
+          style={{marginLeft:0,display:'inline-flex',alignItems:'center',gap:'.2rem'}}
+          onClick={()=>setResubmitPhoto('')}
+         >
+          <X size={13}/> {tr('रद्द','Clear')}
+         </button>}
+        </div>
+        {(resubmitPhoto||l.photo)&&<div className="completion-photo-preview">
+         <ServicePhoto value={resubmitPhoto||l.photo!}/>
+        </div>}
+       </div>
        <div className="inline-actions">
         <button type="button" className="secondary compact" disabled={resubmitGpsBusy} onClick={()=>void captureResubmitGps()}>
          <MapPin size={15}/> {resubmitGpsBusy?tr('GPS लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ GPS लिनुहोस् (ऐच्छिक)','Capture fresh GPS (optional)')}
@@ -356,10 +411,10 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
        </div>
        {resubmitError&&<p className="field-error" role="alert">{resubmitError}</p>}
        <div className="inline-actions">
-        <button type="button" className="primary compact" onClick={()=>submitResubmit(l)}>
+        <button type="button" className="primary compact" disabled={resubmitPhotoBusy} onClick={()=>submitResubmit(l)}>
          <RotateCcw size={15}/> {tr('पुनः समीक्षाको लागि पठाउनुहोस्','Resubmit for admin review')}
         </button>
-        <button type="button" className="secondary compact" onClick={()=>{setResubmitId(null);setResubmitError('')}}>
+        <button type="button" className="secondary compact" onClick={()=>{setResubmitId(null);setResubmitPhoto('');setResubmitError('')}}>
          {t('cancel')}
         </button>
        </div>

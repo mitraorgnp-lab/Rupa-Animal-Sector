@@ -16,7 +16,24 @@ alter table public.technician_requests
  add column if not exists previous_rejection_reason text,
  add column if not exists previous_completion_note text,
  add column if not exists resubmitted_at timestamptz,
- add column if not exists earned_amount_npr numeric(12,2);
+ add column if not exists earned_amount_npr numeric(12,2),
+ add column if not exists completion_photo_url text;
+
+-- Allow active admins & scoped technicians to read private proof photos attached to either service_logs or technician_requests.
+create or replace function public.can_read_service_photo(object_name text) returns boolean
+ language sql stable security definer set search_path='' as $$
+ select exists(
+  select 1 from public.service_logs l join public.profiles p on p.id=auth.uid() and p.is_active
+  join public.farmers f on f.id=l.farmer_id
+  where l.photo_url=object_name and (public.current_user_role()='admin' or
+    (p.role='technician' and l.technician_id=p.id and f.ward_no=any(p.assigned_wards)))
+ ) or exists(
+  select 1 from public.technician_requests c join public.profiles p on p.id=auth.uid() and p.is_active
+  join public.farmers f on f.id=c.farmer_id
+  where c.completion_photo_url=object_name and (public.current_user_role()='admin' or
+    (p.role='technician' and (c.completed_by=p.id or c.accepted_by=p.id or f.ward_no=any(p.assigned_wards))))
+ )
+$$;
 
 -- 2. Pending farmer self-registration applications table
 create table if not exists rupa_private.farmer_applications (
@@ -458,6 +475,7 @@ begin
     'previousCompletionNote',case when me.role<>'farmer' then c.previous_completion_note end,
     'resubmittedAt',case when me.role<>'farmer' then c.resubmitted_at end,
     'earnedAmountNpr',case when me.role<>'farmer' then c.earned_amount_npr end,
+    'completionPhoto',case when me.role<>'farmer' then c.completion_photo_url end,
     'linkedLogId',c.linked_service_log_id) order by c.created_at desc),'[]') from calls c),
   'followUpResponses',(select coalesce(jsonb_agg(jsonb_build_object(
     'eventId',l.id::text||':'||r.event_kind,'logId',l.id,'farmerId',l.farmer_id,'technicianId',l.technician_id,
@@ -619,7 +637,7 @@ declare
  cfg rupa_private.settings;
  item jsonb; x jsonb; action_name text;
  key_id uuid; fid uuid; tag text; c public.technician_requests;
- loc jsonb; info jsonb; event_kind_value text;
+ loc jsonb; info jsonb; event_kind_value text; call_photo text;
  animal_item jsonb; farm_row public.farmers; batch_row public.payment_batches;
  b_tech uuid; b_start date; b_end date; b_count int; b_total numeric(12,2);
 begin
@@ -794,6 +812,14 @@ begin
       then raise exception 'Android app required'; end if;
     if coalesce((info->>'mockAppEnabled')::boolean,false) or (info->>'playIntegrityPassed')::boolean=false
       then raise exception 'Invalid location integrity'; end if;
+    call_photo:=nullif(trim(coalesce(x->>'completionPhoto','')),'');
+    if call_photo is not null and call_photo is distinct from c.completion_photo_url then
+     if split_part(call_photo,'/',1)<>me.id::text or not exists(
+      select 1 from storage.objects where bucket_id='service-photos' and name=call_photo
+     ) then
+      raise exception 'Invalid photo';
+     end if;
+    end if;
     if c.status='completed' and c.approval_status='rejected' then
      update public.technician_requests
      set status='completed',
@@ -808,6 +834,7 @@ begin
          completion_location_source=coalesce(info->>'source',c.completion_location_source),
          completion_integrity=case when info='{}'::jsonb then c.completion_integrity else info end,
          completion_problem_note=nullif(trim(coalesce(x->>'completionProblemNote','')),''),
+         completion_photo_url=coalesce(call_photo,c.completion_photo_url),
          previous_rejection_reason=coalesce(nullif(trim(coalesce(c.admin_review_note,'')),''),c.previous_rejection_reason),
          previous_completion_note=coalesce(nullif(trim(coalesce(c.completion_problem_note,'')),''),c.previous_completion_note),
          resubmitted_at=now(),
@@ -832,6 +859,7 @@ begin
          completion_location_source=info->>'source',
          completion_integrity=info,
          completion_problem_note=nullif(trim(coalesce(x->>'completionProblemNote','')),''),
+         completion_photo_url=call_photo,
          approval_status=null,
          auto_approved=false,
          revision=operation

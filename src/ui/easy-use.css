@@ -350,3 +350,19 @@
  .voice-mic-btn{min-height:34px;height:34px;padding:0 .72rem}
 }
 @media(prefers-reduced-motion:reduce){.voice-live-dot{animation:none!important}}
+
+/* Combined proof photo capture & zoomable review card (zero gradients) */
+.completion-photo-box{display:grid;gap:.44rem;padding:.68rem .78rem;border:1px solid var(--line-strong,#d2dbd6);border-left:3px solid #146c43;border-radius:11px;background:var(--surface-soft,#f7f9f8)}
+.completion-photo-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem}
+.completion-photo-head strong{display:inline-flex;align-items:center;gap:.35rem;font-size:.88rem;color:#143e2b}
+.completion-photo-hint{margin:0;font-size:.8rem;line-height:1.4;color:#4a5e54}
+.photo-size-pill{display:inline-flex;align-items:center;padding:.12rem .5rem;border-radius:99px;background:#e8f5ee;border:1px solid #b8e0c8;color:#115e38;font-size:.73rem;font-weight:700;white-space:nowrap}
+.completion-photo-preview{margin-top:.12rem}
+.review-photo-card{display:grid;gap:.48rem;padding:.72rem .82rem;border:1px solid #cce3d4;border-left:3px solid #146c43;border-radius:12px;background:#f4f9f6;margin:.3rem 0}
+.photo-zoom-trigger{position:relative;display:inline-grid;justify-items:start;gap:.24rem;padding:0;border:1px solid var(--line-strong,#d2dbd6);border-radius:10px;background:#ffffff;overflow:hidden;cursor:zoom-in;max-width:100%;min-height:0}
+.photo-zoom-trigger .preview{display:block;max-width:100%;max-height:240px;object-fit:contain;border-radius:0}
+.photo-zoom-hint{display:inline-flex;align-items:center;gap:.28rem;padding:.24rem .58rem;font-size:.74rem;font-weight:650;color:#14532d;background:#edf7f1;width:100%;justify-content:center;border-top:1px solid #d5e6dc}
+.photo-lightbox-backdrop{position:fixed;inset:0;z-index:90;background:rgba(15,23,42,.88);display:flex;align-items:center;justify-content:center;padding:1rem;cursor:zoom-out}
+.photo-lightbox-img{max-width:min(94vw,1120px);max-height:90vh;object-fit:contain;border-radius:10px;background:#0f172a;box-shadow:0 16px 48px rgba(0,0,0,.45);cursor:default}
+.photo-lightbox-close{position:fixed;top:1rem;right:1rem;width:40px;height:40px;min-height:40px;padding:0;border-radius:99px;background:#ffffff;color:#111d18;border:1px solid var(--line-strong,#d2dbd6);display:grid;place-items:center;cursor:pointer;z-index:91}
+.photo-lightbox-close:hover{background:#f1f6f3}

@@ -78,17 +78,26 @@ export async function sendBatch(client:SupabaseClient,batch:Batch){
  if(session?.user.id!==batch.actor)throw new Error('Session changed')
  const commands:Change[]=[]
  for(const cmd of batch.commands){
-  if(cmd.kind!=='service'||!cmd.data.photo?.startsWith('data:image/webp;base64,')){
-   commands.push(cmd)
+  if(cmd.kind==='service'&&cmd.data.photo?.startsWith('data:image/webp;base64,')){
+   const path=[batch.actor,cmd.data.id,batch.operation+'.webp'].join('/')
+   const blob=await (await fetch(cmd.data.photo)).blob()
+   const {error}=await client.storage.from('service-photos').upload(path,blob,{contentType:'image/webp',upsert:false})
+   // A retry can reach the same immutable object after a lost receipt.
+   if(error&&String((error as {statusCode?:string}).statusCode)!=='409'&&(error as {status?:number}).status!==409&&
+      (error as {code?:string}).code!=='Duplicate')throw error
+   commands.push({kind:'service',data:{...cmd.data,photo:path}})
    continue
   }
-  const path=[batch.actor,cmd.data.id,batch.operation+'.webp'].join('/')
-  const blob=await (await fetch(cmd.data.photo)).blob()
-  const {error}=await client.storage.from('service-photos').upload(path,blob,{contentType:'image/webp',upsert:false})
-  // A retry can reach the same immutable object after a lost receipt.
-  if(error&&String((error as {statusCode?:string}).statusCode)!=='409'&&(error as {status?:number}).status!==409&&
-     (error as {code?:string}).code!=='Duplicate')throw error
-  commands.push({kind:'service',data:{...cmd.data,photo:path}})
+  if(cmd.kind==='call'&&cmd.data.completionPhoto?.startsWith('data:image/webp;base64,')){
+   const path=[batch.actor,cmd.data.id,batch.operation+'.webp'].join('/')
+   const blob=await (await fetch(cmd.data.completionPhoto)).blob()
+   const {error}=await client.storage.from('service-photos').upload(path,blob,{contentType:'image/webp',upsert:false})
+   if(error&&String((error as {statusCode?:string}).statusCode)!=='409'&&(error as {status?:number}).status!==409&&
+      (error as {code?:string}).code!=='Duplicate')throw error
+   commands.push({kind:'call',data:{...cmd.data,completionPhoto:path}})
+   continue
+  }
+  commands.push(cmd)
  }
  const {data,error}=await client.rpc('apply_workspace_change',{
   actor:batch.actor,operation:batch.operation,commands,offline:batch.offline

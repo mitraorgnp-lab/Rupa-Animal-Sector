@@ -362,7 +362,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     lng:r.completionLocation?.lng??null,
     accuracy:r.completionLocation?.accuracy??null,
     checkedOutAt:r.completedAt,
-    photo:null,
+    photo:r.completionPhoto||null,
     status:reqStatus,
     reason:r.adminReviewNote||'',
     ...(r.previousRejectionReason?{previousRejectionReason:r.previousRejectionReason}:{}),
@@ -382,7 +382,13 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
     }
    }
   })
- const allVerificationLogs=[...state.logs,...requestLogs].sort((a,b)=>(b.checkedOutAt||b.date).localeCompare(a.checkedOutAt||a.date))
+ const requestById=new Map((state.technicianRequests||[]).map(r=>[r.id,r]))
+ const hydratedLogs=state.logs.map(l=>{
+  if(l.photo||!l.requestId)return l
+  const reqPhoto=requestById.get(l.requestId)?.completionPhoto
+  return reqPhoto?{...l,photo:reqPhoto}:l
+ })
+ const allVerificationLogs=[...hydratedLogs,...requestLogs].sort((a,b)=>(b.checkedOutAt||b.date).localeCompare(a.checkedOutAt||a.date))
  const techWorkCounts=new Map<string,number>()
  for(const l of allVerificationLogs){
   if(l.userId)techWorkCounts.set(l.userId,(techWorkCounts.get(l.userId)||0)+1)
@@ -1091,7 +1097,12 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    <AiDateSummary log={review} lang={lang}/>
    {review.feedback&&<p>{feedbackLabel(review.feedback,lang)}</p>}
    {(['species','breed','bull','symptoms','medicine','vaccine','dose'] as const).map(k=>review[k]?<p key={k}>{t(k)} · {review[k]}</p>:null)}
-   {review.photo&&<ServicePhoto value={review.photo}/>}
+   {review.photo&&<div className="review-photo-card">
+    <div className="completion-photo-head">
+     <strong><Camera size={15}/> {tr('प्रमाण तस्बिर · किसान, नागरिकता र पशु','Combined proof photo · Farmer, citizenship & animal')}</strong>
+    </div>
+    <ServicePhoto value={review.photo}/>
+   </div>}
    {review.locationVerification
     ?<MapPreview
       lat={review.locationVerification.applicantLat}
