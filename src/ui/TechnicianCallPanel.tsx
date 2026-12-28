@@ -26,7 +26,9 @@ import {
  isApprovedRequest,
  isFlaggedCompletion,
  isPendingAdminApproval,
+ isRejectedRequest,
  partitionAdminRequests,
+ partitionTechnicianCompletedRequests,
  resubmitRejectedRequest,
  reviewCompletedRequest,
  sortRequestsFifo,
@@ -342,7 +344,7 @@ interface SecurityBlockAttempt {
  message:string
 }
 
-type TechTab='ward'|'completed_tab'|'history'
+type TechTab='ward'|'completed_tab'|'rejected'|'history'
 type AdminTab='all'|'pending_group'|'completed_group'
 type AdminSubFilter='all'|'waiting'|'assigned'|'pending_approval'|'approved'|'rejected'
 
@@ -381,10 +383,13 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   .slice()
   .sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))
  const wardQueue=[...pendingInMyWardsFifo,...assignedToOthers]
- // Technician completion history follows the same BS retention window (current BS month + 5 days of next BS month).
- const myHistory=wardScoped.filter(r=>
-  r.status==='completed'&&(mode==='admin'||(r.completedByUserId===activeUserId&&isWithinTechnicianLogRetention(requestCompletionDate(r),today)))
- )
+ // Technician completion history follows the same BS retention window (current BS month + 5 days of next BS month);
+ // unresolved rejected work always stays visible in its dedicated tab so it can be corrected and resubmitted.
+ const techCompleted=mode==='technician'
+  ?partitionTechnicianCompletedRequests(wardScoped,activeUserId,r=>isWithinTechnicianLogRetention(requestCompletionDate(r),today))
+  :{rejected:[],history:wardScoped.filter(r=>r.status==='completed')}
+ const myRejected=techCompleted.rejected
+ const myHistory=techCompleted.history
 
  const [techTab,setTechTab]=useState<TechTab>('ward')
  const [adminTab,setAdminTab]=useState<AdminTab>('all')
@@ -504,6 +509,9 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   setResubmitPhoto('')
   setResubmitPoint(null)
   setResubmitError('')
+  if(techTab==='rejected'&&myRejected.length<=1){
+   setTechTab('history')
+  }
   notify(tr('अनुरोध पुनः समीक्षाको लागि प्रशासनमा पठाइयो।','Re-submitted for admin review.'))
  }
 
@@ -535,7 +543,8 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
  const visible=(()=>{
   if(mode==='technician'){
    if(techTab==='completed_tab')return myAccepted
-   if(techTab==='history')return myHistory.slice().sort((a,b)=>(b.completedAt||b.requestedAt).localeCompare(a.completedAt||a.requestedAt))
+   if(techTab==='rejected')return myRejected
+   if(techTab==='history')return myHistory
    return wardQueue
   }
   if(adminTab==='pending_group')return visiblePending
@@ -874,6 +883,17 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    <button type="button" className={techTab==='completed_tab'?'chip chosen':'chip'} onClick={()=>setTechTab('completed_tab')}>
     {tr('बाँकी काम','Pending work')} ({myAccepted.length})
    </button>
+   <button
+    type="button"
+    className={
+     'chip'
+     +(myRejected.length>0?' chip-rejected-alert':'')
+     +(techTab==='rejected'?' chosen':'')
+    }
+    onClick={()=>setTechTab('rejected')}
+   >
+    {tr('अस्वीकृत काम','Rejected work')} ({myRejected.length})
+   </button>
    <button type="button" className={techTab==='history'?'chip chosen':'chip'} onClick={()=>setTechTab('history')}>
     {tr('इतिहास','History')} ({myHistory.length})
    </button>
@@ -1101,6 +1121,8 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
     {!visible.length&&<p>
      {techTab==='completed_tab'
       ?tr('अहिले कुनै बाँकी काम छैन।','No pending work right now.')
+      :techTab==='rejected'
+      ?tr('अहिले कुनै अस्वीकृत काम छैन।','No rejected work right now.')
       :techTab==='history'
       ?tr('अहिलेसम्म सम्पन्न अनुरोध छैन।','No completed requests yet.')
       :tr('पछिल्लो ३० दिनमा तपाईंको वडामा कुनै सेवा अनुरोध छैन।','No open service requests in your ward (last 30 days).')}
@@ -1113,7 +1135,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       const noteErr=noteErrors[req.id]
       const approved=isApprovedRequest(req)
       const pendingReview=isPendingAdminApproval(req)
-      const rejected=req.status==='completed'&&req.approvalStatus==='rejected'
+      const rejected=isRejectedRequest(req)
       const assignedToOther=req.status==='accepted'&&req.acceptedByUserId!==activeUserId
       const assignedToMe=req.status==='accepted'&&req.acceptedByUserId===activeUserId
 
@@ -1149,7 +1171,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       const farmerTel=buildTelHref(farmer?.phone)
       const cleanNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
       const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
-      return <article className={'follow-up-card request-card request-card-compact'+(pendingReview?' request-card-flagged':'')} key={req.id}>
+      return <article className={'follow-up-card request-card request-card-compact'+(pendingReview?' request-card-flagged':'')+(rejected?' request-card-rejected':'')} key={req.id}>
        <div className="req-compact-head">
         <div className="req-farmer-identity">
          <b>{fifoPos&&<span className="fifo-badge">#{fifoPos}</span>}{displayName(farmer,lang)}</b>

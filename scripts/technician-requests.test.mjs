@@ -14,7 +14,9 @@ import {
  isApprovedRequest,
  isFlaggedCompletion,
  isPendingAdminApproval,
+ isRejectedRequest,
  partitionAdminRequests,
+ partitionTechnicianCompletedRequests,
  resubmitRejectedRequest,
  reviewCompletedRequest,
  updateApprovedRequestEarning,
@@ -379,4 +381,70 @@ test('completeTechnicianRequest enforces combined proof photo when required and 
  if(replaced.ok){
   assert.equal(replaced.request.completionPhoto,secondPhoto)
  }
+})
+
+test('partitionTechnicianCompletedRequests separates rejected work from history, ignores retention cutoff for rejected items, and moves resubmitted work back to history',()=>{
+ const base={
+  farmerId:'f1',requestedByUserId:'u-farmer',serviceType:'treatment',notes:'Fever',
+  applicantLocation:farmerHouse,permittedRadiusMeters:100
+ }
+ const rejOld={
+  ...base,id:'r-rej-old',requestedDate:'2026-10-01',requestedAt:'2026-10-01T08:00:00Z',
+  status:'completed',acceptedByUserId:'tech-1',acceptedAt:'2026-10-01T08:05:00Z',
+  completedByUserId:'tech-1',completedAt:'2026-10-01T09:00:00Z',
+  completionLocation:within100m,completionDistanceMeters:55,completionLocationStatus:'verified',
+  completionProblemNote:'Initial note',approvalStatus:'rejected',
+  adminReviewedByUserId:'admin-1',adminReviewedAt:'2026-12-27T10:00:00Z',adminReviewNote:'Blurry photo'
+ }
+ const rejNew={
+  ...rejOld,id:'r-rej-new',requestedDate:'2026-12-28',requestedAt:'2026-12-28T08:00:00Z',
+  completedAt:'2026-12-28T09:00:00Z',adminReviewedAt:'2026-12-28T11:00:00Z',adminReviewNote:'Missing tag'
+ }
+ const rejOtherTech={
+  ...rejNew,id:'r-rej-other',acceptedByUserId:'tech-2',completedByUserId:'tech-2'
+ }
+ const approvedRecent={
+  ...rejOld,id:'r-app-recent',requestedDate:'2026-12-28',requestedAt:'2026-12-28T07:00:00Z',
+  completedAt:'2026-12-28T10:00:00Z',approvalStatus:'approved',adminReviewedAt:'2026-12-28T10:15:00Z',adminReviewNote:''
+ }
+ const pendingReviewRecent={
+  ...rejOld,id:'r-pend-recent',requestedDate:'2026-12-26',requestedAt:'2026-12-26T07:00:00Z',
+  completedAt:'2026-12-26T10:00:00Z',approvalStatus:'pending',adminReviewedAt:undefined,adminReviewNote:''
+ }
+ const approvedExpired={
+  ...rejOld,id:'r-app-expired',requestedDate:'2026-10-01',requestedAt:'2026-10-01T07:00:00Z',
+  completedAt:'2026-10-01T08:00:00Z',approvalStatus:'approved',adminReviewedAt:'2026-10-02T08:00:00Z',adminReviewNote:''
+ }
+ const stillAccepted={
+  ...base,id:'r-accepted',requestedDate:'2026-12-28',requestedAt:'2026-12-28T06:00:00Z',
+  status:'accepted',acceptedByUserId:'tech-1',acceptedAt:'2026-12-28T06:05:00Z'
+ }
+
+ assert.equal(isRejectedRequest(rejOld),true)
+ assert.equal(isRejectedRequest(approvedRecent),false)
+ assert.equal(isRejectedRequest(pendingReviewRecent),false)
+ assert.equal(isRejectedRequest(stillAccepted),false)
+
+ const inRetention=r=>(r.completedAt||'')>='2026-12-01'
+ const split=partitionTechnicianCompletedRequests(
+  [rejOld,rejNew,rejOtherTech,approvedRecent,pendingReviewRecent,approvedExpired,stillAccepted],
+  'tech-1',
+  inRetention
+ )
+ // Rejected tab includes old unresolved rejected item, sorted newest reviewed first.
+ assert.deepEqual(split.rejected.map(r=>r.id),['r-rej-new','r-rej-old'])
+ // History includes only non-rejected items within retention, sorted newest completed first.
+ assert.deepEqual(split.history.map(r=>r.id),['r-app-recent','r-pend-recent'])
+
+ // After resubmitting a rejected request, it moves from rejected to history.
+ const resubmitted=resubmitRejectedRequest(rejNew,'tech-1',null,'2026-12-28T12:00:00Z',{problemNote:'Added animal tag'})
+ assert.equal(resubmitted.ok,true)
+ if(!resubmitted.ok)return
+ const after=partitionTechnicianCompletedRequests(
+  [rejOld,resubmitted.request,approvedRecent,pendingReviewRecent],
+  'tech-1',
+  inRetention
+ )
+ assert.deepEqual(after.rejected.map(r=>r.id),['r-rej-old'])
+ assert.deepEqual(after.history.map(r=>r.id),['r-rej-new','r-app-recent','r-pend-recent'])
 })

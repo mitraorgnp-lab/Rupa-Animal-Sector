@@ -82,6 +82,9 @@
 .request-card-completed{border-left:3px solid #146c43}
 .request-card-flagged{border-color:#efd282;border-left:3px solid #d97706;background:#fffcf2}
 .request-card-rejected{border-color:#f4bebe;border-left:3px solid #c8332b;background:#fef7f7}
+.chip.chip-rejected-alert{border-color:#f4bebe;background:#fef2f2;color:#b42318}
+.chip.chip-rejected-alert:hover{background:#fde8e8;border-color:#e89b9b;color:#912018}
+.chip.chip-rejected-alert.chosen{background:#c8332b;border-color:#c8332b;color:#ffffff}
 .admin-req-buckets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;margin:.55rem 0 .75rem}
 .req-bucket-card{background:var(--surface,#ffffff);border:1px solid var(--line,#e3e8e5);border-radius:12px;padding:.75rem .9rem;text-align:left;display:grid;align-content:start;justify-items:start;gap:.2rem;box-shadow:var(--shadow-xs,0 1px 2px rgba(17,29,24,.04));cursor:pointer;transition:border-color .14s ease,background-color .14s ease,box-shadow .14s ease}
 .req-bucket-card:hover{border-color:#c6d5cd;box-shadow:var(--shadow-sm,0 1px 2px rgba(17,29,24,.04),0 4px 12px rgba(17,29,24,.035))}

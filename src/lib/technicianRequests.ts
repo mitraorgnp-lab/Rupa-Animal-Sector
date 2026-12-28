@@ -535,6 +535,34 @@ export function isApprovedRequest(
  return !isFlaggedCompletion(request)
 }
 
+export function isRejectedRequest(
+ request:Pick<TechnicianRequest,'status'|'approvalStatus'>
+):boolean{
+ return request.status==='completed'&&request.approvalStatus==='rejected'
+}
+
+export interface TechnicianCompletedBuckets {
+ rejected:TechnicianRequest[]
+ history:TechnicianRequest[]
+}
+
+export function partitionTechnicianCompletedRequests(
+ requests:TechnicianRequest[],
+ technicianUserId:string,
+ isWithinRetention:(request:TechnicianRequest)=>boolean
+):TechnicianCompletedBuckets{
+ const ownCompleted=requests.filter(
+  r=>r.status==='completed'&&(r.completedByUserId||r.acceptedByUserId)===technicianUserId
+ )
+ const rejected=ownCompleted
+  .filter(r=>isRejectedRequest(r))
+  .sort((a,b)=>(b.adminReviewedAt||b.completedAt||b.requestedAt).localeCompare(a.adminReviewedAt||a.completedAt||a.requestedAt))
+ const history=ownCompleted
+  .filter(r=>!isRejectedRequest(r)&&isWithinRetention(r))
+  .sort((a,b)=>(b.completedAt||b.requestedAt).localeCompare(a.completedAt||a.requestedAt))
+ return {rejected,history}
+}
+
 export function isFlaggedCompletion(
  request:Pick<TechnicianRequest,'status'|'completionLocationStatus'|'completionIntegrity'>
 ):boolean{
