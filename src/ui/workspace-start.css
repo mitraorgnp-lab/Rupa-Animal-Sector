@@ -420,3 +420,10 @@
  .portal-credit-footer{align-self:flex-start;padding:.5rem 0 1.5rem 1rem}
  .portal-credit-link{font-size:.75rem}
 }
+@media(max-width:900px){
+ .workspace-roles{grid-template-columns:1fr}
+ .workspace-role,.workspace-role>span:not(.workspace-icon){min-height:0}
+ .workspace-role strong,.workspace-role b,.role-highlights em{height:auto;white-space:normal}
+ .portal-top-meta{max-width:100%}
+ .portal-date-pill{min-width:0}
+}
