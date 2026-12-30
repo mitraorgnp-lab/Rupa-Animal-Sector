@@ -932,25 +932,94 @@ tbody tr:hover{background:#f8fbf9}
 .recent-req-main>small{font-size:.73rem;color:var(--muted)}
 .recent-req-side{flex-shrink:0}
 
-/* Farmer minimal compact banner & inline stats (Fixed heights across EN & NE) */
-.farmer-banner-compact{padding:.62rem .8rem;gap:.38rem}
-.farmer-compact-head{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:nowrap;height:28px;min-width:0}
-.farmer-compact-head h1{font-size:clamp(1.0rem,1.7vw,1.22rem);height:26px;line-height:26px;min-height:26px!important;margin:0;color:#11241b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}
-.farmer-compact-sub{display:flex;align-items:center;justify-content:space-between;gap:.35rem;flex-wrap:nowrap;height:25px;min-width:0}
-.meta-pill-ward,.meta-pill-date,.meta-pill-phone{display:inline-flex;align-items:center;gap:.24rem;height:24px;border-radius:99px;padding:0 .5rem;font-size:.72rem;font-weight:650;line-height:1;white-space:nowrap;overflow:hidden;min-width:0}
-.meta-pill-ward svg,.meta-pill-date svg,.meta-pill-phone svg{flex-shrink:0}
-.meta-pill-ward span,.meta-pill-date span,.meta-pill-phone span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.meta-pill-ward{background:#fff8e6;border:1px solid #f2d68a;color:#8c4a06;flex-shrink:0;max-width:48%}
-.meta-pill-date{background:#eff6ff;border:1px solid #cde0f7;color:#17528c;flex:0 1 auto}
-.meta-pill-phone{background:#edf7f1;border:1px solid #c6e4d2;color:#135a38;flex-shrink:0}
-.farmer-stat-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.42rem;border-top:1px solid #ede4c8;padding-top:.48rem;width:100%;min-width:0}
-.farmer-stat-strip div,.farmer-stat-strip button{background:#ffffff;border:1px solid var(--line);border-radius:9px;min-width:0;overflow:hidden;min-height:31px}
-.farmer-stat-compact div,.farmer-stat-compact button{display:flex;align-items:center;justify-content:center;gap:.28rem;height:31px;min-height:31px;padding:0 .32rem}
-.farmer-stat-strip .stat-meadow{background:#f2faf5;border-color:#c9e8d5}
-.farmer-stat-strip .stat-sky{background:#f2f8fd;border-color:#c9e1f6}
-.farmer-stat-strip .stat-amber{background:#fffaf0;border-color:#f2deb0}
-.farmer-stat-strip strong{display:inline-block;font-size:1rem;font-weight:750;color:#111d18;line-height:1.25}
-.farmer-stat-strip small{color:#4a5e54;font-size:.78rem;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Shared greeting and ward information */
+.farmer-compact-head,.farmer-compact-sub{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:.5rem;
+ flex-wrap:wrap;
+ min-width:0;
+}
+.role-banner .farmer-compact-head h1{font-size:clamp(1.15rem,2vw,1.55rem);line-height:1.45;margin:0}
+.meta-pill-ward,.meta-pill-date,.meta-pill-phone{
+ display:inline-flex;
+ align-items:center;
+ gap:.35rem;
+ border-radius:6px;
+ padding:.32rem .55rem;
+ font-size:.82rem;
+ font-weight:700;
+ line-height:1.4;
+ max-width:100%;
+ overflow-wrap:anywhere;
+}
+:is(.meta-pill-ward,.meta-pill-date,.meta-pill-phone) svg{flex:none}
+.meta-pill-ward{background:var(--meadow);color:var(--dark)}
+.meta-pill-date{background:#eff6ff;color:#17528c}
+.meta-pill-phone{background:#edf7f1;color:#135a38}
+.farmer-banner.farmer-banner-compact{
+ background:var(--dark);
+ padding:clamp(.85rem,2vw,1.25rem);
+ gap:.9rem;
+ border:0;
+}
+.farmer-banner .farmer-compact-head h1{color:white}
+.farmer-stat-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}
+.farmer-stat-strip .stat-btn{
+ min-width:0;
+ padding:.65rem;
+ background:white;
+ color:var(--dark);
+ gap:.5rem;
+ border-radius:8px;
+}
+.farmer-stat-strip .stat-btn:hover{background:var(--meadow)}
+.farmer-stat-strip .stat-btn strong{font-size:1.3rem;line-height:1.25}
+.farmer-stat-strip .stat-btn small{font-size:.9rem;line-height:1.45;color:var(--navy)}
+.farmer-dashboard-stack>.farmer-service-explorer{margin-block:0}
+.farmer-explorer-heading>svg{color:var(--green)}
+.farmer-explorer-heading h2{color:var(--navy);font-size:1.22rem}
+.farmer-tree-progress{gap:0;border-bottom:1px solid var(--line)}
+.farmer-tree-progress span{
+ background:none;
+ padding:.5rem 1rem;
+ border-radius:0;
+ font-weight:700;
+ color:var(--muted);
+}
+.farmer-tree-progress span.done,.farmer-tree-progress span:first-child:not(.done),
+.farmer-tree-progress .done+span{
+ color:var(--dark);
+ background:var(--meadow);
+ border-bottom:3px solid var(--green);
+}
+.farmer-tree-panel{margin-top:0}
+.farmer-tree-panel h3{color:var(--navy);line-height:1.45}
+.animal-photo-card{border-radius:var(--radius-md);gap:0;justify-content:flex-start}
+.animal-photo-card .animal-photo-strap{
+ height:auto;
+ min-height:44px;
+ flex:1;
+ padding:.5rem;
+ color:var(--navy);
+ background:white;
+}
+.animal-photo-strap span{white-space:normal;line-height:1.5;overflow-wrap:anywhere}
+.livestock-species-card,.ward-tech-card,.ward-farmer-card{border-radius:var(--radius-md);min-width:0}
+.livestock-species-head strong,.ward-tech-name{color:var(--navy);overflow-wrap:anywhere}
+.livestock-stepper .stepper-btn,.livestock-stepper input{min-height:44px}
+.ward-tech-call{min-height:42px}
+@media(max-width:650px){
+ .farmer-stat-strip{gap:.45rem}
+ .farmer-stat-strip .stat-btn{flex-direction:column;gap:.12rem;padding:.5rem .25rem}
+ .farmer-stat-strip .stat-btn small{font-size:.8rem}
+ .farmer-tree-progress span{padding:.5rem}
+}
+@media(max-width:420px){
+ .livestock-counter-grid{grid-template-columns:minmax(0,1fr)}
+}
+
 .farmer-animal-grid .animal-card{gap:.4rem;background:#ffffff;border:1px solid var(--line)}
 .animal-tag-pill{display:inline-flex;align-items:center;gap:.35rem;font-weight:750;color:#143e2b;font-size:.96rem}
 .species-chip{background:#e7f5ed;color:#135a38;border-radius:99px;padding:.15rem .56rem;font-weight:700;font-size:.74rem}
@@ -1055,10 +1124,6 @@ tbody tr:hover{background:#f8fbf9}
  .service-launch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
  .role-banner-actions button{width:100%}
  .role-context-pill span,.role-context-pill small{display:none}
- .farmer-stat-strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:.32rem}
- .farmer-stat-compact div,.farmer-stat-compact button{height:32px;min-height:32px;padding:0 .24rem;gap:.24rem}
- .farmer-stat-compact strong{font-size:.98rem}
- .farmer-stat-compact small{font-size:.76rem}
  .role-banner{padding:.58rem .72rem;border-radius:12px}
  .role-banner h1{font-size:1rem}
  .role-banner-eyebrow{font-size:.66rem;padding:.18rem .5rem}

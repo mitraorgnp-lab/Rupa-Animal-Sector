@@ -145,7 +145,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
       onClick={()=>{setAnimal(item.key);setCustomAnimal('');setChoosingOther(false);scrollToService()}}
      >
       <div className="animal-photo-media">
-       <img className="animal-photo-img" src={item.photo} alt="" aria-hidden="true"/>
+       <img decoding="async" className="animal-photo-img" src={item.photo} alt="" aria-hidden="true"/>
        {isSelected&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
       </div>
       <div className="animal-photo-strap">
@@ -163,7 +163,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
       onClick={()=>{setAnimal('other');setCustomAnimal(name);setChoosingOther(false);scrollToService()}}
      >
       <div className="animal-photo-media">
-       <img className="animal-photo-img" src={animalCardPhoto('other',name)} alt="" aria-hidden="true"/>
+       <img decoding="async" className="animal-photo-img" src={animalCardPhoto('other',name)} alt="" aria-hidden="true"/>
        {isSelected&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
       </div>
       <div className="animal-photo-strap">
@@ -178,7 +178,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
      onClick={()=>{setAnimal('other');setCustomAnimal('');setChoosingOther(true)}}
     >
      <div className="animal-photo-media">
-      <img className="animal-photo-img" src="/animals/other-photo.jpg" alt="" aria-hidden="true"/>
+      <img decoding="async" className="animal-photo-img" src="/animals/other-photo.jpg" alt="" aria-hidden="true"/>
       {choosingOther&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
      </div>
      <div className="animal-photo-strap">
@@ -220,7 +220,7 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
       onClick={()=>handleSelectService(type)}
      >
       <div className="animal-photo-media">
-       <img className="animal-photo-img" src={'/services/'+type+'-photo.jpg'} alt="" aria-hidden="true"/>
+       <img decoding="async" className="animal-photo-img" src={'/services/'+type+'-photo.jpg'} alt="" aria-hidden="true"/>
        {isSelected&&<i className="animal-photo-check" aria-hidden="true"><Check size={14} strokeWidth={3}/></i>}
       </div>
       <div className="animal-photo-strap">
