@@ -444,7 +444,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    :l.locationVerification?(l.locationVerification.verified?<small className="os-badge os-native"><ShieldCheck size={13}/>{tr('प्रमाणित','Verified')}</small>:<small className="flagged-pill"><TriangleAlert size={13}/>{tr('स्थान फरक','Flagged')}</small>)
    :l.lat!==null&&l.lng!==null?<small className="os-badge os-web"><MapPin size={13}/>GPS</small>
    :<small>—</small>}
-  {l.photo&&<Camera size={14} aria-label={t('photo')}/>}
+  {l.photo&&<small className="os-badge os-native"><Camera size={12}/> {tr('तस्बिर','Photo')}</small>}
  </span>
  const table=(logs:Log[]) => <div className="table-scroll"><table><thead><tr><th>{t('farmer')}</th><th>{t('technician')}</th><th>{t('ward')}</th><th>{t('service')}</th><th>{t('date')}</th><th>{tr('प्रमाण','Proof')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{logs.map(l=><tr key={l.id}><td>{farmer(l.farmerId)}{l.animalTag?<small className="block">{l.animalTag}</small>:null}</td><td>{user(l.userId)}</td><td>{wardOf(l)}</td><td>{t(l.type)}{!l.historical&&l.status==='approved'&&<small className="block">{tr('कमाई','Earning')}: रु. {(Number.isFinite(l.rate)?l.rate:0).toFixed(2)}</small>}{!l.historical&&l.status==='pending'&&<small className="block">{tr('कमाई: स्वीकृति बाँकी','Earning: pending')}</small>}</td><td>{l.date}</td><td>{proofBadge(l)}</td><td><Status status={l.status}/>{l.status==='pending'&&(l.resubmittedAt||l.previousRejectionReason)&&<small className="resubmitted-pill block">{tr('पुनः अनुरोध','Re-requested')}</small>}</td><td><button className="secondary compact" onClick={()=>show(l)}>{t('review')}</button></td></tr>)}</tbody></table>{!logs.length&&<Empty/>}</div>
  async function importFile(file:File){
@@ -1044,20 +1044,22 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   </div>
  </section><section className="panel"><div className="row-between"><h2>{tr('भुक्तानी अभिलेख र ब्याच','Payment history & batches')} <span className="inline-count-pill">{filteredBatches.length}</span></h2><div className="inline-actions"><input type="search" style={{width:'260px',maxWidth:'100%'}} placeholder={tr('प्राविधिकको नाम वा फोन खोज्नुहोस्','Search technician name or phone')} value={batchTechSearch} onChange={e=>setBatchTechSearch(e.target.value)}/><select aria-label={t('technician')} style={{width:'auto',minWidth:'160px'}} value={batchTechId} onChange={e=>setBatchTechId(e.target.value)}><option value="all">{t('technician')} · {t('all')}</option>{state.users.filter(u=>u.role==='technician').map(u=><option key={u.id} value={u.id}>{displayName(u,lang)}</option>)}</select><button type="button" className="secondary compact" disabled={!filteredPaidBatches.length} onClick={()=>{const selectedTech=batchTechId!=='all'?userById.get(batchTechId):undefined;void exportReport(selectedTech,filteredPaidBatches,'history')}}><FileSpreadsheet size={15}/> {t('export')}{filteredPaidBatches.length>0?` (${filteredPaidBatches.length})`:''}</button></div></div>{batches.length?<div className="table-scroll"><table><thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{t('technician')}</th><th>{t('total')} NPR</th><th>{tr('भुक्तानी मिति','Date of payment')}</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th><th/></tr></thead><tbody>{filteredBatches.map(b=><tr key={b.id}><td>{b.periodLabel}</td><td>{user(b.technicianId)}</td><td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td><td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td><td>{b.paymentNote||'—'}</td><td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('भुक्तानी बाँकी','To be paid')}</span></td><td>{b.status==='draft'&&<button type="button" className="primary compact" onClick={()=>openBatchPayModal(b)}><CheckCircle size={15}/> {tr('भुक्तानी भयो चिन्ह','Mark paid')}</button>}</td></tr>)}</tbody>{filteredBatches.length>0&&<tfoot><tr><th colSpan={2}>{tr('जम्मा','Total')}</th><th>रु. {filteredBatchTotalNpr.toFixed(2)}</th><th colSpan={4}/></tr></tfoot>}</table>{!filteredBatches.length&&<Empty/>}</div>:<p>{tr('अहिलेसम्म कुनै भुक्तानी अभिलेख तयार भएको छैन।','No payment records generated yet.')}</p>}</section><section className="panel print-report"><h2>{t('payout')}</h2><p className="chart-caption">{formatBilingualDate(period.startDate,lang)} — {formatBilingualDate(period.endDate,lang)} · {tr('स्वीकृत गैर–ऐतिहासिक सेवाको दरअनुसार गणना।','Calculated from approved non-historical services at each record’s applied rate.')}</p><div className="inline-actions"><label>{t('month')}<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><button type="button" className="secondary" onClick={()=>void exportReport()}><FileSpreadsheet size={18}/>{tr('भुक्तानीअनुसार Excel','Export by payment')}</button><button type="button" className="secondary" onClick={()=>void exportServiceReport()}><FileSpreadsheet size={18}/>{tr('सेवाअनुसार Excel','Export by service')}</button><button type="button" className="secondary" onClick={()=>window.print()}><Printer size={18}/>{t('print')}</button></div><div className="table-scroll"><table><thead><tr><th>{t('technician')}</th><th>AI</th><th>PD</th><th>{tr('खोप','Vacc')}</th><th>{tr('उपचार','Treat')}</th><th>{tr('अन्य','Other')}</th><th>{t('count')}</th><th>{t('total')} NPR</th><th>{tr('भुक्तानीअनुसार','By payment')}</th><th>{tr('सेवाअनुसार','By service')}</th><th/></tr></thead><tbody>{payoutSummary.rows.map(p=>{const hasBatch=batches.some(b=>b.technicianId===p.user.id&&!(b.endDate<period.startDate||b.startDate>period.endDate));const paidInMonthCount=getPaidPaymentExportRows({users:state.users,batches:state.paymentBatches||[],technicianId:p.user.id,startDate:period.startDate,endDate:period.endDate,nameOf:u=>displayName(u,lang)}).items.length;return <tr key={p.user.id}><td>{displayName(p.user,lang)}</td><td>{p.countsByType.ai}</td><td>{p.countsByType.pd}</td><td>{p.countsByType.vaccination}</td><td>{p.countsByType.treatment}</td><td>{p.countsByType.other}</td><td>{p.totalCount}</td><td>{p.totalNpr.toFixed(2)}</td><td><button type="button" className="secondary compact" disabled={!paidInMonthCount} title={!paidInMonthCount?tr('यो महिनामा भुक्तानी अभिलेख छैन','No paid records in this month'):tr(`${displayName(p.user,lang)} को प्रत्येक भुक्तानी Excel मा डाउनलोड गर्नुहोस्`,`Export each paid record for ${displayName(p.user,lang)} to Excel`)} onClick={()=>void exportReport(p.user)}><FileSpreadsheet size={15}/> {tr('भुक्तानी','Payment')}{paidInMonthCount>0?` (${paidInMonthCount})`:''}</button></td><td><button type="button" className="secondary compact" disabled={!p.totalCount} title={!p.totalCount?tr('यो महिनामा स्वीकृत सेवा छैन','No approved services in this month'):tr(`${displayName(p.user,lang)} को प्रत्येक सेवा (भुक्तानी/बाँकी अवस्थासहित) Excel मा डाउनलोड गर्नुहोस्`,`Export each approved service with Paid/Unpaid status for ${displayName(p.user,lang)}`)} onClick={()=>void exportServiceReport(p.user)}><FileSpreadsheet size={15}/> {tr('सेवा','Service')}{p.totalCount>0?` (${p.totalCount})`:''}</button></td><td><button type="button" className="secondary compact" disabled={!p.totalCount||hasBatch} onClick={()=>generateBatch(p.user.id)}>{hasBatch?tr('ब्याच छ','Batched'):tr('ब्याच बनाउनुहोस्','Create batch')}</button></td></tr>})}</tbody><tfoot><tr><th>{tr('कुल जम्मा','Grand total')}</th><th colSpan={5}/><th>{payoutSummary.grandCount}</th><th>{payoutSummary.grandTotalNpr.toFixed(2)}</th><th colSpan={3}/></tr></tfoot></table></div><div className="print-signatures"><div><span>{tr('तयार गर्ने (पशु सेवा शाखा)','Prepared by (Livestock Section)')}</span></div><div><span>{tr('प्रमाणित गर्ने (प्रमुख प्रशासकीय अधिकृत)','Approved by (Chief Administrative Officer)')}</span></div></div></section><BsMonthlyExportPanel/><ServiceAnalytics/><HouseRadiusPanel/></>}
  {review&&(()=>{
-  const reviewFarmer=state.farmers.find(f=>f.id===review.farmerId)
-  const reviewTech=state.users.find(u=>u.id===review.userId)
-  const linkedReq=review.requestId?(state.technicianRequests||[]).find(r=>r.id===review.requestId):undefined
+  const activeReview=allVerificationLogs.find(x=>x.id===review.id)||review
+  const reviewFarmer=state.farmers.find(f=>f.id===activeReview.farmerId)
+  const reviewTech=state.users.find(u=>u.id===activeReview.userId)
+  const linkedReq=activeReview.requestId?(state.technicianRequests||[]).find(r=>r.id===activeReview.requestId):undefined
+  const reviewPhoto=activeReview.photo||linkedReq?.completionPhoto||null
   const farmerTel=buildTelHref(reviewFarmer?.phone)
   const techPhone=reviewTech?.phone||linkedReq?.completedByPhone||linkedReq?.acceptedByPhone||''
   const techTel=buildTelHref(techPhone)
-  const cleanFarmerNote=cleanRequestDisplayNote(review.notes,[t(review.type)])
-  const integrityFlags=(review.locationVerification?.integrity?.flags||[]).filter(f=>f!=='web_fallback_unverified_os')
-  const pastRejectionReason=(review.previousRejectionReason||linkedReq?.previousRejectionReason||'').trim()
-  const pastNote=(review.previousNote||linkedReq?.previousCompletionNote||'').trim()
-  const resubmittedAt=review.resubmittedAt||linkedReq?.resubmittedAt
-  const latestTechNote=(review.locationVerification?.problemNote||linkedReq?.completionProblemNote||review.notes||'').trim()
+  const cleanFarmerNote=cleanRequestDisplayNote(activeReview.notes,[t(activeReview.type)])
+  const integrityFlags=(activeReview.locationVerification?.integrity?.flags||[]).filter(f=>f!=='web_fallback_unverified_os')
+  const pastRejectionReason=(activeReview.previousRejectionReason||linkedReq?.previousRejectionReason||'').trim()
+  const pastNote=(activeReview.previousNote||linkedReq?.previousCompletionNote||'').trim()
+  const resubmittedAt=activeReview.resubmittedAt||linkedReq?.resubmittedAt
+  const latestTechNote=(activeReview.locationVerification?.problemNote||linkedReq?.completionProblemNote||activeReview.notes||'').trim()
   return <Modal drawer expandable defaultExpanded title={t('details')} onClose={()=>setReview(null)}><div className="detail-list">
-   <Status status={review.status}/>
+   <Status status={activeReview.status}/>
    {(pastRejectionReason||resubmittedAt)&&<section className="resubmission-history-box" aria-label={tr('पुनः अनुरोध विवरण','Resubmission history')}>
     <div className="row-between">
      <strong>{tr('अस्वीकृतिपछि पुनः पठाइएको','Re-requested after rejection')}</strong>
@@ -1082,7 +1084,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(reviewFarmer,lang)}</span></p>
      <p className="party-row"><strong>{tr('ठेगाना','Address')}:</strong> <span>{reviewFarmer?`${t('ward')} ${reviewFarmer.ward}${reviewFarmer.tole?` · ${reviewFarmer.tole}`:''}`:'—'}</span></p>
      <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {farmerTel&&reviewFarmer?.phone?<a className="call-action-pill" href={farmerTel}><PhoneCall size={12}/> <span>{reviewFarmer.phone}</span></a>:<span>—</span>}</p>
-     <p className="party-row"><strong>{tr('सेवा','Service')}:</strong> <span>{t(review.type)}{review.animalTag?` · ${review.animalTag}`:''}</span></p>
+     <p className="party-row"><strong>{tr('सेवा','Service')}:</strong> <span>{t(activeReview.type)}{activeReview.animalTag?` · ${activeReview.animalTag}`:''}</span></p>
      {cleanFarmerNote&&<div className="party-note-box">{cleanFarmerNote}</div>}
     </div>
     <div className="req-party-card party-tech">
@@ -1090,21 +1092,21 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
      <p className="party-row"><strong>{tr('नाम','Name')}:</strong> <span>{displayName(reviewTech,lang)||(linkedReq?.completedByName||linkedReq?.acceptedByName||'—')}</span></p>
      <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {techTel&&techPhone?<a className="call-action-pill" href={techTel}><PhoneCall size={12}/> <span>{techPhone}</span></a>:<span>—</span>}</p>
      <p className="party-row"><strong>{tr('लाइसेन्स नं.','License no.')}:</strong> <span>{reviewTech?.licenseNumber||'—'}</span></p>
-     <p className="party-row"><strong>{tr('टिपोट','Note')}:</strong> <span>{review.locationVerification?.problemNote||'—'}</span></p>
-     {review.checkedOutAt&&<small>{tr('सम्पन्न समय','Completed')}: {checkoutTime(review.checkedOutAt,lang)}</small>}
+     <p className="party-row"><strong>{tr('टिपोट','Note')}:</strong> <span>{activeReview.locationVerification?.problemNote||'—'}</span></p>
+     {activeReview.checkedOutAt&&<small>{tr('सम्पन्न समय','Completed')}: {checkoutTime(activeReview.checkedOutAt,lang)}</small>}
      {integrityFlags.length>0&&<p className="problem-note-line"><b>{tr('सुरक्षा संकेत','Alert')}:</b> {integrityFlags.map(f=>integrityFlagLabel(f,lang)).join(' · ')}</p>}
     </div>
    </div>
-   {review.historical&&<><p>{lang==='ne'?'ऐतिहासिक सन्दर्भ':'Historical reference'} · {review.historical.reference}</p><p>{lang==='ne'?'नतिजा':'Outcome'} · {review.historical.outcome} · {review.historical.outcomeDate||'—'}</p></>}
-   <AiDateSummary log={review} lang={lang}/>
-   {review.feedback&&<p>{feedbackLabel(review.feedback,lang)}</p>}
-   {(['species','breed','bull','symptoms','medicine','vaccine','dose'] as const).map(k=>review[k]?<p key={k}>{t(k)} · {review[k]}</p>:null)}
-   {review.photo?<div className="review-photo-card">
+   {reviewPhoto?<div className="review-photo-card">
     <div className="completion-photo-head">
      <strong><Camera size={15}/> {tr('प्रमाण तस्बिर · किसान, नागरिकता र पशु','Combined proof photo · Farmer, citizenship & animal')}</strong>
     </div>
-    <ServicePhoto value={review.photo}/>
-   </div>:!review.historical&&<p className="chart-caption"><Camera size={14}/> {tr('यस अभिलेखमा प्रमाण तस्बिर संलग्न छैन।','No proof photo attached to this record.')}</p>}
+    <ServicePhoto value={reviewPhoto}/>
+   </div>:!activeReview.historical&&<p className="chart-caption"><Camera size={14}/> {tr('यस अभिलेखमा प्रमाण तस्बिर संलग्न छैन।','No proof photo attached to this record.')}</p>}
+   {activeReview.historical&&<><p>{lang==='ne'?'ऐतिहासिक सन्दर्भ':'Historical reference'} · {activeReview.historical.reference}</p><p>{lang==='ne'?'नतिजा':'Outcome'} · {activeReview.historical.outcome} · {activeReview.historical.outcomeDate||'—'}</p></>}
+   <AiDateSummary log={activeReview} lang={lang}/>
+   {activeReview.feedback&&<p>{feedbackLabel(activeReview.feedback,lang)}</p>}
+   {(['species','breed','bull','symptoms','medicine','vaccine','dose'] as const).map(k=>activeReview[k]?<p key={k}>{t(k)} · {activeReview[k]}</p>:null)}
    {review.locationVerification
     ?<MapPreview
       lat={review.locationVerification.applicantLat}

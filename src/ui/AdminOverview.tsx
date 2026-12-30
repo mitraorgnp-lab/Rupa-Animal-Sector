@@ -3,6 +3,7 @@ import {
  ArrowUpRight,
  CalendarClock,
  CalendarDays,
+ Camera,
  CheckCircle,
  ClipboardList,
  Clock,
@@ -389,11 +390,15 @@ export function AdminOverview({
     {shownRecentRequests.length?<div className="recent-req-list">
      {shownRecentRequests.map(req=>{
       const assignedTech=req.completedByUserId||req.acceptedByUserId
+      const matchedLog=req.status==='completed'
+       ?allVerificationLogs.find(l=>l.requestId===req.id||(req.linkedLogId&&l.id===req.linkedLogId))
+       :undefined
       return <article className={'recent-req-item'+reqToneClass(req)} key={req.id}>
        <div className="recent-req-main">
         <div className="recent-req-title">
          <strong>{farmerName(req.farmerId)}</strong>
          <small>{t('ward')} {wardOf(req.farmerId)||'—'}</small>
+         {req.completionPhoto&&<small className="os-badge os-native"><Camera size={12}/> {tr('तस्बिर','Photo')}</small>}
         </div>
         <p>{t(req.serviceType)}{req.animalTag?` · ${req.animalTag}`:''}{assignedTech?` · ${userName(assignedTech)}`:''}</p>
         <small>
@@ -403,6 +408,7 @@ export function AdminOverview({
        </div>
        <div className="recent-req-side">
         {reqStatusBadge(req)}
+        {matchedLog&&<button type="button" className="secondary compact" onClick={()=>onReviewLog(matchedLog)}>{t('review')}</button>}
        </div>
       </article>
      })}
