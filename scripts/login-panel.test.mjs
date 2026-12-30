@@ -11,28 +11,28 @@ test('Login and Registration portal views, field order, conditional license, and
  const {AccountSignIn}=await server.ssrLoadModule('/src/ui/AccountSignIn.tsx')
  const {validateLoginValues,validateRegistrationValues}=await server.ssrLoadModule('/src/lib/authValidation.ts')
 
- await t.test('common and administrator login panels render password first with no role picker',()=>{
+ await t.test('unified login panel renders identically for farmer, technician, and administrator with no role picker',()=>{
   for(const admin of [false,true]){
    const html=renderToStaticMarkup(createElement(AccountSignIn,{client:null,lang:'en',admin}))
    assert.match(html,/name="identifier"/)
    assert.match(html,/type="password"/)
    assert.match(html,/aria-label="Show password"/)
    assert.doesNotMatch(html,/<select|name="code"|name="requestedRole"|name="licenseNumber"|name="captcha"/)
-   assert.equal(html.includes('Register'),!admin)
-   assert.equal(html.includes('Administrator Login'),admin)
-   assert.equal(html.includes('href="/admin/reset-password"'),admin)
-   assert.equal(html.includes('href="/reset-password"'),false)
-   assert.equal(html.includes('Forgot password?'),admin)
+   assert.equal(html.includes('Register'),true)
+   assert.equal(html.includes('Administrator Login'),false)
+   assert.equal(html.includes('href="/reset-password"'),true)
+   assert.equal(html.includes('href="/admin/reset-password"'),false)
+   assert.equal(html.includes('Forgot password?'),true)
   }
  })
 
- await t.test('reset page starts with email only and returns to the correct portal',async()=>{
+ await t.test('reset page starts with email only and returns to the unified login portal',async()=>{
   const {PasswordReset}=await server.ssrLoadModule('/src/ui/PasswordReset.tsx')
   for(const admin of [true,false]){
    const html=renderToStaticMarkup(createElement(PasswordReset,{admin,lang:'en'}))
    assert.match(html,/type="email"/)
    assert.doesNotMatch(html,/name="proof"|name="password"/)
-   assert.ok(html.includes('href="'+(admin?'/admin':'/')+'"'))
+   assert.ok(html.includes('href="/"'))
   }
  })
 

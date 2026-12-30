@@ -11,16 +11,15 @@ export type AuthViewMode='login'|'register'|'verify'
 export function AccountSignIn({
  client,
  lang,
- admin,
  initialMode='login'
 }:{
  client:SupabaseClient|null
  lang:Language
- admin:boolean
+ admin?:boolean
  initialMode?:AuthViewMode
 }){
  const tr=(en:string,ne:string)=>lang==='ne'?ne:en
- const [mode,setMode]=useState<AuthViewMode>(admin&&initialMode==='register'?'login':initialMode)
+ const [mode,setMode]=useState<AuthViewMode>(initialMode)
  const [identifier,setIdentifier]=useState('')
  const [otpCode,setOtpCode]=useState('')
  const [busy,setBusy]=useState(false)
@@ -75,7 +74,7 @@ export function AccountSignIn({
   if(busy)return
   setBusy(true);setError('');setFieldErrors({});setUsernameSuggestions([]);setMessage('')
   try{
-   const response=await fetch(admin?'/api/admin':'/api/auth',{
+   const response=await fetch('/api/auth',{
     method:'POST',
     headers:{'Content-Type':'application/json','X-Rupa-Login':'1'},
     body:JSON.stringify(payload)
@@ -209,7 +208,7 @@ export function AccountSignIn({
   </div>
  }
 
- if(mode==='register'&&!admin){
+ if(mode==='register'){
   return <RegisterForm
    lang={lang}
    busy={busy}
@@ -227,12 +226,11 @@ export function AccountSignIn({
 
  return <LoginForm
   lang={lang}
-  admin={admin}
   busy={busy}
   initialIdentifier={identifier}
   serverError={error}
   serverMessage={message}
   onSubmit={handleLogin}
-  onSwitchToRegister={admin?undefined:()=>switchMode('register')}
+  onSwitchToRegister={()=>switchMode('register')}
  />
 }

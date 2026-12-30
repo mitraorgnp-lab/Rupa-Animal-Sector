@@ -29,7 +29,6 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  })
  const [status,setStatus]=useState<AccessStatus>(()=>client?'loading':'signed_out')
  const [profile,setProfile]=useState<AccessProfile|null>(null)
- const [admin,setAdmin]=useState(()=>/^\/admin(?:\/|$)/.test(location.pathname))
  const [error,setError]=useState('')
  const [busy,setBusy]=useState(false)
  const en=lang==='en'
@@ -44,8 +43,6 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
   if(resetting)return
   if(!client){setStatus('signed_out');return}
   let mounted=true
-  const pop=()=>setAdmin(/^\/admin(?:\/|$)/.test(location.pathname))
-  window.addEventListener('popstate',pop)
   let request=0
   let currentUser=''
   const loadProfile=async(session:Session|null)=>{
@@ -64,7 +61,6 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
      setError('')
      const home=cached.profile.role==='admin'?'/admin':cached.profile.role==='farmer'?'/farmer':'/field'
      if(location.pathname!==home&&!location.pathname.startsWith(home+'/'))history.replaceState({},'',home)
-     setAdmin(cached.profile.role==='admin')
      setProfile(cached.profile)
      setStatus('authenticated')
      return true
@@ -123,7 +119,6 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    if(!mounted||version!==request)return
    const home=role==='admin'?'/admin':role==='farmer'?'/farmer':'/field'
    if(location.pathname!==home&&!location.pathname.startsWith(home+'/'))history.replaceState({},'',home)
-   setAdmin(role==='admin')
    setProfile(verifiedProfile)
    setStatus('authenticated')
   }
@@ -141,14 +136,13 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    if(sessionError){setError(sessionText('Unable to restore your sign-in session. Please try again.','लगइन सत्र पुनःस्थापना गर्न सकिएन। फेरि प्रयास गर्नुहोस्।'));setStatus('signed_out');return}
    void loadProfile(data.session)
   })
-  return()=>{mounted=false;subscription.unsubscribe();window.removeEventListener('popstate',pop);window.removeEventListener('online',onOnline)}
+  return()=>{mounted=false;subscription.unsubscribe();window.removeEventListener('online',onOnline)}
  },[client,resetting])
 
  async function signOut(){
   if(!client)return
   const owner=profile&&supabaseUrl+'|'+profile.id
-  history.replaceState({},'',profile?.role==='admin'?'/admin':'/')
-  setAdmin(profile?.role==='admin')
+  history.replaceState({},'','/')
   sessionStorage.removeItem('rupa-edit-log')
   sessionStorage.removeItem('rupa-request-id')
   setProfile(null);setStatus('signed_out')
@@ -198,7 +192,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    <section className="portal-right-panel" aria-live="polite">
     <div className="portal-right-topbar">
      <span className="portal-mode-tag">
-      {admin?text('Admin Portal','प्रशासन पोर्टल'):text('Member Portal','सेवा पोर्टल')}
+      {text('Livestock Portal','पशु सेवा पोर्टल')}
      </span>
      <div className="language-switch" aria-label="Language">
       <button type="button" className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
@@ -206,11 +200,11 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
      </div>
     </div>
 
-    {resetting?<PasswordReset admin={admin} lang={lang}/>:status==='loading'?<div className="portal-loading-box" role="status">
+    {resetting?<PasswordReset lang={lang}/>:status==='loading'?<div className="portal-loading-box" role="status">
      <p>{text('Checking your session…','तपाईंको सत्र जाँच हुँदैछ…')}</p>
     </div>:status==='signed_out'?<>
      {error&&<div className="portal-alert portal-alert-error" role="alert">{error}</div>}
-     <AccountSignIn key={String(admin)} client={client} lang={lang} admin={admin}/>
+     <AccountSignIn client={client} lang={lang}/>
     </>:client?<>
      <div className="portal-form-shell">
       <div className="portal-form-header">

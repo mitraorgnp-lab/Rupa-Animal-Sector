@@ -278,16 +278,24 @@ export async function login(body,admin,nonce,auth,rpc,options={}){
     await auth.signOut({scope:'local'})
     throw err
    }
-   if(grant?.error){
-    await auth.signOut({scope:'local'})
-    return grant
+   if(grant?.require_otp){
+    // Admin signing in through the unified portal still requires email OTP second factor.
+    const logout=await auth.signOut({scope:'local'})
+    if(logout.error)return fail('unavailable')
+    challenge=await step('begin',{actor_id:data.user.id,login_email:data.user.email})
+   }else{
+    if(grant?.error){
+     await auth.signOut({scope:'local'})
+     return grant
+    }
+    return {session:{access_token,refresh_token}}
    }
-   return {session:{access_token,refresh_token}}
+  }else{
+   // Admin login requires email OTP second factor. Destroy the first-factor session before challenging.
+   const logout=await auth.signOut({scope:'local'})
+   if(logout.error)return fail('unavailable')
+   challenge=await step('begin',{actor_id:data.user.id,login_email:data.user.email})
   }
-  // Admin login requires email OTP second factor. Destroy the first-factor session before challenging.
-  const logout=await auth.signOut({scope:'local'})
-  if(logout.error)return fail('unavailable')
-  challenge=await step('begin',{actor_id:data.user.id,login_email:data.user.email})
  }else{
   if(!uuid.test(nonce))return fail('expired')
   if(action==='resend')challenge=await step('resend',{challenge:nonce})

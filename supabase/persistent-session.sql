@@ -28,10 +28,14 @@ begin
   if admin_portal then return '{"error":"credentials"}'; end if;
   select * into p from public.profiles where id=actor_id for update;
   select * into u from auth.users where id=actor_id;
-  if p.id is null or p.role='admin' or u.email is distinct from login_email
+  if p.id is null or u.email is distinct from login_email
     or u.email_confirmed_at is null or verified_id is null
     or not exists(select 1 from auth.sessions where id=verified_id and user_id=actor_id)
     then return '{"error":"credentials"}'; end if;
+  if p.role='admin' then
+   if not p.is_active then return '{"error":"credentials"}'; end if;
+   return '{"require_otp":true}';
+  end if;
   if not p.is_active then
    select fa.status into farmer_app_status
    from rupa_private.farmer_applications fa
@@ -60,7 +64,7 @@ begin
  elsif step='begin' then
   select * into p from public.profiles where id=actor_id and is_active for update;
   select * into u from auth.users where id=actor_id;
-  if p.id is null or (p.role='admin')<>admin_portal or u.email is distinct from login_email
+  if p.id is null or p.role<>'admin' or u.email is distinct from login_email
     or u.email_confirmed_at is null then return '{"error":"credentials"}'; end if;
   insert into rupa_private.login_challenges(actor,portal_admin,account_role,email)
   values(actor_id,admin_portal,p.role,u.email)

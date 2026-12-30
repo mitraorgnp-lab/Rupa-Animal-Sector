@@ -3,7 +3,7 @@ import {createRecovery} from '../lib/passwordRecovery'
 import {supabaseKey,supabaseUrl} from '../lib/supabaseConfig'
 import {PasswordField} from './PasswordField'
 
-export function PasswordReset({admin,lang}:{admin:boolean;lang:'en'|'ne'}){
+export function PasswordReset({lang}:{admin?:boolean;lang:'en'|'ne'}){
  const tr=(en:string,ne:string)=>lang==='ne'?ne:en
  const [recovery]=useState(()=>supabaseUrl&&supabaseKey?createRecovery(supabaseUrl,supabaseKey):null)
  const [step,setStep]=useState<'send'|'verify'|'change'|'done'>('send')
@@ -79,6 +79,6 @@ export function PasswordReset({admin,lang}:{admin:boolean;lang:'en'|'ne'}){
    </button>
    {step==='verify'&&<button className="portal-switch-link" disabled={busy} type="button" onClick={()=>{setStep('send');setError('')}}>{tr('Request another email','नयाँ इमेल माग्नुहोस्')}</button>}
   </form>}
-  <p className="portal-switch-row"><a className="portal-switch-link" href={admin?'/admin':'/'}>{tr('Back to login','लगइनमा फर्कनुहोस्')}</a></p>
+  <p className="portal-switch-row"><a className="portal-switch-link" href="/">{tr('Back to login','लगइनमा फर्कनुहोस्')}</a></p>
  </div>
 }

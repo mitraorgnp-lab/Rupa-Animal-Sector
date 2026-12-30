@@ -147,9 +147,18 @@ test('Login server and PostgreSQL authorization with simulated Supabase Auth del
  assert.equal((await start(pendingFarmer.email)).error,'pending_approval')
  await t.test('invalid password, wrong portal and unverified API requests',async()=>{
   assert.equal((await run({action:'login',identifier:admin.email,password:'bad'},true)).error,'credentials')
-  assert.equal((await start(admin.email)).error,'credentials')
+  assert.equal((await run({action:'login',identifier:admin.email,password:'bad'},false)).error,'credentials')
   assert.equal((await start(tech.email,true)).error,'credentials')
   assert.equal(emails,0)
+  // Admin can initiate email OTP from the unified portal (admin=false), and cross-portal verify is rejected.
+  const unified=await start(admin.email,false)
+  assert.ok(unified.nonce)
+  assert.equal(emails,1)
+  assert.equal((await verify(unified.nonce,true)).error,'expired')
+  const verifiedUnified=await verify(unified.nonce,false)
+  assert.ok(verifiedUnified.session)
+  await db.exec("delete from rupa_private.login_challenges")
+  emails=0
   await actor(admin.id,id())
   assert.deepEqual(await query('select * from profiles'),[])
   await assert.rejects(query('select workspace_snapshot()'),/Second factor/)

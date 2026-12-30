@@ -6,7 +6,7 @@ import type {Language} from './store'
 
 interface LoginFormProps {
  lang:Language
- admin:boolean
+ admin?:boolean
  busy:boolean
  initialIdentifier?:string
  serverError?:string
@@ -17,7 +17,6 @@ interface LoginFormProps {
 
 export function LoginForm({
  lang,
- admin,
  busy,
  initialIdentifier='',
  serverError='',
@@ -47,11 +46,9 @@ export function LoginForm({
 
  return <div className="portal-form-shell">
   <div className="portal-form-header">
-   <h2>{admin?tr('Administrator Login','प्रशासक लगइन'):tr('Login','लगइन गर्नुहोस्')}</h2>
+   <h2>{tr('Login','लगइन गर्नुहोस्')}</h2>
    <p className="portal-form-subtitle">
-    {admin
-     ?tr('Sign in with your verified municipal administrator credentials.','आफ्नो प्रमाणित गाउँपालिका प्रशासक विवरणबाट लगइन गर्नुहोस्।')
-     :tr('Enter your email or username and password to access your workspace.','आफ्नो कार्यक्षेत्र खोल्न इमेल/प्रयोगकर्ता आईडी र पासवर्ड राख्नुहोस्।')}
+    {tr('Sign in as Farmer, Technician, or Administrator using your email, username, or ID.','किसान, प्राविधिक वा प्रशासकको रूपमा इमेल, प्रयोगकर्ता नाम वा आईडी र पासवर्डबाट लगइन गर्नुहोस्।')}
    </p>
   </div>
 
@@ -60,7 +57,7 @@ export function LoginForm({
 
   <form className="portal-form" noValidate onSubmit={handleSubmit}>
    <div className={'portal-field '+(fieldErrors.identifier?'has-error':'')}>
-    <label htmlFor="login-identifier">{admin?tr('Email','इमेल'):tr('Username or Email','प्रयोगकर्ता नाम वा इमेल')}</label>
+    <label htmlFor="login-identifier">{tr('Username, Email, or ID','प्रयोगकर्ता नाम, इमेल वा आईडी')}</label>
     <input
      id="login-identifier"
      name="identifier"
@@ -70,7 +67,7 @@ export function LoginForm({
      maxLength={254}
      required
      disabled={busy}
-     placeholder={admin?tr('Enter your administrator email','प्रशासक इमेल लेख्नुहोस्'):tr('Enter your username or email','प्रयोगकर्ता नाम वा इमेल लेख्नुहोस्')}
+     placeholder={tr('Enter your email, username, or ID','इमेल, प्रयोगकर्ता नाम वा आईडी लेख्नुहोस्')}
      value={identifier}
      aria-invalid={Boolean(fieldErrors.identifier)}
      aria-describedby={fieldErrors.identifier?'login-identifier-error':undefined}
@@ -98,10 +95,10 @@ export function LoginForm({
     <span>{busy?tr('Signing in…','लगइन हुँदैछ…'):tr('Login','लगइन')}</span>
    </button>
 
-   {admin&&<p className="portal-switch-row">
-    <a className="portal-switch-link" href="/admin/reset-password">{tr('Forgot password?','पासवर्ड बिर्सनुभयो?')}</a>
-   </p>}
-   {!admin&&onSwitchToRegister&&<p className="portal-switch-row">
+   <p className="portal-switch-row">
+    <a className="portal-switch-link" href="/reset-password">{tr('Forgot password?','पासवर्ड बिर्सनुभयो?')}</a>
+   </p>
+   {onSwitchToRegister&&<p className="portal-switch-row">
     <span>{tr("Don’t have an account?",'खाता छैन?')}</span>{' '}
     <button type="button" className="portal-switch-link" disabled={busy} onClick={onSwitchToRegister}>
      {tr('Register','दर्ता गर्नुहोस्')}
