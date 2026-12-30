@@ -10,6 +10,7 @@ import {SharedWorkspace} from './SharedWorkspace'
 import {AccountSignIn} from './AccountSignIn'
 import {PasswordReset} from './PasswordReset'
 import {PortalCreditFooter} from './PortalCreditFooter'
+import {InstallAppButton} from './InstallAppButton'
 import './workspace-start.css'
 
 type AccessProfile={id:string;role:'admin'|'technician'|'farmer';is_active:boolean;full_name:string|null;wards:number[]}
@@ -194,9 +195,12 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
      <span className="portal-mode-tag">
       {text('Livestock Portal','पशु सेवा पोर्टल')}
      </span>
-     <div className="language-switch" aria-label="Language">
-      <button type="button" className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
-      <button type="button" className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button>
+     <div className="portal-topbar-controls">
+      <InstallAppButton lang={lang}/>
+      <div className="language-switch" aria-label="Language">
+       <button type="button" className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
+       <button type="button" className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button>
+      </div>
      </div>
     </div>
 

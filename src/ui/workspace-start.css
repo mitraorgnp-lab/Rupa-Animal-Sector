@@ -264,12 +264,48 @@
  width:100%;
  max-width:440px;
  margin:0 auto 2rem;
- height:40px;
+ min-height:40px;
+ height:auto;
  display:flex;
  align-items:center;
  justify-content:space-between;
- gap:.75rem;
+ flex-wrap:wrap;
+ gap:.5rem .75rem;
  flex-shrink:0;
+}
+
+.portal-topbar-controls{
+ display:inline-flex;
+ align-items:center;
+ gap:.45rem;
+ flex-shrink:0;
+}
+
+.portal-install-btn{
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ gap:.35rem;
+ height:32px;
+ min-height:32px;
+ padding:0 .7rem;
+ border-radius:999px;
+ background:#eef7f1;
+ color:#135a38;
+ border:1px solid #b8dcc6;
+ font-size:.77rem;
+ line-height:1;
+ font-weight:700;
+ white-space:nowrap;
+ cursor:pointer;
+ transition:background-color .15s ease,border-color .15s ease,color .15s ease;
+}
+
+.portal-install-btn:hover,
+.portal-install-btn:focus-visible{
+ background:#dcf0e3;
+ border-color:#146c43;
+ color:#0e472c;
 }
 
 .portal-mode-tag{

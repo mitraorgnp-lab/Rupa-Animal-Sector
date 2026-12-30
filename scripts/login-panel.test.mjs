@@ -36,6 +36,16 @@ test('Login and Registration portal views, field order, conditional license, and
   }
  })
 
+ await t.test('InstallAppButton renders bilingual install button on login portal without modal open initially',async()=>{
+  const {InstallAppButton}=await server.ssrLoadModule('/src/ui/InstallAppButton.tsx')
+  const enHtml=renderToStaticMarkup(createElement(InstallAppButton,{lang:'en'}))
+  assert.match(enHtml,/<button[^>]*>.*Install app.*<\/button>/)
+  assert.doesNotMatch(enHtml,/role="dialog"/)
+  const neHtml=renderToStaticMarkup(createElement(InstallAppButton,{lang:'ne'}))
+  assert.match(neHtml,/<button[^>]*>.*एप इन्स्टल.*<\/button>/)
+  assert.doesNotMatch(neHtml,/role="dialog"/)
+ })
+
  await t.test('registration panel renders exact field order with Farmer default and hidden License Number',()=>{
   const html=renderToStaticMarkup(createElement(AccountSignIn,{client:null,lang:'en',admin:false,initialMode:'register'}))
   const orderedNames=[

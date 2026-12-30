@@ -5,6 +5,7 @@ import {localDate,wardLabel} from '../data/records'
 import {formatBilingualDate} from '../lib/nepaliDates'
 import {useApp,displayName,id} from './store'
 import {LanguageSwitch} from './common'
+import {InstallAppButton} from './InstallAppButton'
 import {PortalCreditFooter} from './PortalCreditFooter'
 import './workspace-start.css'
 
@@ -38,6 +39,7 @@ export function WorkspaceStart({onOpen}:{onOpen:(id:string,role:WorkspaceRole)=>
    </div>
    <div className="portal-top-meta">
     <span className="portal-date-pill"><CalendarDays size={15}/> {formatBilingualDate(localDate(),lang)}</span>
+    <InstallAppButton lang={lang}/>
     <LanguageSwitch/>
    </div>
   </header>
