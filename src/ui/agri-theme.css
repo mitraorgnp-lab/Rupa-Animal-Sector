@@ -546,9 +546,9 @@ tbody tr:hover{background:#f8fbf9}
  border:1px solid #e1e8e3;
 }
 .admin-period-chips .chip{
- min-height:28px;
- height:28px;
- padding:0 .68rem;
+ min-height:36px;
+ height:auto;
+ padding:.32rem .68rem;
  font-size:.78rem;
  font-weight:600;
  border:0;
@@ -558,7 +558,7 @@ tbody tr:hover{background:#f8fbf9}
  box-shadow:none;
 }
 .admin-period-chips .chip:hover{background:rgba(255,255,255,.55);color:#143828}
-.admin-period-chips .chip.chosen{background:#ffffff;color:#115e38;font-weight:700;box-shadow:0 1px 3px rgba(17,29,24,.1)}
+.admin-period-chips .chip.chosen{background:var(--dark);color:white;font-weight:700;box-shadow:var(--shadow-xs)}
 .admin-quick-actions{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
 .admin-quick-actions button{min-height:32px;padding:.28rem .7rem;font-size:.79rem;border-radius:8px}
 
@@ -568,10 +568,10 @@ tbody tr:hover{background:#f8fbf9}
  display:inline-flex;
  align-items:center;
  gap:.34rem;
- min-height:31px;
- padding:.2rem .7rem;
- border-radius:99px;
- font-size:.77rem;
+ min-height:36px;
+ padding:.3rem .65rem;
+ border-radius:8px;
+ font-size:.83rem;
  font-weight:650;
  border:1px solid var(--line);
  background:#ffffff;
@@ -586,7 +586,7 @@ tbody tr:hover{background:#f8fbf9}
 .attention-ok{background:#ecfdf5;border-color:#b2e4c7;color:#115e38;cursor:default;box-shadow:none}
 
 /* Dashboard Stacks & Grids */
-.admin-dashboard-stack,.tech-dashboard-stack,.farmer-dashboard-stack{display:grid;gap:.9rem;min-width:0}
+.admin-dashboard-stack,.tech-dashboard-stack,.farmer-dashboard-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;min-width:0}
 .admin-dashboard-stack>.role-banner,.admin-dashboard-stack>.attention-strip,.admin-dashboard-stack>.kpi-grid,.admin-dashboard-stack>.panel,.admin-dashboard-stack>.chart-grid,.admin-dashboard-stack>.easy-secondary,.admin-dashboard-stack>.probable-history-panel,
 .tech-dashboard-stack>.role-banner,.tech-dashboard-stack>.attention-strip,.tech-dashboard-stack>.kpi-grid,.tech-dashboard-stack>.panel,.tech-dashboard-stack>.chart-grid,.tech-dashboard-stack>.easy-secondary,.tech-dashboard-stack>.probable-history-panel,
 .farmer-dashboard-stack>.role-banner,.farmer-dashboard-stack>.panel,.farmer-dashboard-stack>.easy-secondary,.farmer-dashboard-stack>.probable-history-panel,.farmer-dashboard-stack>.chart-caption{margin:0}
@@ -668,7 +668,7 @@ tbody tr:hover{background:#f8fbf9}
 .field-app .kpi-grid.tech-kpis,.tech-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:0}
 @media(min-width:1080px){.admin-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){
- .admin-kpis{grid-template-columns:1fr}
+ .admin-kpis{gap:.5rem}
  .field-app .kpi-grid.tech-kpis,.tech-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.52rem}
  .tech-kpis .kpi{padding:.72rem .76rem;min-height:98px;gap:.18rem;border-radius:12px}
  .tech-kpis .kpi svg{width:17px;height:17px;padding:.34rem;border-radius:8px}
@@ -680,6 +680,54 @@ tbody tr:hover{background:#f8fbf9}
 .tech-period-toolbar{margin-top:.22rem;padding-top:.45rem}
 .tech-period-toolbar .admin-period-chips{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .tech-period-toolbar .admin-period-chips .chip{justify-content:center;padding:0 .26rem;font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Place the icon beside the metric, keeping the detail line below it. */
+.admin-dashboard-stack .admin-strap{padding:1.2rem;border-left:0}
+.admin-strap .strap-title-group h1{color:var(--navy);font-size:clamp(1.25rem,2vw,1.65rem)}
+.strap-title-group .strap-sub{font-size:.92rem;line-height:1.5}
+.admin-dashboard-stack .admin-toolbar{border-top-color:var(--line);gap:.75rem}
+.admin-quick-actions .compact{min-height:38px;font-size:.86rem}
+.admin-kpis .kpi-link{
+ display:grid;
+ grid-template-columns:auto minmax(0,1fr);
+ align-items:center;
+ gap:.24rem .75rem;
+ padding:1rem;
+}
+.admin-kpis .kpi-link-head{grid-row:1/3}
+.admin-kpis .kpi-link-head>svg:first-child{padding:.7rem;width:22px;height:22px}
+.admin-kpis .kpi-arrow{position:absolute;right:.85rem;top:1rem}
+.admin-kpis small{font-size:.86rem;line-height:1.45;padding-right:1rem}
+.admin-kpis strong{color:var(--navy);overflow-wrap:anywhere}
+.admin-kpis .kpi-link-foot{
+ grid-column:1/-1;
+ margin-top:.4rem;
+ padding-top:.6rem;
+ border-color:var(--line);
+ font-size:.82rem;
+ color:var(--muted);
+ overflow-wrap:anywhere;
+}
+.admin-dashboard-stack .panel-head,.tech-dashboard-stack .panel-head{
+ border-bottom:1px solid var(--line);
+ padding-bottom:.8rem;
+}
+.panel .panel-sub,.panel .chart-legend-row{font-size:.84rem;color:var(--muted)}
+.panel .trend-inspector{background:var(--surface-soft);border-color:var(--line)}
+.panel .status-chip-btn{min-height:36px;border-radius:8px;font-size:.83rem}
+@media(max-width:740px){
+ .admin-dashboard-stack .admin-strap{padding:.85rem}
+ .admin-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .admin-quick-actions button{padding:.4rem;line-height:1.45}
+ .admin-kpis .kpi-link{display:flex;align-items:stretch;padding:.72rem;gap:.3rem}
+ .admin-kpis .kpi-link-head>svg:first-child{padding:.4rem;width:18px;height:18px}
+ .admin-kpis small{padding:0}
+ .admin-kpis strong{font-size:1.25rem}
+ .admin-kpis .kpi-link-foot{margin-top:auto}
+ .admin-period-chips .chip{white-space:normal;min-height:40px;padding:.32rem}
+ .attention-strip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .attention-pill{padding:.4rem;justify-content:flex-start;text-align:left;min-height:44px}
+}
 
 /* Panel Headers */
 .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.55rem .9rem;flex-wrap:wrap;margin-bottom:.68rem}
@@ -697,7 +745,7 @@ tbody tr:hover{background:#f8fbf9}
 
 /* Interactive Daily Activity Trend Chart */
 .trend-chart-wrap{display:flex;gap:.5rem;align-items:stretch;padding:.35rem .15rem .15rem;overflow-x:auto}
-.trend-yaxis{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;min-width:20px;padding:20px 0 24px;font-size:.7rem;font-weight:650;color:#788880;font-variant-numeric:tabular-nums}
+.trend-yaxis{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;min-width:20px;padding:20px 0 24px;font-size:.7rem;font-weight:650;color:var(--muted);font-variant-numeric:tabular-nums}
 .trend-bars{
  flex:1;
  display:grid;
@@ -725,8 +773,8 @@ tbody tr:hover{background:#f8fbf9}
 .trend-col.selected{background:#fff8e6;border-color:#efd282}
 .trend-bar-top{height:20px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px}
 .trend-req-dot{width:6px;height:6px;border-radius:50%;background:#1e74bd;display:block}
-.trend-count-num{font-size:.69rem;font-weight:750;color:#1e2f27;font-variant-numeric:tabular-nums;line-height:1}
-.trend-track{width:100%;max-width:24px;height:104px;display:flex;align-items:flex-end;justify-content:center;background:#f2f5f3;border-radius:6px 6px 2px 2px;overflow:hidden}
+.trend-count-num{font-size:.78rem;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums;line-height:1}
+.trend-track{width:100%;max-width:24px;height:104px;display:flex;align-items:flex-end;justify-content:center;background:#eff3f7;border-radius:6px 6px 2px 2px;overflow:hidden}
 .trend-stack{width:100%;display:flex;flex-direction:column;border-radius:6px 6px 2px 2px;overflow:hidden;min-height:5px}
 .trend-seg-approved{display:block;background:#16794b;width:100%}
 .trend-seg-pending{display:block;background:#d97706;width:100%}
