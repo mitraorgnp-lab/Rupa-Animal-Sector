@@ -1544,3 +1544,68 @@ tbody tr:hover,tbody tr:focus-within{background:#eff8f3}
  .tick-complete-area,.completion-photo-box{padding:.7rem}
  .alert-controls-row{flex-wrap:wrap}
 }
+
+/* Ledger, monthly exports and the existing browser print action */
+.admin-app .eyebrow:has(svg){display:inline-flex;align-items:center;gap:.4rem}
+.payment-balance-bar .balance-chip{padding:1rem;border-radius:var(--radius-md)}
+.balance-chip small{font-size:.86rem;line-height:1.5}
+.balance-chip strong{overflow-wrap:anywhere}
+.print-report,.bs-export-panel{border-top:3px solid var(--dark)}
+.report-header{align-items:center;border-bottom:1px solid var(--line);padding-bottom:.8rem}
+.report-header h2{color:var(--navy);margin:.4rem 0}
+.print-report>.inline-actions{align-items:flex-end;gap:.65rem}
+.print-report>.inline-actions label{display:grid;gap:.35rem;color:var(--navy);font-weight:700}
+.print-report .kpi-grid,.bs-export-kpis{
+ display:grid;
+ gap:.75rem;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+}
+.print-report .kpi,.bs-export-kpis .kpi{min-height:0;padding:.85rem;background:var(--surface-soft)}
+.print-report .kpi small,.bs-export-kpis .kpi small{font-size:.85rem;line-height:1.45}
+.print-report .kpi strong,.bs-export-kpis .kpi strong{font-size:1.25rem;overflow-wrap:anywhere}
+.print-report tr>:nth-child(n+2):nth-child(-n+8){text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:520px){
+ .print-report>.inline-actions>*{width:100%}
+ .print-report .kpi-grid,.bs-export-kpis,.payment-balance-bar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .payment-balance-bar .balance-chip{padding:.65rem}
+}
+@page{size:A4;margin:14mm}
+@media print{
+ html,body,.admin-app{background:white;color:#142331;font-size:10pt}
+ .admin-app .content{max-width:none;padding:0}
+ .content:has(.print-report) .page-heading{
+  padding:1mm 0 4mm 20mm;
+  background:url(/rupa-logo.png) no-repeat left center / 16mm;
+  print-color-adjust:exact;
+  border-bottom:2pt solid var(--dark);
+  min-height:18mm;
+ }
+ .page-heading h1{font-size:16pt}
+ .content .panel{padding:4mm 0;margin:0;border:0;border-radius:0;box-shadow:none}
+ .content:has(.print-report) input[type=search]:placeholder-shown{display:none}
+ .content:has(.print-report) :is(input,select){border:0;padding:0;min-height:0;appearance:none}
+ .content:has(.print-report) .inline-actions{margin:1mm 0}
+ .content:has(.print-report) .table-scroll{border-color:#b5c4ce}
+ .content .panel+.panel{border-top:1pt solid #94a3b8}
+ .panel h2{font-size:13pt}
+ h1,h2,h3,.report-header,.chart-caption{break-after:avoid}
+ .table-scroll{overflow:visible;border-radius:0}
+ .table-scroll table{width:100%;min-width:0;table-layout:auto}
+ .table-scroll :is(td,th),.table-scroll td:first-child,.table-scroll .status{
+  min-width:0;
+  max-width:none;
+  padding:2mm 1.4mm;
+  font-size:9pt;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.4;
+ }
+ .table-scroll thead{display:table-header-group}
+ .table-scroll tfoot{display:table-row-group}
+ tr,.payment-balance-bar,.kpi-grid,.print-signatures,.report-header{break-inside:avoid}
+ .print-signatures{margin:18mm 0 5mm;gap:14mm}
+ .print-signatures div{font-size:10pt;padding-top:3mm}
+ .print-report .inline-actions,.report-header .inline-actions{margin:2mm 0}
+ .print-report .kpi-grid,.payment-balance-bar{gap:2mm}
+ .print-report .kpi,.balance-chip{box-shadow:none;border:1px solid #94a3b8}
+}
