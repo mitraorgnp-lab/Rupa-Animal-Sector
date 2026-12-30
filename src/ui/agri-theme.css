@@ -414,14 +414,28 @@ h3{font-size:1.02rem;font-weight:700;color:var(--ink)}
 .nav-indicator{position:absolute;inset:0 3px;background:var(--meadow);border-top:3px solid var(--green);border-radius:10px;z-index:-1}
 .nav-dot-badge{position:absolute;top:4px;right:calc(50% - 20px);font-style:normal;background:#c8332b;color:#fff;border-radius:99px;min-width:17px;height:17px;padding:0 5px;font-size:.66rem;font-weight:800;display:inline-grid;place-items:center}
 
-/* Crisp Modern Data Tables */
-.table-scroll{overflow:auto;margin:.65rem 0 0;border:1px solid var(--line);border-radius:var(--radius-md);background:#ffffff}
-th,td{padding:.58rem .78rem;border-bottom:1px solid #eef2ef;white-space:nowrap}
-th{background:#f6f9f7;font-size:.76rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:#4a5e54}
-td{font-size:.86rem;color:#1e2f27}
+/* Keep wide records scrollable within their own panel. */
+.table-scroll{
+ overflow:auto;
+ max-width:100%;
+ overscroll-behavior-inline:contain;
+ margin:.85rem 0 0;
+ border:1px solid var(--line);
+ border-radius:var(--radius-md);
+ background:white;
+}
+.table-scroll table{font-variant-numeric:tabular-nums}
+th,td{padding:.8rem .9rem;border-bottom:1px solid var(--line);line-height:1.5}
+th{background:#edf3f7;font-size:.84rem;font-weight:700;color:var(--navy)}
+td{font-size:.9rem;color:var(--ink)}
+.table-scroll td{max-width:25rem;white-space:normal;overflow-wrap:break-word}
+.table-scroll :is(button,.status){white-space:nowrap}
+.table-scroll td:first-child{min-width:9rem}
+.table-scroll tfoot th{background:var(--meadow);color:var(--dark);border-top:2px solid #a5ccae}
 tbody tr:last-child td{border-bottom:0}
-tbody tr:hover{background:#f8fbf9}
-.dashboard-table th,.dashboard-table td{padding:.54rem .72rem;font-size:.83rem}
+tbody tr:nth-child(even){background:var(--surface-soft)}
+tbody tr:hover,tbody tr:focus-within{background:#eff8f3}
+.dashboard-table th,.dashboard-table td{padding:.7rem;font-size:.85rem}
 
 /* Admin Registered Farmers & Technicians — 100%-Fit Vibrant Civic Registry Table */
 .registry-panel{border-top:3px solid #146c43}
@@ -434,25 +448,25 @@ tbody tr:hover{background:#f8fbf9}
 .registry-stat-pill.stat-animals{background:#fff8e6;border-color:#f2d896;color:#8c520a}
 .registry-filter-bar{background:#f5faf7;border:1px solid #dcebe2;border-radius:12px;padding:.58rem .68rem;margin:.65rem 0 .2rem}
 .registry-table-wrap{border-color:#d5e4dc;box-shadow:0 2px 10px rgba(17,29,24,.04);overflow-x:auto}
-.admin-registry-table{width:100%;border-collapse:collapse;table-layout:fixed}
-.admin-registry-table thead th{background:#ebf5ef;color:#154734;border-bottom:2px solid #c9e1d3;padding:.62rem .58rem;font-size:.73rem;font-weight:800;letter-spacing:.03em}
-.admin-registry-table tbody td{padding:.54rem .58rem;vertical-align:middle;border-bottom:1px solid #eaf1ed;font-size:.84rem;white-space:normal;overflow-wrap:anywhere}
+.admin-registry-table{min-width:960px;width:100%;border-collapse:collapse;table-layout:fixed}
+.admin-registry-table thead th{background:#ebf5ef;color:#154734;border-bottom:2px solid #c9e1d3;padding:.8rem .62rem;font-size:.84rem;font-weight:700;white-space:normal}
+.admin-registry-table tbody td{padding:.8rem .62rem;vertical-align:middle;border-bottom:1px solid #eaf1ed;font-size:.84rem;white-space:normal;overflow-wrap:anywhere}
 .admin-registry-table tbody tr:nth-child(even){background:#fafdfb}
 .admin-registry-table tbody tr:hover{background:#eff8f3}
 .registry-actions-head{text-align:right}
 .registry-identity-td .identity-cell{gap:.5rem;min-width:0}
 .registry-name-col{min-width:0;display:grid;gap:.08rem}
-.registry-name{display:block;font-size:.86rem;font-weight:700;color:#12271e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.registry-name.is-unnamed{font-weight:500;font-style:italic;color:#74857c}
-.registry-sub{display:block;font-size:.73rem;color:#5a6e64;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.registry-name{display:block;font-size:.86rem;font-weight:700;color:#12271e;white-space:normal;overflow-wrap:anywhere;}
+.registry-name.is-unnamed{font-weight:500;font-style:italic;color:var(--muted)}
+.registry-sub{display:block;font-size:.82rem;color:#5a6e64;white-space:normal;overflow-wrap:anywhere;}
 .registry-location-td{display:table-cell}
 .registry-ward-list{display:flex;flex-wrap:wrap;gap:.24rem}
 .registry-ward-pill{display:inline-flex;align-items:center;gap:.2rem;padding:.14rem .46rem;border-radius:999px;background:#e8f5ee;border:1px solid #bde0cc;color:#135d3b;font-size:.74rem;font-weight:750;white-space:nowrap;width:fit-content}
-.registry-tole{display:block;margin-top:.18rem;font-size:.76rem;color:#4f6359;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.registry-phone-link{display:inline-flex;align-items:center;gap:.22rem;padding:.16rem .38rem;border-radius:8px;background:#f2f8f4;border:1px solid #d2e6da;color:#145838;font-size:.77rem;font-weight:650;font-variant-numeric:tabular-nums;text-decoration:none;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;transition:background-color .14s ease,border-color .14s ease}
+.registry-tole{display:block;margin-top:.18rem;font-size:.76rem;color:#4f6359;white-space:normal;overflow-wrap:anywhere;}
+.registry-phone-link{display:inline-flex;align-items:center;gap:.22rem;padding:.16rem .38rem;border-radius:8px;background:#f2f8f4;border:1px solid #d2e6da;color:#145838;font-size:.77rem;font-weight:650;font-variant-numeric:tabular-nums;text-decoration:none;white-space:normal;overflow-wrap:anywhere;max-width:100%;transition:background-color .14s ease,border-color .14s ease}
 .registry-phone-link:hover{background:#e2f3ea;border-color:#96ceb0}
 .registry-phone-link svg{flex-shrink:0;color:var(--green)}
-.registry-license-pill{display:inline-block;padding:.15rem .45rem;border-radius:7px;background:#f3f6f8;border:1px solid #d4dfe6;color:#274459;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.74rem;font-weight:650;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.registry-license-pill{display:inline-block;padding:.15rem .45rem;border-radius:7px;background:#f3f6f8;border:1px solid #d4dfe6;color:#274459;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.74rem;font-weight:650;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .registry-empty{color:#91a299;font-size:.82rem}
 .registry-animals-td{padding:.44rem .55rem!important}
 .registry-animals-box{display:grid;gap:.3rem;min-width:0}
@@ -470,7 +484,7 @@ tbody tr:hover{background:#f8fbf9}
 .admin-registry-table .status{white-space:nowrap;overflow-wrap:normal;padding:.18rem .52rem;font-size:.76rem}
 .registry-actions-td{text-align:right}
 .registry-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.26rem}
-.registry-btn{min-height:30px!important;height:30px;padding:.22rem .5rem!important;font-size:.76rem!important;border-radius:8px!important;gap:.26rem!important;white-space:nowrap}
+.registry-actions .registry-btn{min-height:36px;padding:.38rem .56rem;font-size:.8rem;border-radius:8px;gap:.28rem;white-space:normal}
 .registry-btn svg{flex-shrink:0}
 @media(max-width:1080px){
  .admin-registry-table{table-layout:auto;min-width:820px}
@@ -1078,7 +1092,26 @@ tbody tr:hover{background:#f8fbf9}
 .hero-compact .hero-copy h2{font-size:clamp(1.25rem,2vw,1.7rem)}
 
 /* Modals, Drawers & Toast */
-.modal{border-radius:16px;padding:1.15rem 1.25rem;box-shadow:0 18px 48px rgba(17,29,24,.18);border:1px solid var(--line)}
+.backdrop{background:rgb(10 32 51 / 56%)}
+.modal{
+ border-radius:var(--radius-lg);
+ padding:clamp(.95rem,2vw,1.5rem);
+ box-shadow:0 18px 48px rgb(13 34 51 / 20%);
+ border:1px solid var(--line);
+ overscroll-behavior:contain;
+ overflow-wrap:anywhere;
+}
+.modal-head{gap:.8rem;border-bottom:1px solid var(--line);padding-bottom:.8rem}
+.modal-head h2{font-size:1.22rem;color:var(--navy)}
+.modal-head .icon-button,.modal-head .modal-expand-btn{min-height:40px;min-width:40px}
+.empty{padding:1.5rem 1rem;text-align:center;color:var(--muted);background:var(--surface-soft);border-radius:8px}
+.notice-admin-card,.floating-notice-card{overflow-wrap:anywhere}
+.notice-admin-body{line-height:1.65}
+@media(max-width:650px){
+ .backdrop:not(.drawer-backdrop){padding:.55rem}
+ .modal{max-height:94dvh}
+ .admin-registry-table .registry-btn{min-height:42px}
+}
 .modal-head-actions{display:inline-flex;align-items:center;gap:.35rem;flex-shrink:0}
 .modal-expand-btn{width:34px;height:34px;min-height:34px;padding:0;border:1px solid var(--line);border-radius:8px;color:#1b4332;background:var(--surface-soft)}
 .modal-expand-btn:hover{background:#e9f4ee;border-color:#aac7b7;color:#123b29}
