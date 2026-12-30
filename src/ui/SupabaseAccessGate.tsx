@@ -166,13 +166,13 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  return <main className="portal-page">
   <header className="portal-masthead">
    <div className="portal-masthead-inner">
-    <div className="portal-brand-top">
+    <a href="/" className="portal-brand-top portal-brand-link" aria-label={text('Go to login home page','लगइन गृहपृष्ठमा जानुहोस्')} title={text('Go to login home page','लगइन गृहपृष्ठमा जानुहोस्')}>
      <img className="portal-logo" src="/rupa-logo.png" alt={text('Rupa Rural Municipality logo','रूपा गाउँपालिकाको लोगो')}/>
      <div>
       <span className="portal-kicker">{text('Rupa Rural Municipality · Kaski','रूपा गाउँपालिका · कास्की')}</span>
       <strong className="portal-brand-title">{text('Rupa Livestock Services','रूपा पशु सेवा व्यवस्थापन')}</strong>
      </div>
-    </div>
+    </a>
      <div className="portal-topbar-controls">
       <div className="language-switch" aria-label="Language">
        <button type="button" className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>

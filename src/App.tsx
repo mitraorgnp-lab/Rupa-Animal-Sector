@@ -110,12 +110,14 @@ function Shell(){
   <div className="topbar-brand-row">
    <div className="brand-lockup">
     {admin&&<button className="icon-button menu-toggle" aria-label={t('menu')} onClick={()=>{if(window.innerWidth<900)setDrawer(!drawer);else setCollapsed(!collapsed)}}><Menu/></button>}
-    <img src="/rupa-logo.png" alt={tr('रूपा गाउँपालिकाको लोगो','Rupa Rural Municipality logo')}/>
-    <div>
-     <span className="civic-kicker">{tr('कास्की · गण्डकी प्रदेश','Kaski · Gandaki Province')}</span>
-     <strong>{t('brand')}</strong>
-     <small>{t('subtitle')}</small>
-    </div>
+    <button type="button" className="brand-home-btn" onClick={()=>navigate(root)} aria-label={tr('गृहपृष्ठमा जानुहोस्','Go to home page')} title={tr('गृहपृष्ठमा जानुहोस्','Go to home page')}>
+     <img src="/rupa-logo.png" alt={tr('रूपा गाउँपालिकाको लोगो','Rupa Rural Municipality logo')}/>
+     <div>
+      <span className="civic-kicker">{tr('कास्की · गण्डकी प्रदेश','Kaski · Gandaki Province')}</span>
+      <strong>{t('brand')}</strong>
+      <small>{t('subtitle')}</small>
+     </div>
+    </button>
    </div>
    <HeaderSyncControl/>
   </div>

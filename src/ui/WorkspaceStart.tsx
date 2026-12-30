@@ -30,12 +30,14 @@ export function WorkspaceStart({onOpen}:{onOpen:(id:string,role:WorkspaceRole)=>
  return <main className="workspace-start">
   <header className="workspace-brand">
    <div className="brand-lockup">
-    <img src="/rupa-logo.png" alt={tr('रूपा गाउँपालिकाको लोगो','Rupa Rural Municipality logo')}/>
-    <div>
-     <span className="civic-kicker">{tr('कास्की जिल्ला · गण्डकी प्रदेश','Kaski District · Gandaki Province')}</span>
-     <strong>{tr('रूपा गाउँपालिका','Rupa Rural Municipality')}</strong>
-     <small>{tr('पशु सेवा शाखा · डिजिटल सेवा व्यवस्थापन','Livestock Service Management Section')}</small>
-    </div>
+    <button type="button" className="brand-home-btn" onClick={()=>{setRole(null);setExisting(false);setSelected('');setError('');window.scrollTo(0,0)}} aria-label={tr('गृहपृष्ठमा जानुहोस्','Go to home page')} title={tr('गृहपृष्ठमा जानुहोस्','Go to home page')}>
+     <img src="/rupa-logo.png" alt={tr('रूपा गाउँपालिकाको लोगो','Rupa Rural Municipality logo')}/>
+     <div>
+      <span className="civic-kicker">{tr('कास्की जिल्ला · गण्डकी प्रदेश','Kaski District · Gandaki Province')}</span>
+      <strong>{tr('रूपा गाउँपालिका','Rupa Rural Municipality')}</strong>
+      <small>{tr('पशु सेवा शाखा · डिजिटल सेवा व्यवस्थापन','Livestock Service Management Section')}</small>
+     </div>
+    </button>
    </div>
    <div className="portal-top-meta">
     <span className="portal-date-pill"><CalendarDays size={15}/> {formatBilingualDate(localDate(),lang)}</span>

@@ -22,6 +22,8 @@
  align-items:center;
  gap:.85rem;
 }
+.portal-brand-link{text-decoration:none;color:inherit;cursor:pointer;border-radius:10px}
+.portal-brand-link:hover .portal-brand-title{opacity:.9}
 .portal-masthead-inner{padding-block:1rem;justify-content:space-between}
 .portal-logo{width:3.6rem;aspect-ratio:1;object-fit:contain;flex:none}
 .portal-kicker{display:block;color:var(--dark);font-size:.9rem;font-weight:700}

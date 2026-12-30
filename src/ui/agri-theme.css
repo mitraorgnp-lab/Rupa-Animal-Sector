@@ -173,6 +173,9 @@ h3{font-size:1.02rem;font-weight:700;color:var(--ink)}
 }
 .brand-lockup{gap:.48rem;min-width:0;flex:1 1 auto;overflow:hidden}
 .brand-lockup>div{min-width:0;overflow:hidden}
+.brand-home-btn{display:flex;align-items:center;gap:.48rem;min-width:0;flex:1 1 auto;overflow:hidden;padding:0;min-height:0;border:0;border-radius:10px;background:transparent;text-align:left;cursor:pointer}
+.brand-home-btn>div{min-width:0;overflow:hidden}
+.brand-home-btn:hover strong{color:var(--green)}
 .brand-lockup img{width:48px;height:48px;flex:none;object-fit:contain}
 .brand-lockup :is(strong,small,.civic-kicker){display:block;height:auto;line-height:1.4;white-space:normal}
 .topbar .civic-kicker{font-size:.73rem;font-weight:700;color:var(--green)}
