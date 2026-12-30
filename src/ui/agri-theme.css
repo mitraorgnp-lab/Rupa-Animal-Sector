@@ -676,10 +676,10 @@ tbody tr:hover{background:#f8fbf9}
  .tech-kpis .kpi strong{font-size:1.28rem}
  .tech-kpis .kpi-link-foot{font-size:.76rem;padding-top:.3rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
-.tech-banner-compact{padding:.62rem .8rem;gap:.38rem}
+.tech-banner-compact{padding:1rem;gap:.65rem;border-left:0;border-top:3px solid var(--green)}
 .tech-period-toolbar{margin-top:.22rem;padding-top:.45rem}
-.tech-period-toolbar .admin-period-chips{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.tech-period-toolbar .admin-period-chips .chip{justify-content:center;padding:0 .26rem;font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tech-period-toolbar .admin-period-chips{flex:1 1 22rem;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.tech-period-toolbar .admin-period-chips .chip{justify-content:center;padding:.35rem .28rem;font-size:.84rem;white-space:normal;line-height:1.45}
 
 /* Place the icon beside the metric, keeping the detail line below it. */
 .admin-dashboard-stack .admin-strap{padding:1.2rem;border-left:0}
@@ -1461,4 +1461,53 @@ tbody tr:hover{background:#f8fbf9}
 @media(min-width:1101px){
  .field-app>.floating-install-fab-lifted{bottom:calc(.7rem + env(safe-area-inset-bottom))}
  .field-app:has(>.floating-install-fab) .bottom-nav{padding-inline:max(9rem,calc((100vw - 860px)/2))}
+}
+
+/* Field work, service requests and completion evidence */
+.ward-alert-stack,.tech-dashboard-stack>*{min-width:0}
+.ward-alert-stack{grid-template-columns:minmax(0,1fr)}
+.alert-setup-banner,.tech-alert-banner,.live-ward-alert-bar{
+ border-radius:var(--radius-md);
+ padding:.85rem 1rem;
+ gap:.85rem;
+ flex-wrap:wrap;
+}
+.tech-alert-copy,.tech-alert-copy>div{min-width:0;overflow-wrap:anywhere}
+.tech-alert-copy{flex-basis:15rem}
+.call-queue-panel .row-between h2,.call-panel h2{height:auto;white-space:normal;line-height:1.5}
+.call-queue-panel .chips,.log-list .chips{margin-block:.85rem;gap:.5rem}
+.call-queue-panel .chips .chip,.field-app .content>.chips .chip{border-radius:8px}
+.follow-up-list,.request-card,.req-party-card{grid-template-columns:minmax(0,1fr)}
+.follow-up-list>.request-card{
+ padding:clamp(.8rem,2vw,1.1rem);
+ gap:.65rem;
+ overflow-wrap:anywhere;
+}
+.req-compact-head,.req-compact-meta,.req-compact-actions,.completion-photo-head,.note-field-head{flex-wrap:wrap}
+.req-compact-title,.req-farmer-identity b{color:var(--navy);font-size:1rem;line-height:1.5}
+.req-compact-note,.req-service-inline{line-height:1.6}
+.req-compact-actions{border-top:1px solid var(--line);padding-top:.7rem}
+.call-action-pill{min-height:36px;border-radius:8px}
+.ward-farmer-card,.log-card,.history-event-card{overflow-wrap:anywhere}
+.wizard-progress progress{height:10px;accent-color:var(--green)}
+.easy-wizard .easy-choice{border-radius:var(--radius-md);padding:.85rem}
+.wizard-summary,.tick-complete-area,.completion-photo-box{
+ background:var(--surface-soft);
+ border:1px solid var(--line);
+ border-radius:var(--radius-md);
+ padding:1rem;
+}
+.completion-photo-preview{object-fit:contain;background:var(--surface);border-radius:8px}
+.tech-export-card .payment-balance-bar,.payment-balance-bar{flex-wrap:wrap;gap:.5rem}
+.balance-chip,.log-earning-badge{font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ .tech-period-toolbar .admin-period-chips{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tech-period-toolbar .admin-quick-actions{display:flex}
+ .call-queue-panel .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .call-queue-panel .chip{padding-inline:.35rem;overflow-wrap:anywhere}
+ .req-compact-actions button{min-width:0;white-space:normal}
+ .req-compact-actions .primary,.wizard-actions .primary{flex:1 1 auto}
+ .admin-req-split{grid-template-columns:minmax(0,1fr)}
+ .tick-complete-area,.completion-photo-box{padding:.7rem}
+ .alert-controls-row{flex-wrap:wrap}
 }
