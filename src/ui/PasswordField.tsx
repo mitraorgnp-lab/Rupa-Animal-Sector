@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Eye,EyeOff} from 'lucide-react'
+import {Eye,EyeOff,LockKeyhole} from 'lucide-react'
 
 interface PasswordFieldProps {
  id:string
@@ -39,6 +39,7 @@ export function PasswordField({
  return <div className={'portal-field '+(error?'has-error':'')}>
   <label htmlFor={id}>{label}</label>
   <div className="password-input-wrap">
+   <LockKeyhole size={18} aria-hidden="true"/>
    <input
     id={id}
     name={name}

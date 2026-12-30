@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {LogIn} from 'lucide-react'
+import {LogIn,UserRound} from 'lucide-react'
 import {validateLoginValues,type LoginFieldErrors,type LoginFormValues} from '../lib/authValidation'
 import {PasswordField} from './PasswordField'
 import type {Language} from './store'
@@ -58,6 +58,8 @@ export function LoginForm({
   <form className="portal-form" noValidate onSubmit={handleSubmit}>
    <div className={'portal-field '+(fieldErrors.identifier?'has-error':'')}>
     <label htmlFor="login-identifier">{tr('Username, Email, or ID','प्रयोगकर्ता नाम, इमेल वा आईडी')}</label>
+    <div className="identifier-input-wrap">
+     <UserRound size={18} aria-hidden="true"/>
     <input
      id="login-identifier"
      name="identifier"
@@ -73,6 +75,7 @@ export function LoginForm({
      aria-describedby={fieldErrors.identifier?'login-identifier-error':undefined}
      onChange={e=>{setIdentifier(e.target.value);clearFieldError('identifier')}}
     />
+    </div>
     {fieldErrors.identifier&&<small id="login-identifier-error" className="field-error" role="alert">{fieldErrors.identifier}</small>}
    </div>
 
