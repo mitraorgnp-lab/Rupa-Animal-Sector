@@ -47,7 +47,8 @@ import {PasswordField} from './PasswordField'
 import {WardSelector} from './WardSelector'
 import {RegisterAccountForm} from './RegisterAccountForm'
 import {broadcastWorkspaceUpdate} from '../lib/liveSync'
-type Page='overview'|'probable'|'technicians'|'queue'|'users'|'reports'
+import {AdminNotices} from './AdminNotices'
+type Page='overview'|'probable'|'technicians'|'queue'|'users'|'reports'|'notices'
 export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>void}){
  const {state,setState,t,lang,notify,shared,client,activeUserId}=useApp()
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
@@ -656,6 +657,7 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
   proofBadge={proofBadge}
  />}
  {page==='probable'&&<ProbableHistoryPanel mode="admin"/>}
+ {page==='notices'&&<AdminNotices/>}
  {page==='technicians'&&<>
   <section className="panel">
    <div className="row-between">

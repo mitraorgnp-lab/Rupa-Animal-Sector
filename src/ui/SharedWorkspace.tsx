@@ -4,6 +4,7 @@ import {changes,versioned,withVisit,type Batch} from '../lib/workspaceChanges'
 import {clearOwnerSnapshot,listQueuedBatches,loadSnapshot,outbox,readWorkspace,saveSnapshot,sendBatch} from '../lib/sharedDatabase'
 import {supabaseUrl} from '../lib/supabaseConfig'
 import {initPwaInstallCapture,triggerNativeInstallPrompt} from '../lib/pwaInstall'
+import {normalizeNoticeRow,type AppNotice} from '../lib/notices'
 import {Context,id,type State,type Store,type Language} from './store'
 import {words} from './strings'
 import {AdminVerification} from './AdminVerification'
@@ -60,6 +61,12 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
  function notifyPeers(){
   try{
    void liveChannel.current?.send({type:'broadcast',event:'changed',payload:{ts:Date.now(),actor}})
+  }catch{/* Realtime broadcast is best-effort; polling fallback still runs. */}
+ }
+
+ function broadcastNotice(item:AppNotice){
+  try{
+   void liveChannel.current?.send({type:'broadcast',event:'notice',payload:item})
   }catch{/* Realtime broadcast is best-effort; polling fallback still runs. */}
  }
 
@@ -124,6 +131,12 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
    .on('broadcast',{event:'changed'},()=>{
     if(mounted.current&&navigator.onLine)void refresh()
    })
+   .on('broadcast',{event:'notice'},({payload})=>{
+    const normalized=normalizeNoticeRow(payload)
+    if(mounted.current&&normalized){
+     window.dispatchEvent(new CustomEvent<AppNotice>('rupa-live-notice',{detail:normalized}))
+    }
+   })
   liveChannel.current=channel
   channel.subscribe()
   window.addEventListener('online',update);window.addEventListener('offline',update)
@@ -174,7 +187,7 @@ export function SharedWorkspace({client,actor,lang,setLang,signOut,children}:Pro
   failedKey.current=null;current.current=undefined;show(undefined);void refresh()
  }
 
- const shared={signOut,refresh,notifyPeers,busy,pending,error,discard,lastSyncedAt,queuedBatches}
+ const shared={signOut,refresh,notifyPeers,broadcastNotice,busy,pending,error,discard,lastSyncedAt,queuedBatches}
  if(verify)return <AdminVerification client={client} lang={lang} verified={()=>{setVerify(false);void refresh()}} signOut={signOut}/>
  if(!state)return <main className="workspace-start"><section className="workspace-body auth-card">
   <h1>{t('brand')}</h1>

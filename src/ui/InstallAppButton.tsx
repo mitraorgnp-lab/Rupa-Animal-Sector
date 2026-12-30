@@ -10,10 +10,14 @@ import {
 
 export function InstallAppButton({
  lang,
- className
+ className,
+ floating=true,
+ lifted=false
 }:{
  lang:'en'|'ne'
  className?:string
+ floating?:boolean
+ lifted?:boolean
 }){
  const [standalone,setStandalone]=useState(()=>isStandaloneApp())
  const [canPrompt,setCanPrompt]=useState(()=>hasNativeInstallPrompt())
@@ -52,15 +56,17 @@ export function InstallAppButton({
 
  const platform=guideOpen?detectInstallPlatform():'desktop'
  const modalTitle=tr('Install App (Windows / Mobile)','एप इन्स्टल गर्नुहोस् (Windows / मोबाइल)')
+ const buttonClass=className||(floating?`floating-install-fab${lifted?' floating-install-fab-lifted':''}`:'portal-install-btn')
 
  return <>
   <button
    type="button"
-   className={className||'portal-install-btn'}
+   className={buttonClass}
    onClick={()=>void handleInstall()}
+   aria-label={tr('Install app','एप इन्स्टल')}
    title={tr('Install app on Windows or Mobile','कम्प्युटर वा मोबाइलमा एप इन्स्टल गर्नुहोस्')}
   >
-   <Download size={15}/>
+   <Download size={17}/>
    <span>{tr('Install app','एप इन्स्टल')}</span>
   </button>
 

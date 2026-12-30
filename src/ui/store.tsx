@@ -7,14 +7,15 @@ import type {FollowUpResponse} from '../lib/followUps'
 import type {RecordReview} from '../lib/recordReviews'
 import type {TechnicianRequest} from '../lib/technicianRequests'
 import type {AiProbableRange} from '../lib/probableHistory'
+import type {AppNotice} from '../lib/notices'
 import type {LocationSecurityAlert} from '../lib/locationIntegrity'
 import type {Batch} from '../lib/workspaceChanges'
 import {LIVE_CHANNEL_NAME} from '../lib/liveSync'
 import {initPwaInstallCapture,triggerNativeInstallPrompt} from '../lib/pwaInstall'
 import type {SupabaseClient} from '@supabase/supabase-js'
 export type Language='ne'|'en'
-export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];farmerApplications?:FarmerApplication[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean;aiProbableRange?:AiProbableRange}
-const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[],paymentBatches:[],farmerApplications:[]})
+export interface State {users:User[];farmers:Farmer[];logs:Log[];rates:Record<ServiceType,number|null>;followUpResponses?:FollowUpResponse[];readFollowUps?:string[];recordReviews?:RecordReview[];technicianRequests?:TechnicianRequest[];locationAlerts?:LocationSecurityAlert[];paymentBatches?:PaymentBatchRecord[];farmerApplications?:FarmerApplication[];notices?:AppNotice[];houseAreaRadiusMeters?:number;requireAndroidAppForCompletion?:boolean;aiProbableRange?:AiProbableRange}
+const initial=():State=>({users:[],farmers:[],logs:[],rates:{ai:null,pd:null,vaccination:null,treatment:null,other:null},technicianRequests:[],locationAlerts:[],paymentBatches:[],farmerApplications:[],notices:[]})
 function load():State{
  try{
   const raw=localStorage.getItem('rupa-workspace-v3')
@@ -106,7 +107,7 @@ function useStoreValue(){
  return {state,setState,saveVisit,lang,setLang,online,t,notify,notice,install,activeUserId,setActiveUserId,workspaceUsers}
 }
 export type Store=ReturnType<typeof useStoreValue>&{client?:SupabaseClient;shared?:{
- signOut:()=>void;refresh:()=>Promise<void>|void;notifyPeers?:()=>void;busy:boolean;pending:number;error:string;discard:()=>void;lastSyncedAt:string|null;queuedBatches:Batch[]
+ signOut:()=>void;refresh:()=>Promise<void>|void;notifyPeers?:()=>void;broadcastNotice?:(notice:AppNotice)=>void;busy:boolean;pending:number;error:string;discard:()=>void;lastSyncedAt:string|null;queuedBatches:Batch[]
 }}
 export const Context=createContext<Store|null>(null)
 export function StoreProvider({children}:{children:React.ReactNode}){const value=useStoreValue();return <Context.Provider value={value}>{children}</Context.Provider>}

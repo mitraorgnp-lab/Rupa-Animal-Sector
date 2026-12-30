@@ -740,7 +740,6 @@ export function FarmerScreen({
     {user?.username&&<p>{tr('प्रयोगकर्ता नाम','Username')} · {user.username}</p>}
     {displayBreakdown.length>0&&<div className="livestock-summary-pills">{displayBreakdown.map(item=><span className="livestock-mini-pill" key={item.key}><img src={'/animals/'+item.species+'.svg'} alt="" aria-hidden="true"/><span>{item.customName||speciesLabel(item.species)}: <b>{lang==='ne'?toNepaliDigits(String(item.count)):item.count}</b></span></span>)}</div>}
     <div className="inline-actions">
-     {install&&<button type="button" className="secondary" onClick={()=>void install()}><Download size={18}/>{t('install')}</button>}
      {onLogout&&<button type="button" className="secondary" onClick={onLogout}><LogOut size={18}/>{t('logout')}</button>}
     </div>
    </section>

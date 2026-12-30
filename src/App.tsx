@@ -1,22 +1,25 @@
 import React,{lazy,Suspense,useEffect,useState} from 'react'
-import {Home,FileText,Users,UserRound,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,UserCheck,CalendarClock,Download,PawPrint,Stethoscope} from 'lucide-react'
+import {Home,FileText,Users,UserRound,LayoutDashboard,ClipboardCheck,ChartNoAxesCombined,Menu,PanelLeftClose,MapPin,UserCheck,CalendarClock,Megaphone,PawPrint,Stethoscope} from 'lucide-react'
 import {StoreProvider,useApp,displayName,id as newId} from './ui/store'
-import {HeaderSyncControl,LanguageSwitch,Modal,SyncBar} from './ui/common'
+import {HeaderSyncControl,LanguageSwitch,SyncBar} from './ui/common'
 import {ErrorBoundary} from './ui/ErrorBoundary'
 import type {FarmerPage} from './ui/FarmerScreen'
 import {usePendingFarmerApplicationsCount} from './ui/FarmerApplications'
 import {usePendingTechApplicationsCount} from './ui/TechnicianApplications'
 import {localDemo} from './lib/supabaseConfig'
 import {buildProbableHistoryEntries} from './lib/probableHistory'
-import {detectInstallPlatform,hasNativeInstallPrompt,isStandaloneApp,subscribePwaInstall,triggerNativeInstallPrompt} from './lib/pwaInstall'
+import {triggerNativeInstallPrompt} from './lib/pwaInstall'
+import {clearSessionShownNotices} from './lib/notices'
 import {isPendingAdminApproval} from './lib/technicianRequests'
 import {collectTechnicianLogs,isWithinTechnicianLogRetention} from './lib/technicianRetention'
 import {createWorkspaceProfile,type WorkspaceRole} from './lib/workspaceProfiles'
 import {TechnicianWardAlerts} from './ui/TechnicianWardAlerts'
+import {InstallAppButton} from './ui/InstallAppButton'
+import {NoticeBroadcastBanner} from './ui/NoticeBroadcastBanner'
 import {useLocalToday} from './ui/useLocalToday'
 import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'logs'|'register'|'profile'
-type AdminPage='overview'|'probable'|'technicians'|'queue'|'users'|'reports'
+type AdminPage='overview'|'probable'|'technicians'|'queue'|'users'|'reports'|'notices'
 const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=>({default:module.SupabaseAccessGate})))
 const FieldScreen=lazy(()=>import('./ui/FieldScreen').then(m=>({default:m.FieldScreen})))
 const AdminScreen=lazy(()=>import('./ui/AdminScreen').then(m=>({default:m.AdminScreen})))
@@ -24,7 +27,7 @@ const FarmerScreen=lazy(()=>import('./ui/FarmerScreen').then(m=>({default:m.Farm
 const WorkspaceStart=lazy(()=>import('./ui/WorkspaceStart').then(m=>({default:m.WorkspaceStart})))
 const fieldNav=[['home',Home],['logs',FileText],['register',Users],['profile',UserRound]] as const
 const farmerNav=[['home',Home,'home'],['animals',PawPrint,'myHerd'],['technicians',Stethoscope,'wardTechs'],['profile',UserRound,'profile']] as const
-const adminNav=[['overview',LayoutDashboard],['queue',ClipboardCheck],['probable',CalendarClock],['technicians',UserCheck],['users',Users],['reports',ChartNoAxesCombined]] as const
+const adminNav=[['overview',LayoutDashboard],['queue',ClipboardCheck],['probable',CalendarClock],['technicians',UserCheck],['users',Users],['reports',ChartNoAxesCombined],['notices',Megaphone]] as const
 function Shell(){
  const {state,setState,t,lang,activeUserId,setActiveUserId,workspaceUsers,shared}=useApp()
  const linkedReqIds=new Set(state.logs.map(l=>l.requestId).filter(Boolean))
@@ -46,23 +49,8 @@ function Shell(){
   .filter(l=>l.status==='rejected'&&isWithinTechnicianLogRetention(l.date,today)).length
  const [path,setPath]=useState(location.pathname)
  const [drawer,setDrawer]=useState(false),[collapsed,setCollapsed]=useState(false)
- const [standalone,setStandalone]=useState(()=>isStandaloneApp())
- const [canPromptInstall,setCanPromptInstall]=useState(()=>hasNativeInstallPrompt())
- const [installGuideOpen,setInstallGuideOpen]=useState(false)
- useEffect(()=>subscribePwaInstall(()=>{
-  setStandalone(isStandaloneApp())
-  setCanPromptInstall(hasNativeInstallPrompt())
- }),[])
  async function handleInstallClick(){
-  const outcome=await triggerNativeInstallPrompt()
-  if(outcome==='accepted'){
-   setStandalone(true)
-   setCanPromptInstall(false)
-   return
-  }
-  if(outcome==='unavailable'){
-   setInstallGuideOpen(true)
-  }
+  await triggerNativeInstallPrompt()
  }
  const profile=workspaceUsers.find(u=>u.id===activeUserId&&u.active)
  const admin=shared?profile?.role==='admin':path.startsWith('/admin')
@@ -85,7 +73,7 @@ function Shell(){
  const adminPage:AdminPage=adminNav.some(([k])=>k===resolvedAdminSegment)?resolvedAdminSegment as AdminPage:'overview'
  const navigate=(p:string)=>{history.pushState({},'',p);setPath(p);setDrawer(false);window.scrollTo(0,0)}
  const openWorkspace=(id:string,role:WorkspaceRole)=>{setActiveUserId(id);try{localStorage.setItem('rupa-workspace-opened','yes')}catch{/* ignore */}sessionStorage.setItem('rupa-workspace-opened','yes');sessionStorage.removeItem('rupa-edit-log');sessionStorage.removeItem('rupa-request-id');navigate(role==='admin'?'/admin':role==='farmer'?'/farmer':'/field')}
- const leaveLocalWorkspace=()=>{try{localStorage.removeItem('rupa-workspace-opened')}catch{/* ignore */}sessionStorage.removeItem('rupa-workspace-opened');navigate('/start')}
+ const leaveLocalWorkspace=()=>{try{localStorage.removeItem('rupa-workspace-opened')}catch{/* ignore */}sessionStorage.removeItem('rupa-workspace-opened');clearSessionShownNotices();navigate('/start')}
  useEffect(()=>{const pop=()=>setPath(location.pathname);window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[])
  const expectedRole:WorkspaceRole=admin?'admin':farmer?'farmer':'technician'
  const directDemoRoute=localDemo&&!shared&&(path.startsWith('/farmer')||path.startsWith('/field')||path.startsWith('/admin'))
@@ -139,15 +127,13 @@ function Shell(){
    </div>:<span aria-hidden="true"/>}
    <LanguageSwitch/>
    <div className="header-right-btns">
-    {!standalone&&<button className="secondary compact header-install-btn" onClick={()=>void handleInstallClick()} title={tr('कम्प्युटर वा मोबाइलमा एप इन्स्टल गर्नुहोस्','Install app on Windows / Mobile')}>
-     <Download size={15}/><span>{tr('इन्स्टल','Install')}</span>
-    </button>}
     <button className="secondary compact header-auth-btn" onClick={shared?shared.signOut:leaveLocalWorkspace} title={shared?t('logout'):tr('कार्यक्षेत्र बदल्नुहोस्','Switch role')}><UserRound size={15}/><span>{shared?tr('लगआउट','Log out'):tr('भूमिका','Switch')}</span></button>
    </div>
   </div>
  </header>
  <SyncBar/>
- {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='probable'&&probableDueCount>0&&<em className="nav-badge">{probableDueCount}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='users'&&pendingFarmerApps>0&&<em className="nav-badge">{pendingFarmerApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}{!standalone&&<button type="button" title={t('install')} onClick={()=>void handleInstallClick()}><Download size={21}/><span>{t('install')}</span></button>}</aside></>}
+ {admin&&<><div className={'drawer-shade '+(drawer?'show':'')} onClick={()=>setDrawer(false)}/><aside className={'admin-sidebar '+(drawer?'open ':'')+(collapsed?'collapsed':'')}><button className="collapse-button" onClick={()=>setCollapsed(!collapsed)}><PanelLeftClose size={20}/><span>{t('menu')}</span></button>{adminNav.map(([key,Icon])=><button key={key} title={t(key)} className={adminPage===key?'nav-active':''} onClick={()=>navigate('/admin/'+key)}><Icon size={21}/><span>{t(key)}</span>{key==='probable'&&probableDueCount>0&&<em className="nav-badge">{probableDueCount}</em>}{key==='technicians'&&(pendingTechAccounts+pendingTechApps)>0&&<em className="nav-badge">{pendingTechAccounts+pendingTechApps}</em>}{key==='users'&&pendingFarmerApps>0&&<em className="nav-badge">{pendingFarmerApps}</em>}{key==='queue'&&pendingApprovals>0&&<em className="nav-badge">{pendingApprovals}</em>}</button>)}</aside></>}
+ {!admin&&<NoticeBroadcastBanner/>}
  {!admin&&!farmer&&<TechnicianWardAlerts onOpenRequests={()=>navigate('/field')} showOpenButton={fieldPage!=='home'}/>}
  <AnimatePresence mode="wait" initial={false}><motion.main key={path} className="content" initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-4}} transition={{duration:.18}}>
  <ErrorBoundary key={path} lang={lang} compact><Suspense fallback={<div className="screen-loading" role="status">{tr('पृष्ठ खुल्दैछ…','Loading view…')}</div>}>
@@ -156,25 +142,7 @@ function Shell(){
  </motion.main></AnimatePresence>
  {farmer&&<nav className="bottom-nav" aria-label={tr('किसान नेभिगेसन','Farmer navigation')}>{farmerNav.map(([key,Icon,labelKey])=><button key={key} className={farmerPage===key?'nav-active':''} onClick={()=>navigate(key==='home'?'/farmer':'/farmer/'+key)}>{farmerPage===key&&<motion.i className="nav-indicator" layoutId="farmer-active" transition={{type:'spring',stiffness:420,damping:34}}/>}<Icon size={22}/><span>{t(labelKey)}</span></button>)}</nav>}
  {!admin&&!farmer&&<nav className="bottom-nav" aria-label={tr('प्राविधिक नेभिगेसन','Technician navigation')}>{fieldNav.map(([key,Icon])=><button key={key} className={fieldPage===key?'nav-active':''} onClick={()=>navigate(key==='home'?'/field':'/field/'+key)}>{fieldPage===key&&<motion.i className="nav-indicator" layoutId="field-active" transition={{type:'spring',stiffness:420,damping:34}}/>}<Icon size={22}/><span>{t(key)}</span>{key==='logs'&&ownAttention>0&&<em className="nav-dot-badge">{ownAttention}</em>}{key==='register'&&pendingFarmerApps>0&&<em className="nav-dot-badge">{pendingFarmerApps}</em>}</button>)}</nav>}
- {installGuideOpen&&(()=>{
-  const platform=detectInstallPlatform()
-  return <Modal title={tr('एप इन्स्टल गर्नुहोस् (Windows / मोबाइल)','Install App (Windows / Mobile)')} onClose={()=>setInstallGuideOpen(false)}>
-   <div className="detail-list">
-    {platform==='ios'
-     ?<p>{t('installGuide')}</p>
-     :platform==='android'
-     ?<p>{tr('Android Chrome मा माथि दायाँपट्टिको ⋮ मेनु खोलेर "Add to Home screen" वा "Install app" थिच्नुहोस्।','In Android Chrome, open the top-right ⋮ menu and tap "Install app" or "Add to Home screen".')}</p>
-     :<>
-      <p><b>{tr('Windows (Chrome / Microsoft Edge) मा प्रशासन एप इन्स्टल गर्ने तरिका:','How to install the Admin app on Windows (Chrome / Microsoft Edge):')}</b></p>
-      <p>1. {tr('ब्राउजरको माथि एड्रेस बारको दायाँ छेउमा देखिने Install आइकन (⊕ / कम्प्युटर आइकन) थिच्नुहोस्।','Click the Install icon (computer / ⊕ icon) on the right side of the browser address bar.')}</p>
-      <p>2. {tr('वा माथि दायाँपट्टिको मेनु (⋮ Chrome / ⋯ Edge) → Apps / Cast, save, and share → "Install Rupa Livestock Services" छान्नुहोस्।','Or open the top-right browser menu (⋮ in Chrome / ⋯ in Edge) → Apps / Cast, save, and share → "Install Rupa Livestock Services".')}</p>
-      <p><small>{tr('इन्स्टल भएपछि डेस्कटप र Start Menu मा सिधै प्रशासन प्यानल खोल्ने एप आइकन बन्नेछ।','Once installed, it appears in your Windows Start Menu and Desktop as a standalone desktop app.')}</small></p>
-     </>}
-    {canPromptInstall&&<button type="button" className="primary" onClick={()=>{setInstallGuideOpen(false);void handleInstallClick()}}><Download size={17}/> {t('install')}</button>}
-    <button type="button" className="secondary" onClick={()=>setInstallGuideOpen(false)}>{t('close')}</button>
-   </div>
-  </Modal>
- })()}
+ <InstallAppButton lang={lang} floating lifted={!admin}/>
  <Notice/>
  </div>
 }

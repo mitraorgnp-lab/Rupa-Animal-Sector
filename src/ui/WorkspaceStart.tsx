@@ -39,7 +39,6 @@ export function WorkspaceStart({onOpen}:{onOpen:(id:string,role:WorkspaceRole)=>
    </div>
    <div className="portal-top-meta">
     <span className="portal-date-pill"><CalendarDays size={15}/> {formatBilingualDate(localDate(),lang)}</span>
-    <InstallAppButton lang={lang}/>
     <LanguageSwitch/>
    </div>
   </header>
@@ -95,5 +94,6 @@ export function WorkspaceStart({onOpen}:{onOpen:(id:string,role:WorkspaceRole)=>
    <p className="chart-caption"><UserRound size={15}/> {tr('स्थानीय मोडमा विवरण यस ब्राउजरमा मात्र सुरक्षित हुन्छ। साझा डाटाबेस बिना वास्तविक व्यक्तिगत विवरण नराख्नुहोस्।','In local mode, profiles are saved in this browser only. Do not enter real personal data without shared database configuration.')}</p>
   </div>
   <PortalCreditFooter lang={lang}/>
+  <InstallAppButton lang={lang} floating/>
  </main>
 }

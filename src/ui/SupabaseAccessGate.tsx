@@ -4,6 +4,7 @@ import type {Session} from '@supabase/supabase-js'
 import {clearStoredAuthSession,supabase} from '../lib/supabaseClient'
 import {isOfflineOrNetworkError} from '../lib/sessionStorage'
 import {clearOwnerSnapshot,loadSnapshot,saveCachedProfile,type CachedProfile} from '../lib/sharedDatabase'
+import {clearSessionShownNotices} from '../lib/notices'
 import {SharedCheckoutForm,SharedCheckoutHistory} from './SharedCheckouts'
 import {sharedWorkspace,supabaseUrl} from '../lib/supabaseConfig'
 import {SharedWorkspace} from './SharedWorkspace'
@@ -146,6 +147,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
   history.replaceState({},'','/')
   sessionStorage.removeItem('rupa-edit-log')
   sessionStorage.removeItem('rupa-request-id')
+  clearSessionShownNotices()
   setProfile(null);setStatus('signed_out')
   setBusy(true);setError('')
   const {error:authError}=await client.auth.signOut({scope:'local'}).catch(()=>({error:true}))
@@ -196,7 +198,6 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
       {text('Livestock Portal','पशु सेवा पोर्टल')}
      </span>
      <div className="portal-topbar-controls">
-      <InstallAppButton lang={lang}/>
       <div className="language-switch" aria-label="Language">
        <button type="button" className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
        <button type="button" className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button>
@@ -228,5 +229,6 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
    </section>
   </div>
   <PortalCreditFooter lang={lang}/>
+  <InstallAppButton lang={lang} floating/>
  </main>
 }

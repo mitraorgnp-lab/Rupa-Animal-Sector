@@ -601,7 +601,6 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
     {user?.email&&<p>{user.email}</p>}
     <p><b>{t('license')}</b> · {user?.licenseNumber||t('licenseMissing')}</p>
     <div className="inline-actions">
-     <button className="secondary" onClick={()=>void install()}><Download size={18}/>{t('install')}</button>
      <button className="secondary" onClick={onLogout}><LogOut size={18}/>{t('logout')}</button>
     </div>
    </section>
