@@ -47,9 +47,6 @@ export function LoginForm({
  return <div className="portal-form-shell">
   <div className="portal-form-header">
    <h2>{tr('Login','लगइन गर्नुहोस्')}</h2>
-   <p className="portal-form-subtitle">
-    {tr('Sign in as Farmer, Technician, or Administrator using your email, username, or ID.','किसान, प्राविधिक वा प्रशासकको रूपमा इमेल, प्रयोगकर्ता नाम वा आईडी र पासवर्डबाट लगइन गर्नुहोस्।')}
-   </p>
   </div>
 
   {serverError&&<div className="portal-alert portal-alert-error" role="alert">{serverError}</div>}
