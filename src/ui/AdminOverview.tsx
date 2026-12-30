@@ -3,7 +3,6 @@ import {
  ArrowUpRight,
  CalendarClock,
  CalendarDays,
- Camera,
  CheckCircle,
  ClipboardList,
  Clock,
@@ -398,7 +397,6 @@ export function AdminOverview({
         <div className="recent-req-title">
          <strong>{farmerName(req.farmerId)}</strong>
          <small>{t('ward')} {wardOf(req.farmerId)||'—'}</small>
-         {req.completionPhoto&&<small className="os-badge os-native"><Camera size={12}/> {tr('तस्बिर','Photo')}</small>}
         </div>
         <p>{t(req.serviceType)}{req.animalTag?` · ${req.animalTag}`:''}{assignedTech?` · ${userName(assignedTech)}`:''}</p>
         <small>
