@@ -164,10 +164,8 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  }
 
  return <main className="portal-page">
-  <div className="portal-container">
-   {/* Left Section: Dark green municipal branding card with transparent Rupa Gaupalika Wards 1–7 map */}
-   <section className="portal-left-panel" aria-label={text('Project branding and welcome','परियोजना परिचय र स्वागत')}>
-    <img className="portal-map-backdrop" src="/images/milk-collection.webp" alt="" aria-hidden="true"/>
+  <header className="portal-masthead">
+   <div className="portal-masthead-inner">
     <div className="portal-brand-top">
      <img className="portal-logo" src="/rupa-logo.png" alt={text('Rupa Rural Municipality logo','रूपा गाउँपालिकाको लोगो')}/>
      <div>
@@ -175,7 +173,17 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
       <strong className="portal-brand-title">{text('Rupa Livestock Services','रूपा पशु सेवा व्यवस्थापन')}</strong>
      </div>
     </div>
-
+     <div className="portal-topbar-controls">
+      <div className="language-switch" aria-label="Language">
+       <button type="button" className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
+       <button type="button" className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button>
+      </div>
+     </div>
+   </div>
+  </header>
+  <div className="portal-container">
+   <section className="portal-left-panel" aria-label={text('Project branding and welcome','परियोजना परिचय र स्वागत')}>
+    <img className="portal-photo" src="/animals/cow-photo.jpg" fetchPriority="high" alt="" aria-hidden="true"/>
     <div className="portal-welcome-copy">
      <h1>{text('Welcome to the Municipal Livestock Portal','गाउँपालिका पशु सेवा पोर्टलमा स्वागत छ')}</h1>
      <p>
@@ -197,12 +205,6 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
      <span className="portal-mode-tag">
       {text('Livestock Portal','पशु सेवा पोर्टल')}
      </span>
-     <div className="portal-topbar-controls">
-      <div className="language-switch" aria-label="Language">
-       <button type="button" className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
-       <button type="button" className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button>
-      </div>
-     </div>
     </div>
 
     {resetting?<PasswordReset lang={lang}/>:status==='loading'?<div className="portal-loading-box" role="status">
