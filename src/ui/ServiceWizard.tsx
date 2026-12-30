@@ -1,11 +1,11 @@
 import {useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowRight,Camera,MapPin,Pencil,Plus,Check,ShieldAlert,ShieldCheck,TriangleAlert} from 'lucide-react'
+import {ArrowLeft,ArrowRight,Camera,MapPin,Pencil,Plus,Check,ShieldAlert,ShieldCheck,TriangleAlert,X} from 'lucide-react'
 import {serviceTypes,localDate,wardLabel,type Log,type ServiceType} from '../data/records'
 import {estimateAiDates} from '../lib/aiDates'
 import {captureCurrentLocation,detectLocationBridge,geolocationErrorMessage} from '../lib/geolocation'
 import {captureCheckout,checkoutError,checkoutTime,needsCheckout} from '../lib/checkout'
 import {ServicePhoto} from './ServicePhoto'
-import {compressImage} from '../lib/imageCompress'
+import {compressImage,estimateDataUrlBytes,formatPhotoSizeKb} from '../lib/imageCompress'
 import {
  evaluateWebIntegrity,
  integrityFlagLabel,
@@ -145,6 +145,13 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
    return
   }
   for(let i=0;i<3;i++){const issue=validate(i);if(issue){setStep(i);setError(issue);return}}
+  if(feedback==='completed'&&!(photo||'').trim()){
+   setError(tr(
+    'काम सम्पन्न सुरक्षित गर्नुअघि किसान, नागरिकता र पशुसँगै देखिने १ वटा तस्बिर अनिवार्य रूपमा लिनुहोस्।',
+    'Please capture 1 combined proof photo showing the farmer, citizenship, and treated animal before saving as completed.'
+   ))
+   return
+  }
   if(state.rates[type]===null){setError(tr('प्रशासनले पहिले यस सेवाको दर तोक्नुपर्छ।','Administration must set the service rate first.'));return}
   if(saving.current||locating)return
   saving.current=true
@@ -185,6 +192,8 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
      permittedRadiusMeters:permittedRadius,
      linkedLogId:logId,
      problemNote:problemNote.trim()||details.notes.trim()||t(type),
+     completionPhoto:photo||undefined,
+     requireCompletionPhoto:true,
      integrity:location?.integrity,
      priorCompletions:state.technicianRequests||[],
      requireAndroidApp
@@ -192,6 +201,13 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
     if(check.allowed&&location&&check.distanceMeters!==null){
      const result=completeTechnicianRequest(linkedRequest,activeUserId,location,new Date().toISOString(),baseOptions)
      if(!result.ok){
+      if(result.reason==='missing_completion_photo'){
+       setError(tr(
+        'काम सम्पन्न सुरक्षित गर्नुअघि किसान, नागरिकता र पशुसँगै देखिने १ वटा तस्बिर अनिवार्य रूपमा लिनुहोस्।',
+        'Please capture 1 combined proof photo showing the farmer, citizenship, and treated animal before saving as completed.'
+       ))
+       return
+      }
       if(result.reason==='mock_location_detected'&&result.integrity){
        logSecurityAlert(linkedRequest,result.integrity,location)
        setError(tr(
@@ -230,6 +246,13 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
       problemNote:trimmedNote
      })
      if(!result.ok){
+      if(result.reason==='missing_completion_photo'){
+       setError(tr(
+        'काम सम्पन्न सुरक्षित गर्नुअघि किसान, नागरिकता र पशुसँगै देखिने १ वटा तस्बिर अनिवार्य रूपमा लिनुहोस्।',
+        'Please capture 1 combined proof photo showing the farmer, citizenship, and treated animal before saving as completed.'
+       ))
+       return
+      }
       if(result.reason==='mock_location_detected'&&result.integrity){
        logSecurityAlert(linkedRequest,result.integrity,location)
        setError(tr('नक्कली GPS प्रयोग गर्दा समस्या विकल्प मान्य हुँदैन।','Mock GPS detected — problem override is blocked.'))
@@ -426,7 +449,28 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
  :keepCheckout?<p className="checkout-note"><MapPin size={20}/>{tr('पहिलेको चेकआउट स्थान र समय कायम रहनेछ।','Original checkout location and time will be retained.')} {checkoutTime(existing!.checkedOutAt!,lang)}</p>:null}
  {!keepCheckout&&(!checkout||requiresLocationMatch)&&<><button type="button" className="secondary" disabled={locating||checkingOut} onClick={()=>void capture()}><MapPin size={20}/>{locating?tr('GPS लिइँदैछ…','Capturing GPS…'):tr('GPS लिनुहोस्','Capture GPS')}</button>{gps&&<small>{formatCoordinates(gps)}{gps.accuracy!==null?` · ±${Math.round(gps.accuracy)} m`:''}</small>}</>}
  {!shared&&!keepCheckout&&<button type="button" disabled={checkingOut} className="secondary" onClick={tracker.sharing?tracker.stop:tracker.start}>{tracker.sharing?tr('स्थान साझा गर्न रोक्नुहोस्','Stop sharing location'):tr('भ्रमणको स्थान साझा गर्नुहोस्','Share visit location')}</button>}
- <label className="photo-input"><Camera size={20}/>{t('photo')}<input type="file" accept="image/*" capture="environment" onChange={async e=>{const f=e.target.files?.[0];if(f)try{setPhoto(await compressImage(f))}catch{notify(t('error'))}}}/></label>{photo&&<ServicePhoto value={photo}/>}
+ <div className="completion-photo-box">
+  <div className="completion-photo-head">
+   <strong><Camera size={15}/> {feedback==='completed'?tr('प्रमाण तस्बिर (अनिवार्य)','Proof photo (required)'):tr('प्रमाण तस्बिर (ऐच्छिक)','Proof photo (optional)')}</strong>
+   {photo&&photo.startsWith('data:image/')&&<span className="photo-size-pill">{formatPhotoSizeKb(estimateDataUrlBytes(photo))} · WebP</span>}
+  </div>
+  <p className="completion-photo-hint">
+   {tr(
+    'किसान, नागरिकता र उपचार गरिएको पशुसँगै स्पष्ट देखिने १ वटा तस्बिर लिनुहोस्। (स्टोरेज बचाउन स्वतः कम्प्रेस हुन्छ)',
+    'Take 1 combined photo with the farmer, their citizenship, and the treated animal. (Auto-compressed to save storage)'
+   )}
+  </p>
+  <div className="inline-actions req-compact-actions" style={{margin:0}}>
+   <label className="secondary compact file-button">
+    <Camera size={14}/> {photo?tr('तस्बिर बदल्नुहोस्','Retake photo'):tr('तस्बिर लिनुहोस्','Take / upload photo')}
+    <input type="file" accept="image/*" capture="environment" onChange={async e=>{const f=e.target.files?.[0];if(f)try{setPhoto(await compressImage(f));setError('')}catch{notify(t('error'))}e.target.value=''}}/>
+   </label>
+   {photo&&<button type="button" className="text-button" style={{marginLeft:0,display:'inline-flex',alignItems:'center',gap:'.2rem'}} onClick={()=>setPhoto(null)}>
+    <X size={13}/> {tr('हटाउनुहोस्','Remove')}
+   </button>}
+  </div>
+  {photo&&<div className="completion-photo-preview"><ServicePhoto value={photo}/></div>}
+ </div>
  {state.rates[type]===null&&<p className="reason">{tr('प्रशासनको रिपोर्ट पृष्ठमा यो सेवाको दर तोक्नुहोस्।','Set this service rate in administration reports first.')}</p>}</>}
  {error&&<p className="reason" role="alert">{error}</p>}
  <div className="wizard-actions">{step>0&&<button type="button" disabled={checkingOut||locating} className="secondary" onClick={back}><ArrowLeft size={20}/>{tr('पछाडि','Back')}</button>}<button className="primary" type="submit" disabled={checkingOut||locating}>{step===3?<><Check size={20}/>{checkingOut?tr('स्थान लिँदै…','Locating…'):checkout?tr('चेकआउट र सुरक्षित','Check out and save'):t('save')}</>:<>{tr('अगाडि','Next')} <ArrowRight size={20}/></>}</button></div>

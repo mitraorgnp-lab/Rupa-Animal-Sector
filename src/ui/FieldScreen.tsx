@@ -107,6 +107,13 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
   const matchedReq=log.requestId?(state.technicianRequests||[]).find(r=>r.id===log.requestId):undefined
   if(matchedReq){
    const nextPhoto=resubmitPhoto.trim()||matchedReq.completionPhoto||log.photo||''
+   if(!nextPhoto){
+    setResubmitError(tr(
+     'पुनः पठाउनुअघि किसान, नागरिकता र पशुसँगै देखिने १ वटा तस्बिर अनिवार्य रूपमा लिनुहोस्।',
+     'Please attach 1 combined proof photo showing the farmer, citizenship, and treated animal before resubmitting.'
+    ))
+    return
+   }
    const result=resubmitRejectedRequest(matchedReq,activeUserId,resubmitPoint,nowIso,{
     problemNote:trimmed,
     ...(nextPhoto?{completionPhoto:nextPhoto}:{}),
@@ -139,6 +146,13 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
    }))
   }else{
    const nextPhoto=resubmitPhoto.trim()||log.photo||''
+   if(!nextPhoto){
+    setResubmitError(tr(
+     'पुनः पठाउनुअघि किसान, नागरिकता र पशुसँगै देखिने १ वटा तस्बिर अनिवार्य रूपमा लिनुहोस्।',
+     'Please attach 1 combined proof photo showing the farmer, citizenship, and treated animal before resubmitting.'
+    ))
+    return
+   }
    setState(s=>({
     ...s,
     logs:s.logs.map(item=>item.id===log.id

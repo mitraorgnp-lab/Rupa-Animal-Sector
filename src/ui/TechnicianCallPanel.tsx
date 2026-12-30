@@ -473,6 +473,13 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   }
   const nowIso=new Date().toISOString()
   const nextPhoto=resubmitPhoto.trim()||req.completionPhoto||''
+  if(!nextPhoto){
+   setResubmitError(tr(
+    'पुनः पठाउनुअघि किसान, नागरिकता र पशुसँगै देखिने १ वटा तस्बिर अनिवार्य रूपमा लिनुहोस्।',
+    'Please attach 1 combined proof photo showing the farmer, citizenship, and treated animal before resubmitting.'
+   ))
+   return
+  }
   const result=resubmitRejectedRequest(req,activeUserId,resubmitPoint,nowIso,{
    problemNote:trimmed,
    ...(nextPhoto?{completionPhoto:nextPhoto}:{}),
@@ -1055,6 +1062,13 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       </div>
      </div>
 
+     {req.completionPhoto&&<div className="review-photo-card">
+      <div className="completion-photo-head">
+       <strong><Camera size={15}/> {tr('प्रमाण तस्बिर · किसान, नागरिकता र पशु','Combined proof photo · Farmer, citizenship & animal')}</strong>
+      </div>
+      <ServicePhoto value={req.completionPhoto}/>
+     </div>}
+
      {/* FULL MAP BELOW: Request location in GREEN, Completed GPS location in RED */}
      <MapPreview
       lat={req.applicantLocation.lat}
@@ -1331,6 +1345,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
          return earning!==null?<span className="log-earning-badge">{tr('कमाई','Earning')}: रु. {earning.toFixed(2)}</span>:null
         })()}
         {req.completionProblemNote&&<p className="problem-note-line"><b>{tr('टिपोट','Note')}:</b> {req.completionProblemNote}</p>}
+        {req.completionPhoto&&resubmitReqId!==req.id&&<div className="completion-photo-preview"><ServicePhoto value={req.completionPhoto}/></div>}
         {req.adminReviewNote&&<p className="problem-note-line"><b>{tr('प्रशासन कैफियत','Admin note')}:</b> {req.adminReviewNote}</p>}
         {rejected&&!req.adminReviewNote&&<p className="problem-note-line">{tr('कारण बिना अस्वीकृत — विवरण सुधार गरी पुनः पठाउनुहोस्।','Rejected without reason — update the details and re-request.')}</p>}
         {rejected&&(resubmitReqId===req.id?<div className="tick-complete-area">

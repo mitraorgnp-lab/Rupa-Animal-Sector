@@ -107,10 +107,10 @@ test('collectTechnicianLogs unifies completed requests with service logs without
   {id:'l-hist',farmerId:'f1',userId:'t1',type:'ai',date:poush.startAd,species:'cow',breed:'',bull:'',symptoms:'',medicine:'',vaccine:'',dose:'',notes:'Historical entry',lat:null,lng:null,accuracy:null,photo:null,status:'approved',reason:'',rate:250,historical:{reference:'OLD-1',outcome:'unknown'}}
  ]
  const requests=[
-  // Already linked to l1 -> must not duplicate
-  {id:'req-linked',farmerId:'f1',requestedByUserId:'u1',serviceType:'ai',notes:'Linked',requestedDate:poush.startAd,requestedAt:poush.startAd+'T04:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T05:00:00Z',approvalStatus:'approved',autoApproved:true,linkedLogId:'l1'},
+  // Already linked to l1 -> must not duplicate, and should hydrate missing photo on l1
+  {id:'req-linked',farmerId:'f1',requestedByUserId:'u1',serviceType:'ai',notes:'Linked',requestedDate:poush.startAd,requestedAt:poush.startAd+'T04:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T05:00:00Z',approvalStatus:'approved',autoApproved:true,linkedLogId:'l1',completionPhoto:'t1/req-linked/op0.webp'},
   // Shared-mode completed approved request with custom admin earnedAmountNpr (overrides default 200 rate)
-  {id:'req-approved',farmerId:'f1',requestedByUserId:'u1',serviceType:'treatment',animalSpecies:'cow',animalTag:'C-01',notes:'Deworming',requestedDate:poush.startAd,requestedAt:poush.startAd+'T06:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T07:00:00Z',approvalStatus:'approved',autoApproved:false,earnedAmountNpr:500},
+  {id:'req-approved',farmerId:'f1',requestedByUserId:'u1',serviceType:'treatment',animalSpecies:'cow',animalTag:'C-01',notes:'Deworming',requestedDate:poush.startAd,requestedAt:poush.startAd+'T06:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T07:00:00Z',approvalStatus:'approved',autoApproved:false,earnedAmountNpr:500,completionPhoto:'t1/req-approved/op1.webp'},
   // Pending approval -> appears in My logs, excluded from Approved export
   {id:'req-pending',farmerId:'f1',requestedByUserId:'u1',serviceType:'vaccination',notes:'Out of range',requestedDate:poush.startAd,requestedAt:poush.startAd+'T08:00:00Z',applicantLocation:{lat:28.145,lng:84.112,accuracy:5},permittedRadiusMeters:100,status:'completed',acceptedByUserId:'t1',completedByUserId:'t1',completedAt:poush.startAd+'T08:30:00Z',completionProblemNote:'Network down at shed',approvalStatus:'pending',autoApproved:false},
   // Rejected -> appears in My logs with admin reason, excluded from Approved export
@@ -127,6 +127,8 @@ test('collectTechnicianLogs unifies completed requests with service logs without
  assert.equal(unified.filter(l=>l.status==='pending').length,1)
  assert.equal(unified.filter(l=>l.status==='rejected').length,1)
  assert.equal(unified.find(l=>l.status==='rejected')?.reason,'Duplicate visit')
+ assert.equal(unified.find(l=>l.id==='l1')?.photo,'t1/req-linked/op0.webp')
+ assert.equal(unified.find(l=>l.requestId==='req-approved')?.photo,'t1/req-approved/op1.webp')
 
  const exportedEn=buildTechnicianApprovedExport({logs:unified,farmers,technician,bsYear:2083,bsMonth:9,lang:'en'})
  // Only non-historical approved logs in Poush 2083: l1 (250) + req-approved (custom 500) = 2 items, NPR 750

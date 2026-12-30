@@ -1097,12 +1097,12 @@ export function AdminScreen({page,onNavigate}:{page:Page;onNavigate?:(p:Page)=>v
    <AiDateSummary log={review} lang={lang}/>
    {review.feedback&&<p>{feedbackLabel(review.feedback,lang)}</p>}
    {(['species','breed','bull','symptoms','medicine','vaccine','dose'] as const).map(k=>review[k]?<p key={k}>{t(k)} · {review[k]}</p>:null)}
-   {review.photo&&<div className="review-photo-card">
+   {review.photo?<div className="review-photo-card">
     <div className="completion-photo-head">
      <strong><Camera size={15}/> {tr('प्रमाण तस्बिर · किसान, नागरिकता र पशु','Combined proof photo · Farmer, citizenship & animal')}</strong>
     </div>
     <ServicePhoto value={review.photo}/>
-   </div>}
+   </div>:!review.historical&&<p className="chart-caption"><Camera size={14}/> {tr('यस अभिलेखमा प्रमाण तस्बिर संलग्न छैन।','No proof photo attached to this record.')}</p>}
    {review.locationVerification
     ?<MapPreview
       lat={review.locationVerification.applicantLat}

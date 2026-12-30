@@ -5,6 +5,7 @@ import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {calculateSingleTechnicianBalance} from '../lib/payments'
 import {buildTelHref} from '../lib/technicianRequests'
 import {Empty,Modal,Status} from './common'
+import {ServicePhoto} from './ServicePhoto'
 import {displayName,useApp} from './store'
 
 export function TechnicianWorkHistoryModal({
@@ -205,6 +206,12 @@ export function TechnicianWorkHistoryModal({
       </dl>}
       {noteText&&<p className="history-event-note"><ClipboardList size={13}/> <span>{noteText}</span></p>}
       {log.reason&&<p className={log.status==='rejected'?'reason':'history-event-note'} style={{margin:0}}>{tr('प्रशासन कैफियत','Admin note')}: {log.reason}</p>}
+      {log.photo&&<div className="review-photo-card">
+       <div className="completion-photo-head">
+        <strong><Camera size={14}/> {tr('प्रमाण तस्बिर · किसान, नागरिकता र पशु','Combined proof photo · Farmer, citizenship & animal')}</strong>
+       </div>
+       <ServicePhoto value={log.photo}/>
+      </div>}
       <div className="inline-actions" style={{margin:'.1rem 0 0'}}>
        <button type="button" className="secondary compact" onClick={()=>onReviewLog(log)}>
         {t('review')}

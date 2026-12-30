@@ -142,7 +142,14 @@ export function collectTechnicianLogs(
  technicianUserId:string,
  rates:Record<ServiceType,number|null>
 ):Log[]{
- const ownLogs=logs.filter(l=>l.userId===technicianUserId)
+ const requestById=new Map((technicianRequests||[]).map(r=>[r.id,r]))
+ const ownLogs=logs
+  .filter(l=>l.userId===technicianUserId)
+  .map(l=>{
+   if(l.photo||!l.requestId)return l
+   const reqPhoto=requestById.get(l.requestId)?.completionPhoto
+   return reqPhoto?{...l,photo:reqPhoto}:l
+  })
  const logIds=new Set(logs.map(l=>l.id))
  const linkedRequestIds=new Set(logs.map(l=>l.requestId).filter(Boolean))
 
@@ -177,7 +184,7 @@ export function collectTechnicianLogs(
     lng:r.completionLocation?.lng??null,
     accuracy:r.completionLocation?.accuracy??null,
     checkedOutAt:r.completedAt,
-    photo:null,
+    photo:r.completionPhoto||null,
     status:reqStatus,
     reason:r.adminReviewNote||'',
     rate:typeof r.earnedAmountNpr==='number'&&Number.isFinite(r.earnedAmountNpr)&&r.earnedAmountNpr>=0?r.earnedAmountNpr:(rates[r.serviceType]??0),
