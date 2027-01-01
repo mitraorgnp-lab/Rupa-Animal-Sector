@@ -161,7 +161,7 @@ export function TechnicianApplications({
   {errorKind==='missing_migration'?<p className="workspace-error" role="alert">
    {tr(
     'Database update required: run supabase/technician-applications.sql in your Supabase SQL Editor so technician registrations appear here.',
-    'डाटाबेस अद्यावधिक आवश्यक: प्राविधिक दर्ता आवेदन हेर्न Supabase SQL Editor मा supabase/technician-applications.sql चलाउनुहोस्।'
+    'डाटाबेस अद्यावधिक आवश्यक: प्राविधिक दर्ता आवेदन हेर्न डाटाबेस सेटअप चलाउनुहोस्।'
    )}
   </p>:errorKind?<p className="workspace-error" role="alert">
    {tr('Could not load requests. Please retry.','अनुरोध लोड हुन सकेन। फेरि प्रयास गर्नुहोस्।')}

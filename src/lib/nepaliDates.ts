@@ -62,8 +62,8 @@ export function toNepaliDigits(value:string):string {
 
 export function formatBilingualDate(adDate:string,lang:'ne'|'en'):string {
  const bs=adToBs(adDate)
- if(!bs)return adDate
- return lang==='ne'?`${toNepaliDigits(bs)} वि.सं. (${adDate})`:`${adDate} (BS ${bs})`
+ if(!bs)return lang==='ne'?toNepaliDigits(adDate):adDate
+ return lang==='ne'?`${toNepaliDigits(bs)} वि.सं. (${toNepaliDigits(adDate)})`:`${adDate} (BS ${bs})`
 }
 
 export function currentBsYearMonth(adDate:string):{bsYear:number;bsMonth:number}{

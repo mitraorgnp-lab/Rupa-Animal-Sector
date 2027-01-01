@@ -106,7 +106,7 @@ export function micPermissionErrorMessage(errorName: string, lang: 'ne' | 'en'):
   case 'NotAllowedError':
   case 'PermissionDeniedError':
    return tr(
-    'माइक्रोफोन अनुमति अस्वीकृत वा रोकिएको छ। URL बारको बायाँ आइकनमा क्लिक गरी Microphone अनुमति Allow गर्नुहोस्।',
+    'माइक्रोफोन अनुमति अस्वीकृत वा रोकिएको छ। ठेगाना बारको बायाँ आइकनमा क्लिक गरी माइक्रोफोन अनुमति दिनुहोस्।',
     'Microphone permission is blocked. Click the site-info icon beside the URL bar and set Microphone to Allow.'
    )
   case 'NotFoundError':
@@ -123,7 +123,7 @@ export function micPermissionErrorMessage(errorName: string, lang: 'ne' | 'en'):
    )
   case 'SecurityError':
    return tr(
-    'माइक्रोफोन प्रयोगका लागि HTTPS वा localhost आवश्यक छ।',
+    'माइक्रोफोन प्रयोगका लागि सुरक्षित जडान आवश्यक छ।',
     'Microphone access requires HTTPS or localhost.'
    )
   default:
@@ -140,7 +140,7 @@ export function speechErrorMessage(code: string, lang: 'ne' | 'en', isManualStop
   case 'not-allowed':
   case 'service-not-allowed':
    return tr(
-    'माइक्रोफोन अनुमति अस्वीकृत भयो। कृपया URL बारको सेटिङमा Microphone Allow गर्नुहोस्।',
+    'माइक्रोफोन अनुमति अस्वीकृत भयो। कृपया ठेगाना बारको सेटिङमा माइक्रोफोन अनुमति दिनुहोस्।',
     'Microphone permission denied. Please allow Microphone access in your browser site settings.'
    )
   case 'audio-capture':
@@ -155,18 +155,18 @@ export function speechErrorMessage(code: string, lang: 'ne' | 'en', isManualStop
    )
   case 'network':
    return tr(
-    'बोली पहिचान सेवामा जडान हुन सकेन (network)। इन्टरनेट जाँच गर्नुहोस् — Brave जस्ता ब्राउजरले वेब बोली सेवा रोक्ने हुँदा Chrome वा Edge प्रयोग गर्नुहोस्।',
+    'बोली पहिचान सेवामा जडान हुन सकेन। इन्टरनेट जाँच गर्नुहोस् — केही ब्राउजरले वेब बोली सेवा रोक्ने हुँदा क्रोम वा एज प्रयोग गर्नुहोस्।',
     'Speech recognition service is unreachable (network). Check internet and use Google Chrome or Edge (browsers like Brave block Web Speech by default).'
    )
   case 'language-not-supported':
    return tr(
-    'नेपाली बोली पहिचान यो ब्राउजरमा समर्थित छैन। कृपया Google Chrome प्रयोग गर्नुहोस्।',
+    'नेपाली बोली पहिचान यो ब्राउजरमा समर्थित छैन। कृपया गुगल क्रोम प्रयोग गर्नुहोस्।',
     'Nepali speech recognition is not supported in this browser. Please use Google Chrome.'
    )
   case 'aborted':
    if (isManualStop) return ''
    return tr(
-    'आवाज पहिचान अचानक रोकियो (aborted)। कृपया फेरि प्रयास गर्नुहोस्।',
+    'आवाज पहिचान अचानक रोकियो। कृपया फेरि प्रयास गर्नुहोस्।',
     'Speech recognition stopped unexpectedly (aborted). Please try again.'
    )
   default:

@@ -211,7 +211,7 @@ export function VoiceDictationControl({
    setAudioHeard(false)
    if(activeStop === stopFnRef.current) activeStop = null
    setError(tr(
-    'यो ब्राउजरमा आवाज टाइप समर्थित छैन। कृपया Google Chrome वा Edge प्रयोग गर्नुहोस्।',
+    'यो ब्राउजरमा आवाज टाइप समर्थित छैन। कृपया गुगल क्रोम वा एज प्रयोग गर्नुहोस्।',
     'Voice typing is not supported in this browser. Please use Google Chrome or Edge.'
    ))
    return
@@ -404,7 +404,7 @@ export function VoiceDictationControl({
   if(disabled || !online) return
   if(typeof window !== 'undefined' && window.isSecureContext === false){
    setError(tr(
-    'माइक्रोफोन प्रयोगका लागि HTTPS वा localhost आवश्यक छ।',
+    'माइक्रोफोन प्रयोगका लागि सुरक्षित जडान आवश्यक छ।',
     'Microphone access requires HTTPS or localhost.'
    ))
    return
@@ -412,7 +412,7 @@ export function VoiceDictationControl({
   const Ctor = getSpeechRecognitionCtor()
   if(!Ctor){
    setError(tr(
-    'यो ब्राउजरमा आवाज टाइप समर्थित छैन। कृपया Google Chrome वा Edge प्रयोग गर्नुहोस्।',
+    'यो ब्राउजरमा आवाज टाइप समर्थित छैन। कृपया गुगल क्रोम वा एज प्रयोग गर्नुहोस्।',
     'Voice typing is not supported in this browser. Please use Google Chrome or Edge.'
    ))
    return
@@ -467,7 +467,7 @@ export function VoiceDictationControl({
      className="voice-mic-btn"
      disabled
      title={tr(
-      'यो ब्राउजरमा आवाज टाइप उपलब्ध छैन (Chrome वा Edge प्रयोग गर्नुहोस्)।',
+      'यो ब्राउजरमा आवाज टाइप उपलब्ध छैन (क्रोम वा एज प्रयोग गर्नुहोस्)।',
       'Voice typing is unavailable in this browser (use Chrome or Edge).'
      )}
     >

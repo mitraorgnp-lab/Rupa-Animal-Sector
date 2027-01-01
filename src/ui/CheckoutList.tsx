@@ -3,6 +3,7 @@ import {MapPin} from 'lucide-react'
 import {MapPreview} from '../components/MapPreview'
 import type {Log,ServiceType} from '../data/records'
 import {checkoutTime,type CheckoutPoint} from '../lib/checkout'
+import {toNepaliDigits} from '../lib/nepaliDates'
 import {displayName,useApp,type Language} from './store'
 import {words} from './strings'
 import './checkout.css'
@@ -42,7 +43,7 @@ export function CheckoutList({rows,lang}:{rows:CheckoutRow[];lang:Language}){
     <div>
      <strong>{row.technician}</strong> · <time dateTime={row.checkedOutAt}>{checkoutTime(row.checkedOutAt,lang)}</time>
      <p>{t[row.type]} · {t.ward} {row.ward}{row.detail&&' · '+row.detail}</p>
-     <small>{row.lat.toFixed(6)}, {row.lng.toFixed(6)} · ±{Math.ceil(row.accuracy)} m</small>
+     <small>{row.lat.toFixed(6)}, {row.lng.toFixed(6)} · ±{ne?toNepaliDigits(String(Math.ceil(row.accuracy))):Math.ceil(row.accuracy)} {ne?'मि.':'m'}</small>
      {row.capturedAt&&Math.abs(Date.parse(row.checkedOutAt)-Date.parse(row.capturedAt))>=60000&&
       <p><small>{ne?'उपकरणले स्थान लिएको समय':'Device GPS time'} · {checkoutTime(row.capturedAt,lang)}</small></p>}
     </div>

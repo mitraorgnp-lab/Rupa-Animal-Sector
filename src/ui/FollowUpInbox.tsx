@@ -3,6 +3,7 @@ import {Bell,CalendarClock,Check,ClipboardPlus,MapPin,MessageCircle} from 'lucid
 import {localDate,wardLabel,type ServiceType} from '../data/records'
 import {dueFollowUps,upcomingFollowUps,followUpKindLabels,followUpMessages,followUpChoices,type FollowUpChoice,type FollowUpKind} from '../lib/followUps'
 import {formatBilingualDate} from '../lib/nepaliDates'
+import {animalDisplayLabel} from '../lib/farmerLivestock'
 import {captureCurrentLocation,geolocationErrorMessage} from '../lib/geolocation'
 import {clampHouseRadius,createTechnicianRequest,formatCoordinates} from '../lib/technicianRequests'
 import {useApp,displayName,id} from './store'
@@ -50,7 +51,7 @@ export function FollowUpInbox({farmerId}:{farmerId:string}){
      permittedRadiusMeters:permittedRadius
     },id)
    if(!created.ok){
-    setError(l===0?'प्राविधिक बोलाउन GPS स्थान आवश्यक छ।':'GPS location is required to request a technician.')
+    setError(l===0?'प्राविधिक बोलाउन जीपीएस स्थान आवश्यक छ।':'GPS location is required to request a technician.')
     return
    }
    setState(s=>({
@@ -100,7 +101,7 @@ export function FollowUpInbox({farmerId}:{farmerId:string}){
    <div aria-live="polite">{responses.map(r=><p key={r.choice}><Check size={16}/> {l===0?'जवाफ सुरक्षित भयो':'Response saved'} · {followUpChoices[r.choice][l]}{r.applicantLat!=null&&r.applicantLng!=null?` · ${formatCoordinates({lat:r.applicantLat,lng:r.applicantLng})}`:''}</p>)}</div>
    <div className="inline-actions">{choices.map(choice=><button key={choice} type="button" disabled={locatingEventId===event.id} aria-pressed={responses.some(r=>r.choice===choice)} className={responses.some(r=>r.choice===choice)?'primary compact':'secondary compact'} onClick={()=>void respond(event,choice)}>{choice==='request_technician'&&locatingEventId===event.id?(l===0?'स्थान लिइँदैछ…':'Locating…'):followUpChoices[choice][l]}</button>)}
    {!state.readFollowUps?.includes(event.id)&&<button className="text-button" onClick={()=>read(event.id)}>{l===0?'पढियो':'Mark read'}</button>}</div></article>
- })}</div><p className="chart-caption">{l===0?'सूचना अभिलेखका मितिबाट यस उपकरणमा देखिन्छ। प्राविधिक बोलाउँदा तपाईंको GPS स्थान सुरक्षित हुन्छ।':'Notifications appear on this device from record dates. Requesting a technician saves your GPS location for visit verification.'}</p></section>
+ })}</div><p className="chart-caption">{l===0?'सूचना अभिलेखका मितिबाट यस उपकरणमा देखिन्छ। प्राविधिक बोलाउँदा तपाईंको जीपीएस स्थान सुरक्षित हुन्छ।':'Notifications appear on this device from record dates. Requesting a technician saves your GPS location for visit verification.'}</p></section>
 }
 
 export function FollowUpResponses({technicianId}:{technicianId?:string}){
@@ -109,7 +110,7 @@ export function FollowUpResponses({technicianId}:{technicianId?:string}){
  const responses=(state.followUpResponses||[]).filter(r=>!technicianId||r.technicianId===technicianId).slice().sort((a,b)=>b.respondedAt.localeCompare(a.respondedAt))
  return <section className="panel follow-up-panel"><h2><MessageCircle size={20}/> {l===0?'किसानका जवाफ':'Farmer responses'}</h2>
  {!responses.length&&<p>{l===0?'अहिलेसम्म कुनै जवाफ छैन।':'No responses yet.'}</p>}
- <div className="follow-up-list">{responses.map(r=>{const farmer=state.farmers.find(f=>f.id===r.farmerId);const log=state.logs.find(x=>x.id===r.logId);return <article className="follow-up-card" key={r.eventId+':'+r.choice}><b>{displayName(farmer,lang)}</b><p>{r.respondedOn} · {followUpChoices[r.choice][l]}</p>{r.applicantLat!=null&&r.applicantLng!=null&&<p className="location-meta"><MapPin size={14}/> {formatCoordinates({lat:r.applicantLat,lng:r.applicantLng})}</p>}<small>{log?.animalTag||log?.species||'—'} · AI {log?.date||'—'}</small></article>})}</div></section>
+ <div className="follow-up-list">{responses.map(r=>{const farmer=state.farmers.find(f=>f.id===r.farmerId);const log=state.logs.find(x=>x.id===r.logId);const sp=log?.species;const speciesText=sp==='cow'||sp==='buffalo'||sp==='goat'||sp==='other'?animalDisplayLabel({species:sp,breed:log?.breed},lang):sp;return <article className="follow-up-card" key={r.eventId+':'+r.choice}><b>{displayName(farmer,lang)}</b><p>{r.respondedOn} · {followUpChoices[r.choice][l]}</p>{r.applicantLat!=null&&r.applicantLng!=null&&<p className="location-meta"><MapPin size={14}/> {formatCoordinates({lat:r.applicantLat,lng:r.applicantLng})}</p>}<small>{log?.animalTag||speciesText||'—'} · {l===0?'एआई':'AI'} {log?.date||'—'}</small></article>})}</div></section>
 }
 
 export interface FollowUpVisitPreset {
@@ -128,12 +129,12 @@ export function UpcomingFollowUps({farmerId,technicianId,onStartVisit}:{farmerId
  const events=upcomingFollowUps(scopedLogs,localDate(),daysAhead,state.followUpResponses)
  return <section className="panel follow-up-panel">
   <div className="row-between">
-   <h2><CalendarClock size={20}/> {tr('आगामी AI फलोअप तालिका','AI follow-up schedule')} {events.length>0&&<span className="follow-up-count">{events.length}</span>}</h2>
+   <h2><CalendarClock size={20}/> {tr('आगामी एआई फलोअप तालिका','AI follow-up schedule')} {events.length>0&&<span className="follow-up-count">{events.length}</span>}</h2>
    <div className="chips">
     {[7,14,30].map(d=><button key={d} type="button" className={daysAhead===d?'chip chosen':'chip'} onClick={()=>setDaysAhead(d)}>{tr(`${d} दिन`,`${d}d`)}</button>)}
    </div>
   </div>
-  {!events.length?<p>{tr(`आगामी ${daysAhead} दिनभित्र कुनै AI फलोअप छैन।`,`No AI follow-ups due within the next ${daysAhead} days.`)}</p>:<div className="follow-up-list">
+  {!events.length?<p>{tr(`आगामी ${daysAhead} दिनभित्र कुनै एआई फलोअप छैन।`,`No AI follow-ups due within the next ${daysAhead} days.`)}</p>:<div className="follow-up-list">
    {events.map(ev=>{
     const farmer=state.farmers.find(f=>f.id===ev.farmerId)
     const timing=ev.daysUntil<0
@@ -157,7 +158,7 @@ export function UpcomingFollowUps({farmerId,technicianId,onStartVisit}:{farmerId
        type:serviceForFollowUp(ev.kind),
        species:ev.species
       })}>
-       <ClipboardPlus size={15}/> {ev.kind==='non_return'?tr('गर्भ परीक्षण (PD) दर्ता','Log PD check'):tr('फलोअप सेवा दर्ता','Log follow-up visit')}
+       <ClipboardPlus size={15}/> {ev.kind==='non_return'?tr('गर्भ परीक्षण दर्ता','Log PD check'):tr('फलोअप सेवा दर्ता','Log follow-up visit')}
       </button>
      </div>}
     </article>

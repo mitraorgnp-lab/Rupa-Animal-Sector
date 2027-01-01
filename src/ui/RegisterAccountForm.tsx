@@ -69,16 +69,16 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
   if(!rawIdentifier||rawIdentifier.length>254){
    setError(allowUsername
     ?tr('प्रयोगकर्ता नाम वा इमेल ठेगाना लेख्नुहोस्।','Enter a username or email address.')
-    :tr('मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।','Enter a valid email address (e.g. name@example.com).'))
+    :tr('मान्य इमेल ठेगाना लेख्नुहोस्।','Enter a valid email address (e.g. name@example.com).'))
    return
   }
   if(isEmailInput&&!isValidEmail(rawIdentifier)){
-   setError(tr('मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।','Enter a valid email address (e.g. name@example.com).'))
+   setError(tr('मान्य इमेल ठेगाना लेख्नुहोस्।','Enter a valid email address (e.g. name@example.com).'))
    return
   }
   if(!isEmailInput){
    if(!allowUsername){
-    setError(tr('प्राविधिकको लागि मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।','Enter a valid email address for a technician (e.g. name@example.com).'))
+    setError(tr('प्राविधिकको लागि मान्य इमेल ठेगाना लेख्नुहोस्।','Enter a valid email address for a technician (e.g. name@example.com).'))
     return
    }
    if(!isValidUsername(rawIdentifier)){
@@ -234,8 +234,8 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
       invalid_license:tr('मान्य लाइसेन्स नम्बर लेख्नुहोस् (अक्षर/अङ्क)।','Enter a valid license number (letters and numbers).'),
       weak_password:tr('पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','Password must be at least 8 characters with letters and numbers.'),
       denied:tr('प्रशासक सत्र प्रमाणित भएन। कृपया पुनः लगइन गर्नुहोस्।','Staff session could not be verified. Please sign in again.'),
-      expired:tr('तुरुन्त प्राविधिक दर्ताका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable instant technician creation without email confirmation.'),
-      credentials:tr('तुरुन्त प्राविधिक दर्ताका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable instant technician creation without email confirmation.')
+      expired:tr('तुरुन्त प्राविधिक दर्ताका लागि सर्भरको लगइन एज फङ्क्सन पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable instant technician creation without email confirmation.'),
+      credentials:tr('तुरुन्त प्राविधिक दर्ताका लागि सर्भरको लगइन एज फङ्क्सन पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable instant technician creation without email confirmation.')
      }
      const msg=errMap[result.error]||tr('दर्ता पूरा हुन सकेन। विवरण र सर्भर सेटअप जाँच्नुहोस्।','Could not complete registration. Check details and backend setup.')
      if(result.error==='duplicate_phone'||result.error==='invalid_phone')setPhoneError(msg)
@@ -317,11 +317,11 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
   {title&&<h3 className="full">{title}</h3>}
   <label>
    {tr('पूरा नाम (अंग्रेजी)','Full name (English)')}
-   <input required maxLength={100} value={fullName} onChange={e=>setFullName(e.target.value)} placeholder={tr('जस्तै: Ram Gurung','e.g. Ram Gurung')}/>
+   <input required maxLength={100} value={fullName} onChange={e=>setFullName(e.target.value)} placeholder={tr('अङ्ग्रेजीमा पूरा नाम लेख्नुहोस्','e.g. Ram Gurung')}/>
   </label>
   <label>
    {tr('पूरा नाम (नेपाली — ऐच्छिक)','Full name (Nepali — optional)')}
-   <input maxLength={100} value={fullNameNe} onChange={e=>setFullNameNe(e.target.value)} placeholder={tr('जस्तै: राम गुरुङ','e.g. राम गुरुङ')}/>
+   <input maxLength={100} value={fullNameNe} onChange={e=>setFullNameNe(e.target.value)} placeholder={tr('जस्तै: राम गुरुङ','Optional Nepali name')}/>
   </label>
   <label>
    {role==='farmer'
@@ -334,8 +334,8 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
     value={username}
     onChange={e=>{setUsername(e.target.value);if(usernameSuggestions.length)setUsernameSuggestions([])}}
     placeholder={role==='farmer'
-     ?tr('जस्तै: ram_gurung वा ram@gmail.com','e.g. ram_gurung or ram@gmail.com')
-     :tr('जस्तै: tech@example.com','e.g. tech@example.com')}
+     ?tr('प्रयोगकर्ता नाम वा इमेल लेख्नुहोस्','e.g. ram_gurung or ram@gmail.com')
+     :tr('इमेल ठेगाना लेख्नुहोस्','e.g. tech@example.com')}
    />
    {usernameSuggestions.length>0&&<div className="username-suggestions">
     <small>{tr('उपलब्ध सुझावहरू (छान्न थिच्नुहोस्):','Available suggestions (tap to use):')}</small>
@@ -359,7 +359,7 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
     value={phone}
     onChange={e=>onPhoneChange(e.target.value)}
     onBlur={()=>setPhoneError(getPhoneError(phone,lang,false))}
-    placeholder={tr('१० अङ्क (जस्तै ९८XXXXXXXX)','10 digits (e.g. 98XXXXXXXX)')}
+    placeholder={tr('१० अङ्क (जस्तै ९८१२३४५६७८)','10 digits (e.g. 98XXXXXXXX)')}
    />
    {phoneError&&<small className="field-error" role="alert">{phoneError}</small>}
   </label>
@@ -377,14 +377,14 @@ export function RegisterAccountForm({role,onCreated,title}:RegisterAccountFormPr
    </label>
    <label className="full">
     {tr('पशु ट्याग नम्बरहरू (ऐच्छिक, कमाले छुट्याउनुहोस्)','Animal tags (optional, comma-separated)')}
-    <input value={tags} onChange={e=>setTags(e.target.value)} placeholder="C-01, B-01"/>
+    <input value={tags} onChange={e=>setTags(e.target.value)} placeholder={tr('जस्तै: गाई-०१, भैंसी-०१','C-01, B-01')}/>
    </label>
   </>}
 
   {role==='technician'&&<>
    <label className="full">
     {tr('इजाजतपत्र (लाइसेन्स) नम्बर','Inseminator license number')}
-    <input required maxLength={80} value={licenseNumber} onChange={e=>setLicenseNumber(e.target.value)} placeholder={tr('जस्तै: LIC-RUPA-05','e.g. LIC-RUPA-05')}/>
+    <input required maxLength={80} value={licenseNumber} onChange={e=>setLicenseNumber(e.target.value)} placeholder={tr('इजाजतपत्र नम्बर लेख्नुहोस्','e.g. LIC-RUPA-05')}/>
    </label>
    <div className="full">
     <WardSelector

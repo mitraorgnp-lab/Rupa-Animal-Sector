@@ -13,15 +13,15 @@ export function SharedSuperAdminPromote(){
   const {error}=await client.rpc('grant_admin_by_email',{target_email:email.trim()})
   setBusy(false)
   if(error)setFeedback(error.message.includes('not registered')?(lang==='ne'?'यो इमेल दर्ता भएको छैन। पहिले खाता दर्ता र पुष्टि गर्नुहोस्।':'This email is not registered. Have the user register and confirm email first.'):(lang==='ne'?'प्रशासक बनाउन अनुमति छैन वा अनुरोध असफल भयो।':'Could not create Admin. Only the Super Admin can perform this action.'))
-  else{setFeedback(lang==='ne'?'दर्ता भएको प्रयोगकर्तालाई Admin बनाइयो।':'Registered user promoted to Admin.');setEmail('')}
+  else{setFeedback(lang==='ne'?'दर्ता भएको प्रयोगकर्तालाई प्रशासक बनाइयो।':'Registered user promoted to Admin.');setEmail('')}
  }
  return <details className="easy-secondary">
-  <summary>{lang==='ne'?'सुपर एडमिन उपकरण · नयाँ Admin बनाउनुहोस्':'Super Admin tool · Promote an Admin'}</summary>
+  <summary>{lang==='ne'?'सुपर प्रशासक उपकरण · नयाँ प्रशासक बनाउनुहोस्':'Super Admin tool · Promote an Admin'}</summary>
   <section className="panel">
-   <p>{lang==='ne'?'सुपर एडमिनले मात्र पुष्टि भएको खातालाई प्रशासक बनाउन सक्नुहुन्छ।':'Only the Super Admin can promote a confirmed account to Admin.'}</p>
+   <p>{lang==='ne'?'सुपर प्रशासकले मात्र पुष्टि भएको खातालाई प्रशासक बनाउन सक्नुहुन्छ।':'Only the Super Admin can promote a confirmed account to Admin.'}</p>
    <form className="workspace-form" onSubmit={createAdmin}>
     <label>{lang==='ne'?'दर्ता भएको इमेल':'Registered email'}<input type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
-    <button className="primary" disabled={busy||!client}>{busy?(lang==='ne'?'कृपया पर्खनुहोस्…':'Please wait…'):(lang==='ne'?'Admin बनाउनुहोस्':'Make Admin')}</button>
+    <button className="primary" disabled={busy||!client}>{busy?(lang==='ne'?'कृपया पर्खनुहोस्…':'Please wait…'):(lang==='ne'?'प्रशासक बनाउनुहोस्':'Make Admin')}</button>
    </form>
    {feedback&&<p role="status">{feedback}</p>}
   </section>

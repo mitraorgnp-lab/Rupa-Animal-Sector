@@ -215,8 +215,8 @@ export function FarmerModal({existing,linkedUser,onClose,onAdded}:{existing?:Far
       weak_password:tr('नयाँ पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।','New password must be at least 8 characters with letters and numbers.'),
       no_account:tr('यो किसानको लगइन खाता जोडिएको छैन।','This farm record has no linked login account yet.'),
       denied:tr('प्रशासक सत्र प्रमाणित भएन। कृपया पुनः लगइन गर्नुहोस्।','Admin session could not be verified. Please sign in again.'),
-      expired:tr('किसान सम्पादन र पासवर्ड परिवर्तनका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable farmer editing and password updates.'),
-      credentials:tr('किसान सम्पादन र पासवर्ड परिवर्तनका लागि Supabase को rupa-login Edge Function पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable farmer editing and password updates.')
+      expired:tr('किसान सम्पादन र पासवर्ड परिवर्तनका लागि सर्भरको लगइन एज फङ्क्सन पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable farmer editing and password updates.'),
+      credentials:tr('किसान सम्पादन र पासवर्ड परिवर्तनका लागि सर्भरको लगइन एज फङ्क्सन पुनः डिप्लोइ गर्नुपर्छ।','Deploy the updated rupa-login Supabase Edge Function to enable farmer editing and password updates.')
      }
      const msg=errMap[result.error]||tr('किसान विवरण अद्यावधिक हुन सकेन। विवरण र सर्भर सेटअप जाँच्नुहोस्।','Could not update farmer details. Check inputs and backend setup.')
      if(result.error==='duplicate_phone'||result.error==='invalid_phone')setPhoneError(msg)
@@ -291,7 +291,7 @@ export function FarmerModal({existing,linkedUser,onClose,onAdded}:{existing?:Far
      value={phone}
      onChange={e=>{setPhone(e.target.value);setPhoneError(getPhoneError(e.target.value,lang,true))}}
      onBlur={()=>setPhoneError(getPhoneError(phone,lang,false))}
-     placeholder={tr('१० अङ्क (जस्तै ९८XXXXXXXX)','10 digits (e.g. 98XXXXXXXX)')}
+     placeholder={tr('१० अङ्क (जस्तै ९८१२३४५६७८)','10 digits (e.g. 98XXXXXXXX)')}
     />
     {phoneError&&<small className="field-error" role="alert">{phoneError}</small>}
    </label>

@@ -43,7 +43,7 @@ export function AdminVerification({client,lang,verified,signOut}:{
  return <main className="workspace-start"><section className="workspace-body auth-card">
   <h1>{ne?'प्रशासक प्रमाणीकरण':'Administrator verification'}</h1>
   {setup&&<button className="primary" disabled={busy} onClick={enroll}>{ne?'प्रमाणीकरण एप जोड्नुहोस्':'Connect authenticator app'}</button>}
-  {qr&&<><p>{ne?'प्रमाणीकरण एपबाट यो कोड स्क्यान गर्नुहोस्।':'Scan this code with your authenticator app. Keep it private.'}</p><img src={qr} width="220" alt="Authenticator QR"/></>}
+  {qr&&<><p>{ne?'प्रमाणीकरण एपबाट यो कोड स्क्यान गर्नुहोस्।':'Scan this code with your authenticator app. Keep it private.'}</p><img src={qr} width="220" alt={ne?'प्रमाणीकरण क्यूआर कोड':'Authenticator QR'}/></>}
   {factor&&<form className="workspace-form" onSubmit={check}>
    <label>{ne?'६ अङ्कको कोड':'Six-digit authenticator code'}<input name="code" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}"/></label>
    <button className="primary" disabled={busy}>{ne?'प्रमाणित गर्नुहोस्':'Verify'}</button>

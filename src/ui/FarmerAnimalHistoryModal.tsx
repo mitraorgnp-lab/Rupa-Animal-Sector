@@ -1,6 +1,6 @@
 import {useMemo,useState} from 'react'
 import {CalendarDays,ClipboardList,MapPin,PhoneCall,Stethoscope,UserRound} from 'lucide-react'
-import {wardLabel,type Farmer} from '../data/records'
+import {historicalOutcomeLabel,wardLabel,type Farmer} from '../data/records'
 import {animalDisplayLabel,buildFarmerAnimalHistory,livestockDisplayEntries} from '../lib/farmerLivestock'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {buildTelHref} from '../lib/technicianRequests'
@@ -166,7 +166,7 @@ export function FarmerAnimalHistoryModal({
       ...(entry.dose?[[tr('मात्रा','Dose'),entry.dose] as [string,string]]:[]),
       ...(entry.bull?[[tr('बहर / सिमेन','Bull / semen'),entry.bull] as [string,string]]:[]),
       ...(entry.breed&&entry.species!=='other'?[[tr('जात','Breed'),entry.breed] as [string,string]]:[]),
-      ...(entry.historicalOutcome?[[tr('नतिजा','Outcome'),entry.historicalOutcome] as [string,string]]:[]),
+      ...(entry.historicalOutcome?[[tr('नतिजा','Outcome'),historicalOutcomeLabel(entry.historicalOutcome,lang)] as [string,string]]:[]),
       ...(entry.nonReturnCheckDate?[[tr('२१ दिन जाँच','21-day check'),formatBilingualDate(entry.nonReturnCheckDate,lang)] as [string,string]]:[]),
       ...(entry.expectedCalvingDate?[[tr('सम्भावित ब्याउने मिति','Est. calving'),formatBilingualDate(entry.expectedCalvingDate,lang)] as [string,string]]:[])
      ]

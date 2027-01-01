@@ -172,7 +172,7 @@ export function ServiceDonutChart({
     <small className="panel-sub">{periodLabel} · {tr('चार्ट वा सूचीमा क्लिक गर्नुहोस्','Click a slice or row to inspect')}</small>
    </div>
    {historicalCount>0&&<span className="os-badge os-web">
-    {tr(`${historicalCount} ऐतिहासिक AI`,`${historicalCount} historical AI`)}
+    {tr(`${historicalCount} ऐतिहासिक एआई`,`${historicalCount} historical AI`)}
    </span>}
   </div>
 
@@ -273,7 +273,7 @@ export function ServiceDonutChart({
     <strong>{approvalRate}%</strong>
    </div>
    <div className="health-mini-box">
-    <small>{tr('GPS प्रमाण','GPS coverage')}</small>
+    <small>{tr('जीपीएस प्रमाण','GPS coverage')}</small>
     <strong>{gpsRate}%</strong>
    </div>
    <div className="health-mini-box">

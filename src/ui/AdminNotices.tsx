@@ -203,7 +203,7 @@ export function AdminNotices(){
    <strong>{tr('डाटाबेस माइग्रेसन आवश्यक छ','Database migration recommended')}</strong>
    <p>
     {tr(
-     'सबै उपकरणमा सूचना स्थायी रूपमा सुरक्षित गर्न Supabase SQL Editor मा supabase/admin-notices.sql चलाउनुहोस्। अहिले लाइभ प्रसारण सक्रिय छ।',
+     'सबै उपकरणमा सूचना स्थायी रूपमा सुरक्षित गर्न डाटाबेस सेटअप चलाउनुहोस्। अहिले लाइभ प्रसारण सक्रिय छ।',
      'Run supabase/admin-notices.sql in the Supabase SQL Editor to persist notices across all devices. Live broadcast to active sessions is currently working.'
     )}
    </p>
@@ -242,7 +242,7 @@ export function AdminNotices(){
     <div className="full inline-actions" style={{justifyContent:'space-between',alignItems:'center'}}>
      <small style={{display:'inline-flex',alignItems:'center',gap:'.35rem',color:'var(--muted)'}}>
       <BellRing size={14}/>
-      {tr('८ सेकेन्ड फ्लोट + X बाट छिटो बन्द + एप सूचना','Floats for 8s + dismiss with X + app notification')}
+      {tr('८ सेकेन्ड फ्लोट + बन्द बटन + एप सूचना','Floats for 8s + dismiss with X + app notification')}
      </small>
      <button type="submit" className="primary" disabled={busy}>
       <Send size={16}/> {busy?tr('प्रसारण हुँदैछ…','Broadcasting…'):tr('सूचना थप्नुहोस् र पठाउनुहोस्','Add & Broadcast Notice')}

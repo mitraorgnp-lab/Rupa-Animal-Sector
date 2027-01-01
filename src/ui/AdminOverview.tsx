@@ -195,7 +195,7 @@ export function AdminOverview({
    key:'alerts',
    tone:'danger',
    icon:<ShieldAlert size={14}/>,
-   text:tr(`${stats.requests.securityAlertsInPeriod} GPS सुरक्षा चेतावनी`,`${stats.requests.securityAlertsInPeriod} security alert${stats.requests.securityAlertsInPeriod>1?'s':''}`),
+   text:tr(`${stats.requests.securityAlertsInPeriod} जीपीएस सुरक्षा चेतावनी`,`${stats.requests.securityAlertsInPeriod} security alert${stats.requests.securityAlertsInPeriod>1?'s':''}`),
    onClick:()=>onOpenQueue({status:'all',proof:'flagged',ward:'all',section:'records'})
   },
   stats.totals.uncoveredWards.length>0&&{

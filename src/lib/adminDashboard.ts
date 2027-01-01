@@ -126,7 +126,7 @@ export function resolveDashboardPeriod(period:DashboardPeriod,todayAd:string):Da
    labelEn:'Today',
    labelNe:'आज',
    rangeEn:bs?`${todayAd} (BS ${bs})`:todayAd,
-   rangeNe:bs?`वि.सं. ${toNepaliDigits(bs)} (${todayAd})`:todayAd
+   rangeNe:bs?`वि.सं. ${toNepaliDigits(bs)} (${toNepaliDigits(todayAd)})`:toNepaliDigits(todayAd)
   }
  }
  if(period==='bs_this_month'||period==='bs_last_month'){

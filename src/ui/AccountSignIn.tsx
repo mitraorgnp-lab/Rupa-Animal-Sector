@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react'
 import {KeyRound} from 'lucide-react'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {LoginFormValues,RegistrationFieldErrors,RegistrationFormValues} from '../lib/authValidation'
+import {toNepaliDigits} from '../lib/nepaliDates'
 import {LoginForm} from './LoginForm'
 import {RegisterForm} from './RegisterForm'
 import type {Language} from './store'
@@ -48,17 +49,17 @@ export function AccountSignIn({
   weak_password:tr('Password must be at least 8 characters and include both letters and numbers.','पासवर्ड अक्षर र अङ्कसहित कम्तीमा ८ अक्षरको हुनुपर्छ।'),
   signup_disabled:tr('New account registration is currently disabled in the backend configuration.','नयाँ खाता दर्ता हाल ब्याकएन्ड सेटिङमा बन्द छ।'),
   cooldown:tr('Please wait at least a minute before requesting another code.','अर्को कोड माग्न कम्तीमा एक मिनेट पर्खनुहोस्।'),
-  delivery:tr('Verification or confirmation email could not be sent. Check SMTP settings and try again later.','प्रमाणीकरण इमेल पठाउन सकिएन। SMTP सेटिङ जाँची केही समयपछि प्रयास गर्नुहोस्।'),
+  delivery:tr('Verification or confirmation email could not be sent. Check SMTP settings and try again later.','प्रमाणीकरण इमेल पठाउन सकिएन। एसएमटीपी सेटिङ जाँची केही समयपछि प्रयास गर्नुहोस्।'),
   code:tr('Incorrect or expired verification code. Check your latest email.','कोड गलत छ वा म्याद सकियो। पछिल्लो इमेल हेर्नुहोस्।'),
   expired:tr('Verification session expired. Please log in again.','प्रमाणीकरणको म्याद सकियो। कृपया फेरि लगइन गर्नुहोस्।'),
   limit:tr('Too many attempts. Wait one minute and log in again.','धेरै प्रयास भयो। एक मिनेटपछि फेरि लगइन गर्नुहोस्।'),
   unavailable:tr('Authentication service is currently unavailable. Check your connection or backend configuration.','प्रमाणीकरण सेवा उपलब्ध छैन। इन्टरनेट वा सर्भर सेटअप जाँच्नुहोस्।')
  }
  const unavailableReasons:Record<string,string>={
-  missing_env:tr('The website is missing its Supabase connection settings. Contact the service office.','वेबसाइटमा Supabase जडान सेटिङ छैन। सेवा शाखामा सम्पर्क गर्नुहोस्।'),
+  missing_env:tr('The website is missing its Supabase connection settings. Contact the service office.','वेबसाइटमा सुपाबेस जडान सेटिङ छैन। सेवा शाखामा सम्पर्क गर्नुहोस्।'),
   missing_function:tr('The hosted login service is not deployed yet. Contact the service office.','होस्ट गरिएको लगइन सेवा तयार भएको छैन। सेवा शाखामा सम्पर्क गर्नुहोस्।'),
   missing_migration:tr('The login database update is pending. Contact the service office.','लगइन डाटाबेस अद्यावधिक हुन बाँकी छ। सेवा शाखामा सम्पर्क गर्नुहोस्।'),
-  invalid_key:tr('Supabase rejected the login service credentials. Contact the service office.','Supabase ले लगइन सेवाको प्रमाण स्वीकार गरेन। सेवा शाखामा सम्पर्क गर्नुहोस्।')
+  invalid_key:tr('Supabase rejected the login service credentials. Contact the service office.','सुपाबेसले लगइन सेवाको प्रमाण स्वीकार गरेन। सेवा शाखामा सम्पर्क गर्नुहोस्।')
  }
 
  function switchMode(next:AuthViewMode){
@@ -89,7 +90,7 @@ export function AccountSignIn({
     const msg=missingList
      ?tr(
       `Missing Vercel server environment variable(s): ${missingList}. Add them in Vercel Project Settings → Environment Variables and redeploy.`,
-      `Vercel सर्भरमा आवश्यक Environment Variable(s) छैनन्: ${missingList}। Vercel Settings → Environment Variables मा थपेर पुन: डिप्लोइ गर्नुहोस्।`
+      'भर्सेल सर्भरमा आवश्यक जडान सेटिङ छैनन्। सर्भर सेटिङमा थपेर पुनः डिप्लोइ गर्नुहोस्।'
      )
      :result.error==='unavailable'&&typeof result.reason==='string'
      ?(unavailableReasons[result.reason]||errors.unavailable)
@@ -187,7 +188,7 @@ export function AccountSignIn({
       maxLength={6}
       required
       disabled={busy}
-      placeholder="000000"
+      placeholder={tr('000000','००००००')}
       value={otpCode}
       onChange={e=>setOtpCode(e.target.value.replace(/\D/g,'').slice(0,6))}
      />
@@ -198,7 +199,7 @@ export function AccountSignIn({
     </button>
     <div className="portal-verify-actions">
      <button type="button" className="secondary" disabled={busy||seconds>0} onClick={()=>void postAuth({action:'resend'})}>
-      {tr('Resend code','कोड फेरि पठाउनुहोस्')}{seconds>0?` (${seconds}s)`:''}
+      {tr('Resend code','कोड फेरि पठाउनुहोस्')}{seconds>0?(lang==='ne'?` (${toNepaliDigits(String(seconds))} से.)`:` (${seconds}s)`):''}
      </button>
      <button type="button" className="secondary" disabled={busy} onClick={()=>void postAuth({action:'cancel'})}>
       {tr('Back to Login','लगइनमा फर्कनुहोस्')}

@@ -29,7 +29,10 @@ function FitMapView({lat,lng,secondary,hasRadius}:{lat:number;lng:number;seconda
  return null
 }
 
-export default function MapPreviewLeaflet({lat,lng,radiusMeters,primaryLabel='Request location',secondary,distanceLabel,noSecondaryNote,height=250}:MapPreviewProps){
+export default function MapPreviewLeaflet({lat,lng,radiusMeters,primaryLabel,secondary,distanceLabel,noSecondaryNote,height=250,lang}:MapPreviewProps){
+ const resolvedLang=lang??(typeof document!=='undefined'&&document.documentElement.lang==='ne'?'ne':'en')
+ const resolvedPrimary=primaryLabel??(resolvedLang==='ne'?'अनुरोध स्थान':'Request location')
+ const resolvedSecondary=secondary?.label??(resolvedLang==='ne'?'सम्पन्न स्थान':'Completed location')
  const validRadius=typeof radiusMeters==='number'&&radiusMeters>0?radiusMeters:null
  return <div className="map-preview-frame">
   <MapContainer center={[lat,lng]} zoom={validRadius!==null?17:15} style={{height,width:'100%',borderRadius:12}}>
@@ -38,15 +41,15 @@ export default function MapPreviewLeaflet({lat,lng,radiusMeters,primaryLabel='Re
    {validRadius!==null&&<Circle center={[lat,lng]} radius={validRadius} pathOptions={{color:'#16a34a',fillColor:'#22c55e',fillOpacity:0.16,weight:2}}/>}
    {secondary&&<Polyline positions={[[lat,lng],[secondary.lat,secondary.lng]]} pathOptions={{color:'#dc2626',weight:2.5,dashArray:'6 6',opacity:0.85}}/>}
    <CircleMarker center={[lat,lng]} radius={10} pathOptions={{color:'#14532d',fillColor:'#16a34a',fillOpacity:0.95,weight:3}}>
-    <Popup><strong>{primaryLabel}</strong></Popup>
+    <Popup><strong>{resolvedPrimary}</strong></Popup>
    </CircleMarker>
    {secondary&&<CircleMarker center={[secondary.lat,secondary.lng]} radius={10} pathOptions={{color:'#7f1d1d',fillColor:'#dc2626',fillOpacity:0.95,weight:3}}>
-    <Popup><strong>{secondary.label||'Completed location'}</strong></Popup>
+    <Popup><strong>{resolvedSecondary}</strong></Popup>
    </CircleMarker>}
   </MapContainer>
   <div className="map-legend-bar">
-   <span className="map-legend-item"><i className="legend-dot legend-dot-green"/>{primaryLabel}</span>
-   {secondary&&<span className="map-legend-item"><i className="legend-dot legend-dot-red"/>{secondary.label||'Completed location'}</span>}
+   <span className="map-legend-item"><i className="legend-dot legend-dot-green"/>{resolvedPrimary}</span>
+   {secondary&&<span className="map-legend-item"><i className="legend-dot legend-dot-red"/>{resolvedSecondary}</span>}
    {distanceLabel&&<span className="map-distance-pill">{distanceLabel}</span>}
    {!secondary&&noSecondaryNote&&<span className="map-legend-warn">{noSecondaryNote}</span>}
   </div>

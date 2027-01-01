@@ -93,7 +93,7 @@ export function resolveTechDashboardPeriod(period:TechDashboardPeriod,todayAd:st
    labelEn:'Today',
    labelNe:'आज',
    rangeEn:bs?`${todayAd} (BS ${bs})`:todayAd,
-   rangeNe:bs?`वि.सं. ${toNepaliDigits(bs)} (${todayAd})`:todayAd
+   rangeNe:bs?`वि.सं. ${toNepaliDigits(bs)} (${toNepaliDigits(todayAd)})`:toNepaliDigits(todayAd)
   }
  }
  if(period==='last_7_days'){
@@ -105,7 +105,7 @@ export function resolveTechDashboardPeriod(period:TechDashboardPeriod,todayAd:st
    labelEn:'Last 7 days',
    labelNe:'पछिल्ला ७ दिन',
    rangeEn:`${startAd} – ${todayAd}`,
-   rangeNe:`${startAd} – ${todayAd}`
+   rangeNe:`${toNepaliDigits(startAd)} – ${toNepaliDigits(todayAd)}`
   }
  }
  if(period==='bs_this_month'){
@@ -128,7 +128,7 @@ export function resolveTechDashboardPeriod(period:TechDashboardPeriod,todayAd:st
   labelEn:'Retention (~35d)',
   labelNe:'अभिलेख अवधि (~३५ दिन)',
   rangeEn:`BS ${retention.retentionStartBs} – ${retention.todayBs||todayAd}`,
-  rangeNe:`वि.सं. ${toNepaliDigits(retention.retentionStartBs)} – ${retention.todayBs?toNepaliDigits(retention.todayBs):todayAd}`
+  rangeNe:`वि.सं. ${toNepaliDigits(retention.retentionStartBs)} – ${retention.todayBs?toNepaliDigits(retention.todayBs):toNepaliDigits(todayAd)}`
  }
 }
 

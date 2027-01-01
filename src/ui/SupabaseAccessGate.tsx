@@ -5,6 +5,7 @@ import {clearStoredAuthSession,supabase} from '../lib/supabaseClient'
 import {isOfflineOrNetworkError} from '../lib/sessionStorage'
 import {clearOwnerSnapshot,loadSnapshot,saveCachedProfile,type CachedProfile} from '../lib/sharedDatabase'
 import {clearSessionShownNotices} from '../lib/notices'
+import {roleDisplayLabel} from '../data/records'
 import {SharedCheckoutForm,SharedCheckoutHistory} from './SharedCheckouts'
 import {sharedWorkspace,supabaseUrl} from '../lib/supabaseConfig'
 import {SharedWorkspace} from './SharedWorkspace'
@@ -38,6 +39,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
  const sessionText=useEffectEvent(text)
  useEffect(()=>{
   document.documentElement.lang=lang
+  document.title=lang==='ne'?'रूपा गाउँपालिका · पशु सेवा व्यवस्थापन':'Rupa Rural Municipality · Livestock Services'
   try{localStorage.setItem('rupa-language',lang)}catch{/* ignore */}
  },[lang])
 
@@ -174,7 +176,7 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
      </div>
     </a>
      <div className="portal-topbar-controls">
-      <div className="language-switch" aria-label="Language">
+      <div className="language-switch" aria-label={text('Language','भाषा')}>
        <button type="button" className={lang==='en'?'selected':''} aria-pressed={lang==='en'} onClick={()=>setLang('en')}>EN</button>
        <button type="button" className={lang==='ne'?'selected':''} aria-pressed={lang==='ne'} onClick={()=>setLang('ne')}>ने</button>
       </div>
@@ -216,13 +218,13 @@ export function SupabaseAccessGate({children}:{children:React.ReactNode}){
      <div className="portal-form-shell">
       <div className="portal-form-header">
        <h2>{text('You are signed in','तपाईं लगइन हुनुभयो')}</h2>
-       <p className="portal-form-subtitle">{profile?.full_name||text('Your account','तपाईंको खाता')} · {profile?.role}</p>
+       <p className="portal-form-subtitle">{profile?.full_name||text('Your account','तपाईंको खाता')} · {roleDisplayLabel(profile?.role,lang)}</p>
       </div>
       {profile?.role==='technician'&&<SharedCheckoutForm key={profile.id} client={client} lang={lang} wards={profile.wards} userId={profile.id}/>}
       {profile?.role==='admin'&&<SharedCheckoutHistory key={profile.id} client={client} lang={lang}/>}
       <div className="auth-notice" role="status">
        <strong>{text('Standalone checkout pilot active','चेकआउट पाइलट मोड सक्रिय छ')}</strong>
-       <p>{text('Only technician GPS checkouts are connected in standalone mode. Enable VITE_SHARED_WORKSPACE=true for full workspace synchronization.','अहिले प्राविधिक GPS चेकआउट मात्र जोडिएको छ। पूर्ण कार्यक्षेत्र सिङ्कका लागि VITE_SHARED_WORKSPACE=true सक्रिय गर्नुहोस्।')}</p>
+       <p>{text('Only technician GPS checkouts are connected in standalone mode. Enable VITE_SHARED_WORKSPACE=true for full workspace synchronization.','अहिले प्राविधिक जीपीएस चेकआउट मात्र जोडिएको छ। पूर्ण कार्यक्षेत्र सिङ्कका लागि साझा कार्यक्षेत्र सेटिङ सक्रिय गर्नुहोस्।')}</p>
       </div>
       {error&&<div className="portal-alert portal-alert-error" role="alert">{error}</div>}
       <button className="secondary" disabled={busy} onClick={()=>void signOut()}>{text('Sign out','लगआउट')}</button>

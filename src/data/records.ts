@@ -13,6 +13,21 @@ export function feedbackLabel(value:string,lang:'ne'|'en'){
  const labels:Record<string,[string,string]>={completed:['सम्पन्न','Completed'],follow_up:['पुनः भ्रमण आवश्यक','Follow-up needed'],not_completed:['सम्पन्न भएन','Not completed']}
  return labels[value]?.[lang==='ne'?0:1]||'—'
 }
+export function historicalOutcomeLabel(value:string,lang:'ne'|'en'):string{
+ const labels:Record<string,[string,string]>={
+  unknown:['अज्ञात','Unknown'],
+  pregnant:['गर्भवती','Pregnant'],
+  not_pregnant:['गर्भवती नभएको','Not pregnant'],
+  calved:['ब्याएको','Calved']
+ }
+ return labels[value]?.[lang==='ne'?0:1]||value||'—'
+}
+export function roleDisplayLabel(role:'admin'|'technician'|'farmer'|string|undefined,lang:'ne'|'en'):string{
+ if(role==='admin')return lang==='ne'?'प्रशासक':'Admin'
+ if(role==='technician')return lang==='ne'?'प्राविधिक':'Technician'
+ if(role==='farmer')return lang==='ne'?'किसान':'Farmer'
+ return role||'—'
+}
 export interface User {id:string;name:string;nameNe:string;phone:string;email:string;username?:string;role:'admin'|'technician'|'farmer';wards:number[];active:boolean;farmerId?:string;licenseNumber?:string}
 export type AnimalSpecies='cow'|'buffalo'|'goat'|'other'
 export interface AnimalRecord {id?:string;tag:string;species:AnimalSpecies;breed?:string;ageMonths?:number|null}

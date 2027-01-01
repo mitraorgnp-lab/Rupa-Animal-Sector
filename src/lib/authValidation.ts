@@ -123,7 +123,7 @@ export function getPhoneError(raw:string,lang:'en'|'ne'='en',liveOnly=false):str
  if(normalized.startsWith('+')){
   return tr(
    'Enter exactly 10 digits without +country code (e.g. 98XXXXXXXX).',
-   '+देश कोड बिना ठीक १० अङ्कको नम्बर लेख्नुहोस् (जस्तै ९८XXXXXXXX)।'
+   '+देश कोड बिना ठीक १० अङ्कको नम्बर लेख्नुहोस् (जस्तै ९८१२३४५६७८)।'
   )
  }
  if(/[^0-9]/.test(normalized)){
@@ -225,7 +225,7 @@ export function validateRegistrationValues(values:RegistrationFormValues,lang:'e
    :tr('Email address is required.','इमेल ठेगाना आवश्यक छ।')
  }else if(identifier.includes('@')){
   if(!isValidEmail(identifier)){
-   errors.email=tr('Enter a valid email address (e.g. name@example.com).','मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।')
+   errors.email=tr('Enter a valid email address (e.g. name@example.com).','मान्य इमेल ठेगाना लेख्नुहोस्।')
   }
  }else if(values.role==='farmer'){
   if(!isValidUsername(identifier)){
@@ -235,7 +235,7 @@ export function validateRegistrationValues(values:RegistrationFormValues,lang:'e
    )
   }
  }else{
-  errors.email=tr('Enter a valid email address (e.g. name@example.com).','मान्य इमेल ठेगाना लेख्नुहोस् (जस्तै name@example.com)।')
+  errors.email=tr('Enter a valid email address (e.g. name@example.com).','मान्य इमेल ठेगाना लेख्नुहोस्।')
  }
 
  const phoneError=getPhoneError(values.phone,lang,false)

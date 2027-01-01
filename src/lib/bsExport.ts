@@ -89,8 +89,8 @@ export function buildBsMonthlyExport(
  const ne=lang==='ne'
 
  const summaryRows:Record<string,string|number>[]=ne?[
-  {'विवरण':'महिना (वि.सं.)','मान':`${range.labelNe} (${range.startBs} – ${range.endBs})`},
-  {'विवरण':'अंग्रेजी अवधि (AD)','मान':`${range.startAd} – ${range.endAd}`},
+  {'विवरण':'महिना (वि.सं.)','मान':`${range.labelNe} (${toNepaliDigits(range.startBs)} – ${toNepaliDigits(range.endBs)})`},
+  {'विवरण':'अंग्रेजी अवधि (ई.सं.)','मान':`${toNepaliDigits(range.startAd)} – ${toNepaliDigits(range.endAd)}`},
   {'विवरण':'वडा फिल्टर','मान':wardFilter==='all'?'सबै (वडा १–७)':`वडा ${toNepaliDigits(String(wardFilter))}`},
   {'विवरण':'जम्मा प्राविधिक अनुरोध','मान':scopedRequests.length},
   {'विवरण':'स्वतः स्वीकृत अनुरोध (≤१०० मि.)','मान':autoApprovedRequests},
@@ -101,7 +101,7 @@ export function buildBsMonthlyExport(
   {'विवरण':'अस्वीकृत सेवा','मान':report.rejectedServices},
   {'विवरण':'फरक किसान संख्या','मान':report.distinctFarmers},
   {'विवरण':'स्वीकृत भत्ता जम्मा (रु.)','मान':Number(report.approvedNpr.toFixed(2))},
-  {'विवरण':'रोकिएका नक्कली GPS चेतावनी','मान':report.calls.blockedSpoofAlerts}
+  {'विवरण':'रोकिएका नक्कली जीपीएस चेतावनी','मान':report.calls.blockedSpoofAlerts}
  ]:[
   {Metric:'BS Month',Value:`${range.labelEn} (${range.startBs} to ${range.endBs})`},
   {Metric:'AD Date Range',Value:`${range.startAd} to ${range.endAd}`},
@@ -125,7 +125,7 @@ export function buildBsMonthlyExport(
   const compGps=req.completionLocation?`${req.completionLocation.lat.toFixed(5)}, ${req.completionLocation.lng.toFixed(5)}`:'—'
   return ne?{
    'अनुरोध मिति (वि.सं.)':formatBsOrDash(req.requestedDate,'ne'),
-   'अनुरोध मिति (AD)':req.requestedDate,
+   'अनुरोध मिति (ई.सं.)':req.requestedDate,
    'किसान':nameOf(f,'ne'),
    'वडा':f?.ward??'—',
    'टोल':f?.tole||'—',
@@ -137,8 +137,8 @@ export function buildBsMonthlyExport(
    'प्राविधिक':nameOf(tech,'ne'),
    'अवस्था':requestStatusLabel(req,'ne'),
    'दूरी (मि.)':req.completionDistanceMeters??'—',
-   'किसान GPS':farmerGps,
-   'सम्पन्न GPS':compGps,
+   'किसान जीपीएस':farmerGps,
+   'सम्पन्न जीपीएस':compGps,
    'प्रशासन कैफियत':req.adminReviewNote||'—'
   }:{
    BS_Date:formatBsOrDash(req.requestedDate,'en'),
@@ -165,7 +165,7 @@ export function buildBsMonthlyExport(
   const tech=userMap.get(log.userId)
   return ne?{
    'मिति (वि.सं.)':formatBsOrDash(log.date,'ne'),
-   'मिति (AD)':log.date,
+   'मिति (ई.सं.)':log.date,
    'किसान':nameOf(f,'ne'),
    'वडा':f?.ward??'—',
    'प्राविधिक':nameOf(tech,'ne'),
@@ -199,7 +199,7 @@ export function buildBsMonthlyExport(
   'स्वीकृत':w.approved,
   'बाँकी':w.pending,
   'अस्वीकृत':w.rejected,
-  'GPS उपलब्ध':w.gpsRecorded,
+  'जीपीएस उपलब्ध':w.gpsRecorded,
   'स्वीकृत भत्ता (रु.)':Number(w.approvedNpr.toFixed(2))
  }:{
   Ward:w.ward,

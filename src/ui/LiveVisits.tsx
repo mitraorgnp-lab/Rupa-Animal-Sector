@@ -23,7 +23,7 @@ export function useVisitTracker(farmerId:string,type:ServiceType,userId:string,f
    if(!active)return
    last={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}
    setPoint(last);send(last)
-  },()=>{if(!active)return;notify(lang==='ne'?'GPS अनुमति वा स्थान उपलब्ध छैन।':'GPS permission or location unavailable.');setSharing(false)},{enableHighAccuracy:true,maximumAge:10000,timeout:20000})
+  },()=>{if(!active)return;notify(lang==='ne'?'जीपीएस अनुमति वा स्थान उपलब्ध छैन।':'GPS permission or location unavailable.');setSharing(false)},{enableHighAccuracy:true,maximumAge:10000,timeout:20000})
   const heartbeat=window.setInterval(()=>send(last),15000)
   const cleanup=()=>removeVisit(visitId)
   window.addEventListener('pagehide',cleanup)
@@ -33,7 +33,7 @@ export function useVisitTracker(farmerId:string,type:ServiceType,userId:string,f
  useEffect(()=>{
   if(sharing&&visitRef.current)publishVisit({id:visitRef.current,farmerId,userId,type,feedback,lat:point?.lat??null,lng:point?.lng??null,accuracy:point?.accuracy??null,updated:Date.now()})
  },[sharing,farmerId,type,userId,feedback,point])
- function start(){if(!farmerId||!navigator.geolocation){notify(lang==='ne'?'किसान र GPS आवश्यक छन्।':'Select a farmer and use a GPS-capable device.');return}setPoint(null);setSharing(true)}
+ function start(){if(!farmerId||!navigator.geolocation){notify(lang==='ne'?'किसान र जीपीएस आवश्यक छन्।':'Select a farmer and use a GPS-capable device.');return}setPoint(null);setSharing(true)}
  function stop(){setSharing(false)}
  return {sharing,point,start,stop}
 }

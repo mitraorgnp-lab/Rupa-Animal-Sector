@@ -108,7 +108,7 @@ export function ProbableHistoryPanel({
     )
     :mode==='admin'
     ?tr(
-     'गाई र भैंसीको कृत्रिम गर्भधानपछिको सम्भावित जाँच दिन दायरा (X–Y दिन) यहाँबाट तय गर्नुहोस् र सबै वडाका जाँच अवधिमा रहेका पशुहरू हेर्नुहोस्।',
+     'गाई र भैंसीको कृत्रिम गर्भधानपछिको सम्भावित जाँच दिन दायरा यहाँबाट तय गर्नुहोस् र सबै वडाका जाँच अवधिमा रहेका पशुहरू हेर्नुहोस्।',
      'Set the Cow and Buffalo post-insemination check range (X–Y days) here and monitor animals due for manual technician phone verification across all wards.'
     )
     :tr(
@@ -120,31 +120,31 @@ export function ProbableHistoryPanel({
   {mode==='admin'&&<form className="probable-range-form" onSubmit={saveRange}>
    <div className="probable-range-head">
     <SlidersHorizontal size={16}/>
-    <strong>{tr('गाई र भैंसीको सम्भावित दिन दायरा (X–Y दिन)','Cow & Buffalo probable day range (X–Y days)')}</strong>
+    <strong>{tr('गाई र भैंसीको सम्भावित दिन दायरा','Cow & Buffalo probable day range (X–Y days)')}</strong>
    </div>
    <div className="probable-range-grid">
     <fieldset>
-     <legend>{tr('गाई (Cow)','Cow')}</legend>
+     <legend>{tr('गाई','Cow')}</legend>
      <div className="range-pair">
       <label>
-       <small>{tr('सुरु दिन (X)','From day (X)')}</small>
+       <small>{tr('सुरु दिन','From day (X)')}</small>
        <input type="number" min={1} max={365} required value={cowMin} onChange={e=>setCowMin(e.target.value)}/>
       </label>
       <label>
-       <small>{tr('अन्त्य दिन (Y)','To day (Y)')}</small>
+       <small>{tr('अन्त्य दिन','To day (Y)')}</small>
        <input type="number" min={1} max={365} required value={cowMax} onChange={e=>setCowMax(e.target.value)}/>
       </label>
      </div>
     </fieldset>
     <fieldset>
-     <legend>{tr('भैंसी (Buffalo)','Buffalo')}</legend>
+     <legend>{tr('भैंसी','Buffalo')}</legend>
      <div className="range-pair">
       <label>
-       <small>{tr('सुरु दिन (X)','From day (X)')}</small>
+       <small>{tr('सुरु दिन','From day (X)')}</small>
        <input type="number" min={1} max={365} required value={buffaloMin} onChange={e=>setBuffaloMin(e.target.value)}/>
       </label>
       <label>
-       <small>{tr('अन्त्य दिन (Y)','To day (Y)')}</small>
+       <small>{tr('अन्त्य दिन','To day (Y)')}</small>
        <input type="number" min={1} max={365} required value={buffaloMax} onChange={e=>setBuffaloMax(e.target.value)}/>
       </label>
      </div>

@@ -1,3 +1,5 @@
+import {toNepaliDigits} from './nepaliDates.ts'
+
 export const COMPLETION_PHOTO_MAX_BYTES = 110 * 1024
 export const COMPLETION_PHOTO_MAX_EDGE = 1024
 export const COMPLETION_PHOTO_MIN_QUALITY = 0.44
@@ -17,9 +19,9 @@ export function estimateDataUrlBytes(dataUrl: string): number {
  return Math.max(0, Math.floor((payload.length * 3) / 4) - padding)
 }
 
-export function formatPhotoSizeKb(bytes: number): string {
+export function formatPhotoSizeKb(bytes: number, lang: 'en' | 'ne' = 'en'): string {
  const kb = Math.max(1, Math.round(bytes / 1024))
- return `${kb} KB`
+ return lang === 'ne' ? `${toNepaliDigits(String(kb))} केबी` : `${kb} KB`
 }
 
 export async function compressImage(file: File, options?: CompressImageOptions): Promise<string> {

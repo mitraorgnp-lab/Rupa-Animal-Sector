@@ -77,23 +77,23 @@ export function BsMonthlyExportPanel(){
  function exportRequestsCsv(){
   const lines=rowsToCsvLines(dataset.requestRows.length?dataset.requestRows:dataset.summaryRows)
   downloadCsv(`rupa-requests-${dataset.range.slug}-${lang}.csv`,lines)
-  notify(tr('प्राविधिक अनुरोध CSV निर्यात भयो।','Requests CSV exported.'))
+  notify(tr('प्राविधिक अनुरोध सीएसभी निर्यात भयो।','Requests CSV exported.'))
  }
 
  function exportServicesCsv(){
   const lines=rowsToCsvLines(dataset.serviceRows.length?dataset.serviceRows:dataset.summaryRows)
   downloadCsv(`rupa-services-${dataset.range.slug}-${lang}.csv`,lines)
-  notify(tr('सेवा अभिलेख CSV निर्यात भयो।','Services CSV exported.'))
+  notify(tr('सेवा अभिलेख सीएसभी निर्यात भयो।','Services CSV exported.'))
  }
 
  return <section className="panel bs-export-panel">
   <div className="report-header">
    <div>
-    <small className="eyebrow"><CalendarDays size={13}/> {tr('वि.सं. (BS) मासिक परियोजना डाटा निर्यात','Bikram Sambat (BS) Monthly Project Export')}</small>
+    <small className="eyebrow"><CalendarDays size={13}/> {tr('वि.सं. मासिक परियोजना डाटा निर्यात','Bikram Sambat (BS) Monthly Project Export')}</small>
     <h2>{tr('वि.सं. पात्रोअनुसार मासिक डाटा निर्यात','Export monthly project data (BS calendar)')}</h2>
     <p className="chart-caption">
      {lang==='ne'
-      ?`${dataset.range.labelNe} · वि.सं. ${toNepaliDigits(dataset.range.startBs)} देखि ${toNepaliDigits(dataset.range.endBs)} सम्म (AD ${dataset.range.startAd} – ${dataset.range.endAd})`
+      ?`${dataset.range.labelNe} · वि.सं. ${toNepaliDigits(dataset.range.startBs)} देखि ${toNepaliDigits(dataset.range.endBs)} सम्म (ई.सं. ${toNepaliDigits(dataset.range.startAd)} – ${toNepaliDigits(dataset.range.endAd)})`
       :`${dataset.range.labelEn} · BS ${dataset.range.startBs} to ${dataset.range.endBs} (AD ${dataset.range.startAd} – ${dataset.range.endAd})`}
     </p>
    </div>
@@ -142,23 +142,23 @@ export function BsMonthlyExportPanel(){
    <article className="kpi kpi-meadow"><small>{tr('स्वतः स्वीकृत (≤१०० मि.)','Auto-approved (≤100m)')}</small><strong>{dataset.counts.autoApprovedRequests}</strong></article>
    <article className="kpi kpi-amber"><small>{tr('म्यानुअल जाँच बाँकी','Pending review')}</small><strong>{dataset.counts.pendingReviewRequests}</strong></article>
    <article className="kpi kpi-clay"><small>{tr('सेवा अभिलेख','Service logs')}</small><strong>{dataset.counts.services}</strong></article>
-   <article className="kpi kpi-gold"><small>{tr('स्वीकृत भत्ता','Approved payout')}</small><strong>रु. {dataset.counts.approvedNpr.toFixed(2)}</strong></article>
+   <article className="kpi kpi-gold"><small>{tr('स्वीकृत भत्ता','Approved payout')}</small><strong>{tr('रु.','NPR')} {dataset.counts.approvedNpr.toFixed(2)}</strong></article>
   </div>
 
   <div className="inline-actions">
    <button type="button" className="primary" disabled={exporting} onClick={()=>void exportWorkbook()}>
-    <Download size={18}/> {exporting?tr('निर्यात हुँदैछ…','Exporting…'):tr('पूर्ण परियोजना एक्सेल निर्यात (.xlsx)','Export full project Excel (.xlsx)')}
+    <Download size={18}/> {exporting?tr('निर्यात हुँदैछ…','Exporting…'):tr('पूर्ण परियोजना एक्सेल निर्यात','Export full project Excel (.xlsx)')}
    </button>
    <button type="button" className="secondary" onClick={exportRequestsCsv}>
-    <FileSpreadsheet size={17}/> {tr('अनुरोध CSV','Requests CSV')}
+    <FileSpreadsheet size={17}/> {tr('अनुरोध सीएसभी','Requests CSV')}
    </button>
    <button type="button" className="secondary" onClick={exportServicesCsv}>
-    <FileSpreadsheet size={17}/> {tr('सेवा अभिलेख CSV','Services CSV')}
+    <FileSpreadsheet size={17}/> {tr('सेवा अभिलेख सीएसभी','Services CSV')}
    </button>
   </div>
   <p className="chart-caption">
    {tr(
-    'एक्सेल फाइलमा ६ पाना समावेश हुन्छन्: सारांश, प्राविधिक अनुरोध (GPS सहित), सेवा अभिलेख, वडा सारांश, प्राविधिक भुक्तानी र किसान विवरण।',
+    'एक्सेल फाइलमा ६ पाना समावेश हुन्छन्: सारांश, प्राविधिक अनुरोध (जीपीएस सहित), सेवा अभिलेख, वडा सारांश, प्राविधिक भुक्तानी र किसान विवरण।',
     'Excel export includes 6 sheets for the selected BS month: Summary, Technician Requests (with GPS), Service Logs, Ward Summary, Technician Payouts, and Farmers Directory.'
    )}
   </p>

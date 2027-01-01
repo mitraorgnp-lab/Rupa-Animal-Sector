@@ -115,7 +115,7 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
    setGpsProblem(true)
    setError(requiresLocationMatch
     ?geolocationErrorMessage(res.reason,lang)
-    :tr('GPS अनुमति वा स्थान उपलब्ध छैन। GPS बिना पनि सुरक्षित गर्न सक्नुहुन्छ।','Location unavailable. You can save without GPS.'))
+    :tr('जीपीएस अनुमति वा स्थान उपलब्ध छैन। जीपीएस बिना पनि सुरक्षित गर्न सक्नुहुन्छ।','Location unavailable. You can save without GPS.'))
    return null
   }
   setGpsProblem(false)
@@ -211,13 +211,13 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
       if(result.reason==='mock_location_detected'&&result.integrity){
        logSecurityAlert(linkedRequest,result.integrity,location)
        setError(tr(
-        `नक्कली GPS रोकियो (${result.integrity.flags.map(f=>integrityFlagLabel(f,'ne')).join(' · ')})। Developer Options बाट Mock Location बन्द गर्नुहोस्।`,
+        `नक्कली जीपीएस रोकियो (${result.integrity.flags.map(f=>integrityFlagLabel(f,'ne')).join(' · ')})। डेभलपर विकल्पबाट नक्कली स्थान बन्द गर्नुहोस्।`,
         `Mock / fake GPS blocked (${result.integrity.flags.map(f=>integrityFlagLabel(f,'en')).join(' · ')}). Disable mock locations in Android Developer Options.`
        ))
        return
       }
       if(result.reason==='android_app_required'){
-       setError(tr('प्रशासनले Android एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ।','Administration requires the Rupa Android App (OS-level mock check) to save completed calls.'))
+       setError(tr('प्रशासनले एन्ड्रोइड एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ।','Administration requires the Rupa Android App (OS-level mock check) to save completed calls.'))
        return
       }
       setError(tr('स्थान प्रमाणित हुन सकेन।','Location verification failed.'))
@@ -255,11 +255,11 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
       }
       if(result.reason==='mock_location_detected'&&result.integrity){
        logSecurityAlert(linkedRequest,result.integrity,location)
-       setError(tr('नक्कली GPS प्रयोग गर्दा समस्या विकल्प मान्य हुँदैन।','Mock GPS detected — problem override is blocked.'))
+       setError(tr('नक्कली जीपीएस प्रयोग गर्दा समस्या विकल्प मान्य हुँदैन।','Mock GPS detected — problem override is blocked.'))
        return
       }
       if(result.reason==='android_app_required'){
-       setError(tr('प्रशासनले Android एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ।','Administration requires the Rupa Android App to complete calls.'))
+       setError(tr('प्रशासनले एन्ड्रोइड एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ।','Administration requires the Rupa Android App to complete calls.'))
        return
       }
       setError(tr('सेवा सम्पन्न सुरक्षित गर्न सकिएन।','Could not save problem completion.'))
@@ -278,13 +278,13 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
      }
     }else{
      if(requireAndroidApp&&!isNativeAndroidSource(location?.integrity?.source)){
-      setError(tr('प्रशासनले Android एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ।','Administration requires the Rupa Android App (OS-level mock check) to complete calls.'))
+      setError(tr('प्रशासनले एन्ड्रोइड एपबाट मात्र कार्य सम्पन्न गर्न अनुमति दिएको छ।','Administration requires the Rupa Android App (OS-level mock check) to complete calls.'))
       return
      }
      if(location?.integrity?.riskLevel==='spoofed'){
       logSecurityAlert(linkedRequest,location.integrity,location)
       setError(tr(
-       `नक्कली GPS रोकियो (${location.integrity.flags.map(f=>integrityFlagLabel(f,'ne')).join(' · ')})।`,
+       `नक्कली जीपीएस रोकियो (${location.integrity.flags.map(f=>integrityFlagLabel(f,'ne')).join(' · ')})।`,
        `Mock / fake GPS blocked (${location.integrity.flags.map(f=>integrityFlagLabel(f,'en')).join(' · ')}).`
       ))
       return
@@ -296,7 +296,7 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
        `Location mismatch! You are ${formatDistance(dist,'en')} away from the applicant's house (max ${check.permittedRadiusMeters} m). If a problem occurred, enable the problem option below to still complete — administration will see your completion location.`
       )
       :tr(
-       'GPS स्थान लिन सकिएन। समस्या परेको भए तल कारण लेखेर सम्पन्न गर्न सक्नुहुन्छ।',
+       'जीपीएस स्थान लिन सकिएन। समस्या परेको भए तल कारण लेखेर सम्पन्न गर्न सक्नुहुन्छ।',
        'GPS location could not be captured. If a problem occurred, enable the problem option below to still complete.'
       ))
      return
@@ -445,14 +445,14 @@ export function ServiceWizard({existing,initialRequest,preset,onSaved}:{existing
    height={190}
   />
  </div>}
- {checkout?<p className="checkout-note"><MapPin size={20}/>{shared?tr('चेकआउट गर्दा स्थान, समय र शुद्धता प्रशासनलाई पठाइन्छ।','Checkout sends your location, time and accuracy to administration when synced.'):tr('चेकआउट गर्दा अहिलेको GPS स्थान, समय र शुद्धता यस ब्राउजरमा प्रशासनलाई देखिने गरी सुरक्षित हुन्छ।','Checkout records your current GPS location, time and accuracy for administration on this browser only.')}</p>
+ {checkout?<p className="checkout-note"><MapPin size={20}/>{shared?tr('चेकआउट गर्दा स्थान, समय र शुद्धता प्रशासनलाई पठाइन्छ।','Checkout sends your location, time and accuracy to administration when synced.'):tr('चेकआउट गर्दा अहिलेको जीपीएस स्थान, समय र शुद्धता यस ब्राउजरमा प्रशासनलाई देखिने गरी सुरक्षित हुन्छ।','Checkout records your current GPS location, time and accuracy for administration on this browser only.')}</p>
  :keepCheckout?<p className="checkout-note"><MapPin size={20}/>{tr('पहिलेको चेकआउट स्थान र समय कायम रहनेछ।','Original checkout location and time will be retained.')} {checkoutTime(existing!.checkedOutAt!,lang)}</p>:null}
- {!keepCheckout&&(!checkout||requiresLocationMatch)&&<><button type="button" className="secondary" disabled={locating||checkingOut} onClick={()=>void capture()}><MapPin size={20}/>{locating?tr('GPS लिइँदैछ…','Capturing GPS…'):tr('GPS लिनुहोस्','Capture GPS')}</button>{gps&&<small>{formatCoordinates(gps)}{gps.accuracy!==null?` · ±${Math.round(gps.accuracy)} m`:''}</small>}</>}
+ {!keepCheckout&&(!checkout||requiresLocationMatch)&&<><button type="button" className="secondary" disabled={locating||checkingOut} onClick={()=>void capture()}><MapPin size={20}/>{locating?tr('जीपीएस लिइँदैछ…','Capturing GPS…'):tr('जीपीएस लिनुहोस्','Capture GPS')}</button>{gps&&<small>{formatCoordinates(gps)}{gps.accuracy!==null?` · ±${Math.round(gps.accuracy)} ${tr('मि.','m')}`:''}</small>}</>}
  {!shared&&!keepCheckout&&<button type="button" disabled={checkingOut} className="secondary" onClick={tracker.sharing?tracker.stop:tracker.start}>{tracker.sharing?tr('स्थान साझा गर्न रोक्नुहोस्','Stop sharing location'):tr('भ्रमणको स्थान साझा गर्नुहोस्','Share visit location')}</button>}
  <div className="completion-photo-box">
   <div className="completion-photo-head">
    <strong><Camera size={15}/> {feedback==='completed'?tr('प्रमाण तस्बिर (अनिवार्य)','Proof photo (required)'):tr('प्रमाण तस्बिर (ऐच्छिक)','Proof photo (optional)')}</strong>
-   {photo&&photo.startsWith('data:image/')&&<span className="photo-size-pill">{formatPhotoSizeKb(estimateDataUrlBytes(photo))} · WebP</span>}
+   {photo&&photo.startsWith('data:image/')&&<span className="photo-size-pill">{formatPhotoSizeKb(estimateDataUrlBytes(photo),lang)} · {tr('वेबपी','WebP')}</span>}
   </div>
   <p className="completion-photo-hint">
    {tr(

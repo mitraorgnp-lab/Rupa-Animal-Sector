@@ -13,6 +13,7 @@ import {clearSessionShownNotices} from './lib/notices'
 import {isPendingAdminApproval} from './lib/technicianRequests'
 import {collectTechnicianLogs,isWithinTechnicianLogRetention} from './lib/technicianRetention'
 import {createWorkspaceProfile,type WorkspaceRole} from './lib/workspaceProfiles'
+import {roleDisplayLabel} from './data/records'
 import {TechnicianWardAlerts} from './ui/TechnicianWardAlerts'
 import {InstallAppButton} from './ui/InstallAppButton'
 import {NoticeBroadcastBanner} from './ui/NoticeBroadcastBanner'
@@ -21,6 +22,9 @@ import {AnimatePresence,MotionConfig,motion} from 'motion/react'
 type FieldPage='home'|'logs'|'register'|'profile'
 type AdminPage='overview'|'probable'|'technicians'|'queue'|'users'|'reports'|'notices'
 const SupabaseAccessGate=lazy(()=>import('./ui/SupabaseAccessGate').then(module=>({default:module.SupabaseAccessGate})))
+function savedLang():'ne'|'en'{
+ try{return localStorage.getItem('rupa-language')==='ne'?'ne':'en'}catch{return 'en'}
+}
 const FieldScreen=lazy(()=>import('./ui/FieldScreen').then(m=>({default:m.FieldScreen})))
 const AdminScreen=lazy(()=>import('./ui/AdminScreen').then(m=>({default:m.AdminScreen})))
 const FarmerScreen=lazy(()=>import('./ui/FarmerScreen').then(m=>({default:m.FarmerScreen})))
@@ -100,9 +104,9 @@ function Shell(){
   }
  },[directDemoRoute,expectedRole,profile?.role,setActiveUserId,setState,state.farmers,state.users])
  const workspaceOpened=(()=>{try{return Boolean(localStorage.getItem('rupa-workspace-opened')||sessionStorage.getItem('rupa-workspace-opened'))}catch{return Boolean(sessionStorage.getItem('rupa-workspace-opened'))}})()
- if(!shared&&(path==='/start'||(profile?.role!==expectedRole&&!directDemoRoute)||(path==='/'&&!workspaceOpened)))return <Suspense fallback={<main className="workspace-start" role="status">Loading workspace… / कार्यक्षेत्र खुल्दैछ…</main>}><WorkspaceStart onOpen={openWorkspace}/></Suspense>
- if(directDemoRoute&&profile?.role!==expectedRole)return <main className="workspace-start" role="status">Opening {expectedRole} workspace…</main>
  const tr=(ne:string,en:string)=>lang==='ne'?ne:en
+ if(!shared&&(path==='/start'||(profile?.role!==expectedRole&&!directDemoRoute)||(path==='/'&&!workspaceOpened)))return <Suspense fallback={<main className="workspace-start" role="status">{tr('कार्यक्षेत्र खुल्दैछ…','Loading workspace…')}</main>}><WorkspaceStart onOpen={openWorkspace}/></Suspense>
+ if(directDemoRoute&&profile?.role!==expectedRole)return <main className="workspace-start" role="status">{tr(`${roleDisplayLabel(expectedRole,'ne')} कार्यक्षेत्र खुल्दैछ…`,`Opening ${expectedRole} workspace…`)}</main>
  const roleLabel=admin?tr('प्रशासन','Admin'):farmer?tr('किसान','Farmer'):tr('प्राविधिक','Technician')
  const wardScope=admin?tr('वडा १–७','Wards 1–7'):profile?.wards?.length?`${tr('वडा','Ward')} ${profile.wards.join(', ')}`:''
  return <div className={'app '+(admin?'admin-app':'field-app')}>
@@ -149,4 +153,4 @@ function Shell(){
  </div>
 }
 function Notice(){const {notice}=useApp();return notice?<div className="toast" role="status">{notice}</div>:null}
-export default function App(){return <ErrorBoundary><MotionConfig reducedMotion="user">{!localDemo?<Suspense fallback={<main className="workspace-start" role="status">Loading secure sign-in… / सुरक्षित लगइन खुल्दैछ…</main>}><SupabaseAccessGate><Shell/></SupabaseAccessGate></Suspense>:<StoreProvider><Shell/></StoreProvider>}</MotionConfig></ErrorBoundary>}
+export default function App(){return <ErrorBoundary><MotionConfig reducedMotion="user">{!localDemo?<Suspense fallback={<main className="workspace-start" role="status">{savedLang()==='ne'?'सुरक्षित लगइन खुल्दैछ…':'Loading secure sign-in…'}</main>}><SupabaseAccessGate><Shell/></SupabaseAccessGate></Suspense>:<StoreProvider><Shell/></StoreProvider>}</MotionConfig></ErrorBoundary>}

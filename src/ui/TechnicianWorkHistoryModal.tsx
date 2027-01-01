@@ -1,6 +1,6 @@
 import {useMemo,useState} from 'react'
 import {CalendarDays,Camera,ClipboardList,MapPin,PhoneCall,Search,ShieldCheck,TriangleAlert,UserCheck} from 'lucide-react'
-import {serviceTypes,wardLabel,type Log,type ServiceType,type User} from '../data/records'
+import {historicalOutcomeLabel,serviceTypes,wardLabel,type Log,type ServiceType,type User} from '../data/records'
 import {formatBilingualDate,toNepaliDigits} from '../lib/nepaliDates'
 import {calculateSingleTechnicianBalance} from '../lib/payments'
 import {buildTelHref} from '../lib/technicianRequests'
@@ -114,11 +114,11 @@ export function TechnicianWorkHistoryModal({
      </div>
      <div>
       <small>{tr('जम्मा कमाई','Total earned')}</small>
-      <strong>रु. {balance.totalEarnedNpr.toFixed(2)}</strong>
+      <strong>{tr('रु.','NPR')} {balance.totalEarnedNpr.toFixed(2)}</strong>
      </div>
      <div>
       <small>{tr('बाँकी भुक्तानी','Payment remaining')}</small>
-      <strong>रु. {balance.remainingNpr.toFixed(2)}</strong>
+      <strong>{tr('रु.','NPR')} {balance.remainingNpr.toFixed(2)}</strong>
      </div>
     </div>
    </div>
@@ -174,7 +174,7 @@ export function TechnicianWorkHistoryModal({
       ...(log.dose?[[tr('मात्रा','Dose'),log.dose] as [string,string]]:[]),
       ...(log.bull?[[tr('बहर / सिमेन','Bull / semen'),log.bull] as [string,string]]:[]),
       ...(log.breed&&log.species!=='other'?[[tr('जात','Breed'),log.breed] as [string,string]]:[]),
-      ...(log.historical?.outcome?[[tr('नतिजा','Outcome'),log.historical.outcome] as [string,string]]:[]),
+      ...(log.historical?.outcome?[[tr('नतिजा','Outcome'),historicalOutcomeLabel(log.historical.outcome,lang)] as [string,string]]:[]),
       ...(log.nonReturnCheckDate?[[tr('२१ दिन जाँच','21-day check'),formatBilingualDate(log.nonReturnCheckDate,lang)] as [string,string]]:[]),
       ...(log.expectedCalvingDate?[[tr('सम्भावित ब्याउने मिति','Est. calving'),formatBilingualDate(log.expectedCalvingDate,lang)] as [string,string]]:[])
      ]
@@ -194,9 +194,9 @@ export function TechnicianWorkHistoryModal({
         ?(log.locationVerification.verified
           ?<small className="os-badge os-native"><ShieldCheck size={12}/>{tr('प्रमाणित','Verified')}</small>
           :<small className="flagged-pill"><TriangleAlert size={12}/>{tr('स्थान फरक','Flagged')}</small>)
-        :(!log.historical&&log.lat!==null&&log.lng!==null?<small className="os-badge os-web"><MapPin size={12}/>GPS</small>:null)}
+        :(!log.historical&&log.lat!==null&&log.lng!==null?<small className="os-badge os-web"><MapPin size={12}/>{tr('जीपीएस','GPS')}</small>:null)}
       </div>
-      {log.status==='approved'&&!log.historical&&typeof log.rate==='number'&&Number.isFinite(log.rate)&&<span className="log-earning-badge">{tr('कमाई','Earning')}: रु. {log.rate.toFixed(2)}</span>}
+      {log.status==='approved'&&!log.historical&&typeof log.rate==='number'&&Number.isFinite(log.rate)&&<span className="log-earning-badge">{tr('कमाई','Earning')}: {tr('रु.','NPR')} {log.rate.toFixed(2)}</span>}
       {detailPairs.length>0&&<dl className="history-detail-grid">
        {detailPairs.map(([label,value])=><div key={label}>
         <dt>{label}</dt>

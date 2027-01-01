@@ -36,8 +36,8 @@ export function ServiceAnalytics(){
     <p className="chart-caption">{formatBilingualDate(from,lang)} — {formatBilingualDate(to,lang)}</p>
    </div>
    <div className="inline-actions">
-    <button type="button" className="secondary compact" onClick={exportWardCsv}><FileSpreadsheet size={16}/>{tr('वडा CSV','Ward CSV')}</button>
-    <button type="button" className="secondary compact" onClick={exportTechCsv}><FileSpreadsheet size={16}/>{tr('प्राविधिक CSV','Technician CSV')}</button>
+    <button type="button" className="secondary compact" onClick={exportWardCsv}><FileSpreadsheet size={16}/>{tr('वडा सीएसभी','Ward CSV')}</button>
+    <button type="button" className="secondary compact" onClick={exportTechCsv}><FileSpreadsheet size={16}/>{tr('प्राविधिक सीएसभी','Technician CSV')}</button>
     <button type="button" className="secondary compact" onClick={()=>window.print()}><Printer size={16}/>{t('print')}</button>
    </div>
   </div>
@@ -61,8 +61,8 @@ export function ServiceAnalytics(){
     [tr('जम्मा सेवा','Total services'),report.totalServices],
     [tr('फरक किसान','Distinct farmers'),report.distinctFarmers],
     [tr('स्वीकृत अंश','Approved share'),percent(report.approvedServices,report.totalServices)],
-    [tr('GPS उपलब्ध','GPS coverage'),percent(report.gpsRecorded,report.totalServices)],
-    [tr('स्वीकृत भत्ता','Approved allowance'),'रु. '+report.approvedNpr.toFixed(2)]
+    [tr('जीपीएस उपलब्ध','GPS coverage'),percent(report.gpsRecorded,report.totalServices)],
+    [tr('स्वीकृत भत्ता','Approved allowance'),`${tr('रु.','NPR')} ${report.approvedNpr.toFixed(2)}`]
    ].map(([label,val])=><article className="kpi" key={String(label)}><small>{label}</small><strong>{val}</strong></article>)}
   </div>
  </section>

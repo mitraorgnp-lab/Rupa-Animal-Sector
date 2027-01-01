@@ -33,6 +33,7 @@ export default defineConfig({
   plugins: [publicKeysOnly,localLogin,react(), VitePWA({
     registerType: 'autoUpdate',
     manifestFilename: 'manifest.json',
+    includeAssets: ['rupa-logo.png'],
     manifest: {
       id: '/',
       name: 'Rupa Livestock Services',
@@ -42,6 +43,7 @@ export default defineConfig({
       background_color: '#f4f6f5',
       display: 'standalone',
       display_override: ['window-controls-overlay', 'standalone'],
+      prefer_related_applications: false,
       start_url: '/',
       scope: '/',
       icons: [
@@ -58,9 +60,12 @@ export default defineConfig({
     workbox: {
       importScripts: ['/sw-notifications.js'],
       navigateFallbackDenylist:[/^\/api\//],
-      globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'],
-      globIgnores: ['**/LandscapeScene-*.js'],
-      runtimeCaching: [{urlPattern: /\/assets\/LandscapeScene-.*\.js$/, handler:'CacheFirst', options:{cacheName:'rupa-3d-scene'}}]
+      globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+      globIgnores: ['**/LandscapeScene-*.js', '**/xlsx-*.js', '**/MapPreviewLeaflet-*.js'],
+      runtimeCaching: [
+        {urlPattern: /\/assets\/(?:LandscapeScene|xlsx|MapPreviewLeaflet)-.*\.js$/, handler:'CacheFirst', options:{cacheName:'rupa-lazy-chunks'}},
+        {urlPattern: /\.(?:png|jpg|jpeg|webp|svg)$/, handler:'StaleWhileRevalidate', options:{cacheName:'rupa-media'}}
+      ]
     }
   })]
 })

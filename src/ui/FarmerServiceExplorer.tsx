@@ -129,8 +129,8 @@ export function FarmerServiceExplorer({farmerId}:{farmerId:string}){
    </div>
   </div>
   <div className="farmer-tree-progress">
-   <span className={animal?'done':''}>1. {animal?`${chosenAnimalLabel} ✓`:tr('पशु','Animal')}</span>
-   <span className={service?'done':''}>2. {service?`${t(service)} ✓`:tr('सेवा','Service')}</span>
+   <span className={animal?'done':''}>{tr('१.','1.')} {animal?`${chosenAnimalLabel} ✓`:tr('पशु','Animal')}</span>
+   <span className={service?'done':''}>{tr('२.','2.')} {service?`${t(service)} ✓`:tr('सेवा','Service')}</span>
   </div>
   <section className="farmer-tree-panel">
    <h3>{tr('कुन पशुको लागि सेवा चाहिएको हो?','Which animal needs service?')}</h3>

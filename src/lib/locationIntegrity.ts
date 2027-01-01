@@ -180,19 +180,19 @@ export function isNativeAndroidSource(source:LocationSource|undefined):boolean{
 
 export function integrityFlagLabel(flag:IntegrityFlag,lang:'ne'|'en'):string{
  const labels:Record<IntegrityFlag,[string,string]>={
-  mock_location_os:['Android OS नक्कली स्थान (Mock GPS) फेला पर्‍यो','Android OS mock location detected'],
-  mock_app_enabled:['नक्कली GPS एप सक्रिय छ','Mock location app enabled in Developer Options'],
-  play_integrity_failed:['Play Integrity जाँच असफल','Play Integrity check failed'],
-  device_rooted:['रूट गरिएको उपकरण (Rooted device)','Rooted / tampered device detected'],
+  mock_location_os:['एन्ड्रोइड प्रणाली नक्कली जीपीएस स्थान फेला पर्‍यो','Android OS mock location detected'],
+  mock_app_enabled:['नक्कली जीपीएस एप सक्रिय छ','Mock location app enabled in Developer Options'],
+  play_integrity_failed:['प्ले इन्टेग्रिटी जाँच असफल','Play Integrity check failed'],
+  device_rooted:['रूट गरिएको उपकरण','Rooted / tampered device detected'],
   impossible_travel:['असम्भव यात्रा गति (स्थान जम्प)','Impossible travel speed between visits'],
-  synthetic_accuracy:['अस्वाभाविक GPS सटीकता (० मि.)','Synthetic GPS accuracy (0 m)'],
-  web_fallback_unverified_os:['वेब ब्राउजर GPS (OS जाँच उपलब्ध छैन)','Web browser GPS (no OS mock check)']
+  synthetic_accuracy:['अस्वाभाविक जीपीएस सटीकता (० मि.)','Synthetic GPS accuracy (0 m)'],
+  web_fallback_unverified_os:['वेब ब्राउजर जीपीएस (प्रणाली जाँच उपलब्ध छैन)','Web browser GPS (no OS mock check)']
  }
  return labels[flag][lang==='ne'?0:1]
 }
 
 export function locationSourceLabel(source:LocationSource|undefined,lang:'ne'|'en'):string{
- if(source==='android_capacitor')return lang==='ne'?'Android एप (Capacitor OS जाँच)':'Android App (Capacitor OS check)'
- if(source==='android_webview')return lang==='ne'?'Android एप (WebView OS जाँच)':'Android App (WebView OS check)'
+ if(source==='android_capacitor')return lang==='ne'?'एन्ड्रोइड एप (क्यापासिटर प्रणाली जाँच)':'Android App (Capacitor OS check)'
+ if(source==='android_webview')return lang==='ne'?'एन्ड्रोइड एप (वेबभ्यू प्रणाली जाँच)':'Android App (WebView OS check)'
  return lang==='ne'?'वेब ब्राउजर':'Web browser'
 }

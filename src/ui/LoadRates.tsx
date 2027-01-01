@@ -21,8 +21,8 @@ export function LoadRates(){
    if(!Object.keys(rates).length){notify(lang==='ne'?'लागू हुने दर भेटिएन।':'No applicable general rates found.');return}
    setState(s=>({...s,rates:{...s.rates,...rates}}))
    notify(lang==='ne'?'दरहरू स्थानीय रूपमा ल्याइयो।':'Rates loaded into this local workspace.')
-  }catch{notify(lang==='ne'?'Supabase बाट दर ल्याउन सकिएन।':'Could not load Supabase rates.')}
+  }catch{notify(lang==='ne'?'सुपाबेसबाट दर ल्याउन सकिएन।':'Could not load Supabase rates.')}
   finally{setBusy(false)}
  }
- return <button className="secondary" disabled={busy} onClick={()=>void load()}><Download size={18}/>{lang==='ne'?'Supabase बाट दर ल्याउनुहोस्':'Load rates from Supabase'}</button>
+ return <button className="secondary" disabled={busy} onClick={()=>void load()}><Download size={18}/>{lang==='ne'?'सुपाबेसबाट दर ल्याउनुहोस्':'Load rates from Supabase'}</button>
 }

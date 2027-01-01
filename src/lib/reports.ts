@@ -150,7 +150,7 @@ function escapeCsv(value:string|number):string{
 
 export function buildWardReportCsv(report:MunicipalReport,lang:'ne'|'en'):string[]{
  const header=lang==='ne'
-  ?['वडा','जम्मा सेवा','फरक किसान','स्वीकृत','बाँकी','अस्वीकृत','GPS उपलब्ध','स्वीकृत भत्ता (रु.)']
+  ?['वडा','जम्मा सेवा','फरक किसान','स्वीकृत','बाँकी','अस्वीकृत','जीपीएस उपलब्ध','स्वीकृत भत्ता (रु.)']
   :['Ward','Total services','Distinct farmers','Approved','Pending','Rejected','GPS recorded','Approved allowance (NPR)']
  return [
   header.map(escapeCsv).join(','),
@@ -166,7 +166,7 @@ export function buildTechnicianReportCsv(
  nameOf:(u:User)=>string
 ):string[]{
  const header=lang==='ne'
-  ?['प्राविधिक','जम्मा सेवा','स्वीकृत','बाँकी','अस्वीकृत','GPS उपलब्ध','सम्पन्न अनुरोध','स्थान फरक','स्वीकृत भत्ता (रु.)']
+  ?['प्राविधिक','जम्मा सेवा','स्वीकृत','बाँकी','अस्वीकृत','जीपीएस उपलब्ध','सम्पन्न अनुरोध','स्थान फरक','स्वीकृत भत्ता (रु.)']
   :['Technician','Total services','Approved','Pending','Rejected','GPS recorded','Calls completed','Flagged calls','Approved allowance (NPR)']
  return [
   header.map(escapeCsv).join(','),

@@ -16,13 +16,15 @@ export interface MapPreviewProps {
  distanceLabel?:string
  noSecondaryNote?:string
  height?:number
+ lang?:'ne'|'en'
 }
 
 const MapPreviewLeaflet=lazy(()=>import('./MapPreviewLeaflet'))
 
 export function MapPreview(props:MapPreviewProps){
  const height=props.height??250
- return <Suspense fallback={<div className="map-loading-box" style={{height}} role="status">Loading map… / नक्सा खुल्दैछ…</div>}>
-  <MapPreviewLeaflet {...props}/>
+ const resolvedLang=props.lang??(typeof document!=='undefined'&&document.documentElement.lang==='ne'?'ne':'en')
+ return <Suspense fallback={<div className="map-loading-box" style={{height}} role="status">{resolvedLang==='ne'?'नक्सा खुल्दैछ…':'Loading map…'}</div>}>
+  <MapPreviewLeaflet {...props} lang={resolvedLang}/>
  </Suspense>
 }

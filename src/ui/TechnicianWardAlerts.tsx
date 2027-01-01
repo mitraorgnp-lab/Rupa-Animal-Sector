@@ -183,7 +183,7 @@ export function TechnicianWardAlerts({
    <BellOff size={16}/>
    <span>
     {tr(
-     'फोन सूचना ब्लक छ — ब्राउजर सेटिङमा Notifications Allow गर्नुहोस्। एप खुला हुँदा लामो बिप ध्वनि बज्नेछ।',
+     'फोन सूचना ब्लक छ — ब्राउजर सेटिङमा सूचना अनुमति दिनुहोस्। एप खुला हुँदा लामो बिप ध्वनि बज्नेछ।',
      'Phone notifications are blocked — allow Notifications in browser site settings. In-app long beep still rings while open.'
     )}
    </span>

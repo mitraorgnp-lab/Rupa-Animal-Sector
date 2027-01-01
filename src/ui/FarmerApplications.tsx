@@ -211,7 +211,7 @@ export function FarmerApplications({
   {errorKind==='missing_migration'?<p className="workspace-error" role="alert">
    {tr(
     'Database update required: run supabase/farmer-ward-approval.sql in Supabase SQL Editor so ward farmer registration requests appear here.',
-    'डाटाबेस अद्यावधिक आवश्यक: वडा किसान दर्ता स्वीकृतिका लागि Supabase SQL Editor मा supabase/farmer-ward-approval.sql चलाउनुहोस्।'
+    'डाटाबेस अद्यावधिक आवश्यक: वडा किसान दर्ता स्वीकृतिका लागि डाटाबेस सेटअप चलाउनुहोस्।'
    )}
   </p>:errorKind?<p className="workspace-error" role="alert">
    {tr('Could not load farmer registration requests. Please retry.','किसान दर्ता अनुरोध लोड हुन सकेन। फेरि प्रयास गर्नुहोस्।')}

@@ -11,11 +11,11 @@ export function ConnectionCheck(){
    const {checkProjectConnection}=await import('../lib/supabaseClient')
    const result=await checkProjectConnection()
    const messages=lang==='ne'
-    ? {unconfigured:'Supाबेस परियोजना सेट गरिएको छैन।',reachable:'Supabase तालिका उपलब्ध छ।',unavailable:'Supabase तालिका उपलब्ध छैन।'}
+    ? {unconfigured:'सुपाबेस परियोजना सेट गरिएको छैन।',reachable:'सुपाबेस तालिका उपलब्ध छ।',unavailable:'सुपाबेस तालिका उपलब्ध छैन।'}
     : {unconfigured:'Supabase project is not configured.',reachable:'Supabase table is reachable.',unavailable:'Supabase table is unavailable.'}
    notify(messages[result])
   }catch{notify(lang==='ne'?'जाँच हुन सकेन।':'Connection check failed.')}
   finally{setBusy(false)}
  }
- return <button className="secondary" disabled={busy} onClick={()=>void check()}><Database size={18}/>{lang==='ne'?'Supabase जडान जाँच्नुहोस्':'Check Supabase connection'}</button>
+ return <button className="secondary" disabled={busy} onClick={()=>void check()}><Database size={18}/>{lang==='ne'?'सुपाबेस जडान जाँच्नुहोस्':'Check Supabase connection'}</button>
 }

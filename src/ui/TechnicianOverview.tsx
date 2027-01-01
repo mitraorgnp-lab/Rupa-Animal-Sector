@@ -123,7 +123,7 @@ export function TechnicianOverview({
    key:'probable',
    tone:'warn',
    icon:<BellRing size={14}/>,
-   text:tr(`${stats.probable.inWindowCount} सम्भावित AI जाँच`,`${stats.probable.inWindowCount} probable AI check${stats.probable.inWindowCount>1?'s':''}`),
+   text:tr(`${stats.probable.inWindowCount} सम्भावित एआई जाँच`,`${stats.probable.inWindowCount} probable AI check${stats.probable.inWindowCount>1?'s':''}`),
    onClick:()=>scrollTo('probable-history')
   },
   rejectedTotal>0&&{

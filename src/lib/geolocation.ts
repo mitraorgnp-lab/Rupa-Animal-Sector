@@ -148,9 +148,9 @@ export async function captureCurrentLocation():Promise<GeolocationResult>{
 
 export function geolocationErrorMessage(reason:GeolocationFailure,lang:'ne'|'en'):string{
  const ne=lang==='ne'
- if(reason==='unsupported')return ne?'यस उपकरणमा GPS उपलब्ध छैन।':'GPS is not available on this device.'
- if(reason==='permission_denied')return ne?'स्थान (GPS) अनुमति अस्वीकृत भयो। कृपया एप वा ब्राउजरमा स्थान अनुमति दिनुहोस्।':'Location permission was denied. Please allow GPS access in the app or browser.'
- if(reason==='timeout')return ne?'GPS स्थान लिन समय सकियो। खुला ठाउँमा बसेर पुनः प्रयास गर्नुहोस्।':'GPS location timed out. Move to an open area and try again.'
- if(reason==='native_bridge_error')return ne?'Android स्थान सेवामा त्रुटि आयो। कृपया GPS चालु गरी पुनः प्रयास गर्नुहोस्।':'Android location bridge error. Turn on GPS and try again.'
- return ne?'अहिले GPS स्थान उपलब्ध छैन। कृपया स्थान सेवा चालु गरी पुनः प्रयास गर्नुहोस्।':'Current GPS location is unavailable. Turn on location services and try again.'
+ if(reason==='unsupported')return ne?'यस उपकरणमा जीपीएस उपलब्ध छैन।':'GPS is not available on this device.'
+ if(reason==='permission_denied')return ne?'स्थान (जीपीएस) अनुमति अस्वीकृत भयो। कृपया एप वा ब्राउजरमा स्थान अनुमति दिनुहोस्।':'Location permission was denied. Please allow GPS access in the app or browser.'
+ if(reason==='timeout')return ne?'जीपीएस स्थान लिन समय सकियो। खुला ठाउँमा बसेर पुनः प्रयास गर्नुहोस्।':'GPS location timed out. Move to an open area and try again.'
+ if(reason==='native_bridge_error')return ne?'एन्ड्रोइड स्थान सेवामा त्रुटि आयो। कृपया जीपीएस चालु गरी पुनः प्रयास गर्नुहोस्।':'Android location bridge error. Turn on GPS and try again.'
+ return ne?'अहिले जीपीएस स्थान उपलब्ध छैन। कृपया स्थान सेवा चालु गरी पुनः प्रयास गर्नुहोस्।':'Current GPS location is unavailable. Turn on location services and try again.'
 }

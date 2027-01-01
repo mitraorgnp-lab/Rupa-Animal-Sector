@@ -64,7 +64,7 @@ export function SharedCheckoutForm({client,lang,wards,userId}:Props&{wards:numbe
    {serviceTypes.map(k=><option key={k} value={k}>{t[k]}</option>)}
   </select></label>
   <p className="checkout-note"><MapPin size={20}/>{ne?
-   'चेकआउट गर्दा तपाईंको नाम, सेवा, वडा, हालको GPS स्थान, शुद्धता र समय प्रशासनलाई पठाइन्छ।':
+   'चेकआउट गर्दा तपाईंको नाम, सेवा, वडा, हालको जीपीएस स्थान, शुद्धता र समय प्रशासनलाई पठाइन्छ।':
    'Checkout shares your name, service, ward, current GPS location, accuracy and time with administration.'}</p>
   {!wards.length&&<p role="alert">{ne?'प्रशासनसँग वडा तोक्न अनुरोध गर्नुहोस्।':'Ask administration to assign your wards.'}</p>}
   {error&&<p className="workspace-error" role="alert">{error}</p>}

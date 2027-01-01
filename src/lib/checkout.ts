@@ -38,7 +38,7 @@ export async function captureCheckout(gps:Geolocation|undefined):Promise<Checkou
 
 export function checkoutError(lang:'ne'|'en'){
  return lang==='ne'
-  ?'स्थान प्राप्त भएन। चेकआउट भएको छैन। GPS र ब्राउजरको स्थान अनुमति खोलेर फेरि प्रयास गर्नुहोस्।'
+  ?'स्थान प्राप्त भएन। चेकआउट भएको छैन। जीपीएस र ब्राउजरको स्थान अनुमति खोलेर फेरि प्रयास गर्नुहोस्।'
   :'Checkout needs your current location. Enable GPS and allow location in your browser, then try again.'
 }
 

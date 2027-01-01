@@ -227,7 +227,7 @@ export function FarmerScreen({
     })
     if(error){
      notify(tr(
-      'पशु हटाउन सकिएन। कृपया इन्टरनेट वा Supabase अपडेट जाँच्नुहोस्।',
+      'पशु हटाउन सकिएन। कृपया इन्टरनेट वा सुपाबेस अपडेट जाँच्नुहोस्।',
       'Could not remove animal. Check connection or make sure the latest Supabase SQL is applied.'
      ))
      return
@@ -273,7 +273,7 @@ export function FarmerScreen({
    ...(farmer.animalDetails||[]).map(a=>normalizeAnimalTagInput(a.tag).toLowerCase())
   ].filter(Boolean))
   if(cleanTag&&existingTags.has(cleanTag.toLowerCase())){
-   return {ok:false,error:tr('यो पशु ID पहिले नै दर्ता भइसकेको छ। अर्को ID लेख्नुहोस् वा खाली छाड्नुहोस्।','This animal ID already exists. Enter another ID or leave blank for Auto ID.')}
+   return {ok:false,error:tr('यो पशु आईडी पहिले नै दर्ता भइसकेको छ। अर्को आईडी लेख्नुहोस् वा खाली छाड्नुहोस्।','This animal ID already exists. Enter another ID or leave blank for Auto ID.')}
   }
   const custom=opts.species==='other'?normalizeCustomAnimalName(opts.customName):''
   setAddingAnimalBusy(true)
@@ -290,14 +290,14 @@ export function FarmerScreen({
     if(error){
      const msg=String(error.message||'')
      if(/already exists|duplicate|23505/i.test(msg+String(error.code||''))){
-      return {ok:false,error:tr('यो पशु ID पहिले नै प्रयोग भइसकेको छ। अर्को ID लेख्नुहोस् वा खाली छाड्नुहोस्।','This animal ID already exists. Enter another ID or leave blank for Auto ID.')}
+      return {ok:false,error:tr('यो पशु आईडी पहिले नै प्रयोग भइसकेको छ। अर्को आईडी लेख्नुहोस् वा खाली छाड्नुहोस्।','This animal ID already exists. Enter another ID or leave blank for Auto ID.')}
      }
-     return {ok:false,error:tr('पशु थप्न सकिएन। कृपया इन्टरनेट वा Supabase अपडेट जाँच्नुहोस्।','Could not add animal. Check connection or make sure the latest Supabase SQL is applied.')}
+     return {ok:false,error:tr('पशु थप्न सकिएन। कृपया इन्टरनेट वा सुपाबेस अपडेट जाँच्नुहोस्।','Could not add animal. Check connection or make sure the latest Supabase SQL is applied.')}
     }
     lastSyncedCountsKeyRef.current=JSON.stringify(opts.nextCounts)
     setCounts(opts.nextCounts)
     await shared.refresh()
-    return {ok:true,tagLabel:cleanTag||tr('स्वतः ID','Auto ID')}
+    return {ok:true,tagLabel:cleanTag||tr('स्वतः आईडी','Auto ID')}
    }
    const localRes=addRegisteredAnimalToFarmer(farmer,{
     species:opts.species,
@@ -306,7 +306,7 @@ export function FarmerScreen({
     nextLivestockCounts:opts.nextCounts
    })
    if(!localRes.ok){
-    return {ok:false,error:tr('यो पशु ID पहिले नै दर्ता भइसकेको छ।','This animal ID already exists.')}
+    return {ok:false,error:tr('यो पशु आईडी पहिले नै दर्ता भइसकेको छ।','This animal ID already exists.')}
    }
    setState(prev=>({
     ...prev,
@@ -518,7 +518,7 @@ export function FarmerScreen({
        />
       </label>
       <label htmlFor="add-other-animal-tag">
-       {tr('पशु ID / ट्याग नं. (ऐच्छिक — खाली राखे स्वतः ID बन्छ)','Animal ID / Ear tag (optional — leave blank for Auto ID)')}
+       {tr('पशु आईडी / ट्याग नं. (ऐच्छिक — खाली राखे स्वतः आईडी बन्छ)','Animal ID / Ear tag (optional — leave blank for Auto ID)')}
        <input
         id="add-other-animal-tag"
         maxLength={40}
@@ -526,7 +526,7 @@ export function FarmerScreen({
         value={newOtherCountTag}
         onChange={e=>{setNewOtherCountTag(e.target.value);setAddError('')}}
         onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void addOtherAnimalToCounts()}}}
-        placeholder={tr('जस्तै: D-01 (खाली राख्दा स्वतः बन्छ)','e.g. D-01 (blank = Auto ID)')}
+        placeholder={tr('जस्तै: कुकुर-०१ (खाली राख्दा स्वतः बन्छ)','e.g. D-01 (blank = Auto ID)')}
        />
       </label>
       {addError&&<p className="reason" role="alert">{addError}</p>}
@@ -536,7 +536,7 @@ export function FarmerScreen({
         className="primary compact"
         disabled={addingAnimalBusy||!normalizeCustomAnimalName(newOtherCountName)}
         onClick={()=>void addOtherAnimalToCounts()}
-       ><Plus size={16}/> {addingAnimalBusy?'…':(normalizeAnimalTagInput(newOtherCountTag)?tr('यो ID सहित थप्नुहोस्','Add with this ID'):tr('स्वतः ID सहित थप्नुहोस्','Add with Auto ID'))}</button>
+       ><Plus size={16}/> {addingAnimalBusy?'…':(normalizeAnimalTagInput(newOtherCountTag)?tr('यो आईडी सहित थप्नुहोस्','Add with this ID'):tr('स्वतः आईडी सहित थप्नुहोस्','Add with Auto ID'))}</button>
        <button
         type="button"
         className="secondary compact"
@@ -555,7 +555,7 @@ export function FarmerScreen({
    <section className="panel" id="farmer-animals">
     <div className="row-between">
      <h2><ClipboardList size={20}/> {tr('दर्ता भएका पशुहरू','Registered animals')}</h2>
-     <span className="range-pill">{animalList.length} {tr('पशु ID','animal IDs')}</span>
+     <span className="range-pill">{animalList.length} {tr('पशु आईडी','animal IDs')}</span>
     </div>
     {animalList.length?<div className="easy-choices farmer-animal-grid">{animalList.map(animal=>{
      const latest=logs.find(l=>l.animalTag===animal.tag)
@@ -578,19 +578,19 @@ export function FarmerScreen({
     <form className="farmer-custom-animal-box" style={{margin:0,border:0,padding:0,background:'transparent'}} onSubmit={confirmAddAnimalModal}>
      <p className="chart-caption">
       {tr(
-       'तपाईंसँग पशुको ID / ट्याग नं. छ भने लेख्नुहोस्। खाली राख्नुभयो भने प्रणालीले आफैँ अद्वितीय ID (RPA-…) बनाइदिन्छ।',
+       'तपाईंसँग पशुको आईडी / ट्याग नं. छ भने लेख्नुहोस्। खाली राख्नुभयो भने प्रणालीले आफैँ अद्वितीय आईडी (जस्तै आरपीए-…) बनाइदिन्छ।',
        'Enter an animal ID / ear tag if you have one. Leave it blank and the system will create an automatic ID (RPA-…) for you.'
       )}
      </p>
      <label>
-      {tr('पशु ID / ट्याग नं. (ऐच्छिक)','Animal ID / Ear tag (optional)')}
+      {tr('पशु आईडी / ट्याग नं. (ऐच्छिक)','Animal ID / Ear tag (optional)')}
       <input
        maxLength={40}
        autoFocus
        disabled={addingAnimalBusy}
        value={addTagInput}
        onChange={e=>{setAddTagInput(e.target.value);setAddError('')}}
-       placeholder={tr('जस्तै: C-101 — खाली राख्दा स्वतः बन्छ','e.g. C-101 — leave blank for Auto ID')}
+       placeholder={tr('जस्तै: गाई-१०१ — खाली राख्दा स्वतः बन्छ','e.g. C-101 — leave blank for Auto ID')}
       />
      </label>
      {addError&&<p className="reason" role="alert">{addError}</p>}
@@ -599,7 +599,7 @@ export function FarmerScreen({
        {tr('रद्द गर्नुहोस्','Cancel')}
       </button>
       <button type="submit" className="primary compact" disabled={addingAnimalBusy}>
-       <Plus size={16}/> {addingAnimalBusy?'…':(normalizeAnimalTagInput(addTagInput)?tr('यो ID सहित थप्नुहोस्','Add with this ID'):tr('स्वतः ID सहित थप्नुहोस्','Add with Auto ID'))}
+       <Plus size={16}/> {addingAnimalBusy?'…':(normalizeAnimalTagInput(addTagInput)?tr('यो आईडी सहित थप्नुहोस्','Add with this ID'):tr('स्वतः आईडी सहित थप्नुहोस्','Add with Auto ID'))}
       </button>
      </div>
     </form>
@@ -612,7 +612,7 @@ export function FarmerScreen({
     >
      <p className="chart-caption">
       {tr(
-       `${removePrompt.label} का लागि ${toNepaliDigits(String(matchingRegistered.length))} वटा स्थायी दर्ता भएको पशु ID छन्। संख्या घटाउन पहिले कुन दर्ता भएको पशु हटाउने छान्नुहोस् (पुराना सेवा अभिलेख सुरक्षित रहनेछन्)।`,
+       `${removePrompt.label} का लागि ${toNepaliDigits(String(matchingRegistered.length))} वटा स्थायी दर्ता भएको पशु आईडी छन्। संख्या घटाउन पहिले कुन दर्ता भएको पशु हटाउने छान्नुहोस् (पुराना सेवा अभिलेख सुरक्षित रहनेछन्)।`,
        `You have ${matchingRegistered.length} permanently registered ${removePrompt.label} record${matchingRegistered.length===1?'':'s'}. Choose which registered animal ID to remove so the count can decrease (past service history is preserved).`
       )}
      </p>
@@ -718,16 +718,16 @@ export function FarmerScreen({
     <h2>{displayName(farmer||user,lang)}</h2>
     <div className="farmer-identity-lock">
      <p><b>{tr('आधिकारिक नाम','Official name')}:</b> {displayName(farmer||user,lang)} <small>{tr('परिवर्तन गर्न मिल्दैन','Locked')}</small></p>
-     <p><b>{tr('किसान ID','Farmer ID')}:</b> {farmerId||'—'} <small>{tr('स्थायी पहिचान नम्बर','Permanent ID')}</small></p>
+     <p><b>{tr('किसान आईडी','Farmer ID')}:</b> {farmerId||'—'} <small>{tr('स्थायी पहिचान नम्बर','Permanent ID')}</small></p>
     </div>
     {!profileEditing?<div className="farmer-profile-details">
      <p>{t('ward')} · {farmer?wardLabel(farmer.ward,lang):'—'}{farmer?.tole?' · '+farmer.tole:''}</p>
      <p>{t('phone')} · {farmer?.phone||user?.phone||'—'}</p>
      <button type="button" className="primary" onClick={beginProfileEdit}><Edit3 size={17}/>{tr('प्रोफाइल सम्पादन गर्नुहोस्','Edit profile')}</button>
     </div>:<form className="farmer-profile-edit-form" onSubmit={saveFarmerProfile}>
-     <p className="chart-caption">{tr('आधिकारिक नाम र किसान ID परिवर्तन गर्न मिल्दैन। अन्य विवरण जुनसुकै बेला अद्यावधिक गर्न सक्नुहुन्छ।','Official name and Farmer ID cannot be changed. Other details can be updated at any time.')}</p>
+     <p className="chart-caption">{tr('आधिकारिक नाम र किसान आईडी परिवर्तन गर्न मिल्दैन। अन्य विवरण जुनसुकै बेला अद्यावधिक गर्न सक्नुहुन्छ।','Official name and Farmer ID cannot be changed. Other details can be updated at any time.')}</p>
      <label>{tr('आधिकारिक नाम (लक गरिएको)','Official name (locked)')}<input value={displayName(farmer||user,lang)} disabled readOnly/></label>
-     <label>{tr('किसान ID (लक गरिएको)','Farmer ID (locked)')}<input value={farmerId||''} disabled readOnly/></label>
+     <label>{tr('किसान आईडी (लक गरिएको)','Farmer ID (locked)')}<input value={farmerId||''} disabled readOnly/></label>
      <label>{tr('मोबाइल नम्बर','Mobile number')}<input type="tel" maxLength={20} value={profileDraft.phone} onChange={e=>setProfileDraft(v=>({...v,phone:e.target.value}))}/></label>
      <label>{tr('वडा नम्बर (१–७)','Ward number (1–7)')}<select required value={profileDraft.ward} onChange={e=>setProfileDraft(v=>({...v,ward:e.target.value}))}><option value="">{tr('वडा छान्नुहोस्','Choose ward')}</option>{[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{wardLabel(n,lang)}</option>)}</select></label>
      <label>{tr('टोल / गाउँ','Tole / village')}<input maxLength={120} value={profileDraft.tole} onChange={e=>setProfileDraft(v=>({...v,tole:e.target.value}))} placeholder={tr('आफ्नो टोल वा गाउँ लेख्नुहोस्','Enter your tole or village')}/></label>

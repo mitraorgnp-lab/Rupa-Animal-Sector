@@ -67,7 +67,7 @@ function useStoreValue(){
  const [lang,setLang]=useState<Language>(()=>localStorage.getItem('rupa-language')==='en'?'en':'ne')
  const [online,setOnline]=useState(navigator.onLine)
  const [notice,setNotice]=useState('')
- useEffect(()=>{try{localStorage.setItem('rupa-workspace-v3',JSON.stringify(state))}catch{setNotice('Local storage is full or unavailable. Recent changes are not saved. / स्थानीय भण्डारणमा सुरक्षित हुन सकेन।')}},[state])
+ useEffect(()=>{try{localStorage.setItem('rupa-workspace-v3',JSON.stringify(state))}catch{setNotice(lang==='ne'?'स्थानीय भण्डारण भरिएको वा उपलब्ध छैन। हालका परिवर्तन सुरक्षित भएनन्।':'Local storage is full or unavailable. Recent changes are not saved.')}},[state,lang])
  useEffect(()=>{
   const syncFromStorage=()=>{try{const raw=localStorage.getItem('rupa-workspace-v3');if(raw)setState(JSON.parse(raw))}catch{/* Ignore malformed local data. */}}
   const receive=(e:StorageEvent)=>{if(e.key==='rupa-workspace-v3'&&e.newValue)try{setState(JSON.parse(e.newValue))}catch{/* Ignore malformed local data. */}}
@@ -89,7 +89,7 @@ function useStoreValue(){
    document.removeEventListener('visibilitychange',onVisible)
   }
  },[])
- useEffect(()=>{localStorage.setItem('rupa-language',lang);document.documentElement.lang=lang},[lang])
+ useEffect(()=>{localStorage.setItem('rupa-language',lang);document.documentElement.lang=lang;document.title=lang==='ne'?'रूपा गाउँपालिका · पशु सेवा व्यवस्थापन':'Rupa Rural Municipality · Livestock Services'},[lang])
  useEffect(()=>{
   initPwaInstallCapture()
   const connection=()=>setOnline(navigator.onLine)

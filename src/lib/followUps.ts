@@ -76,17 +76,17 @@ export function upcomingFollowUps(
 }
 
 export const followUpKindLabels:Record<FollowUpKind,[string,string]>={
- service:['AI सेवा सम्पन्न','AI service'],
+ service:['एआई सेवा सम्पन्न','AI service'],
  heat_watch:['उल्टी निगरानी (१८ दिन)','Heat watch (Day 18)'],
  heat_check:['२१ दिन उल्टी जाँच','21-day heat check'],
- non_return:['५६ दिन गर्भ परीक्षण (PD)','56-day PD review'],
+ non_return:['५६ दिन गर्भ परीक्षण','56-day PD review'],
  calving_14:['ब्याउने तयारी (१४ दिन बाँकी)','Calving prep (14 days)'],
  calving_3:['ब्याउने नजिक (३ दिन बाँकी)','Calving imminent (3 days)']
 }
 
 export const followUpMessages:Record<FollowUpKind,[string,string]>={
- service:['AI सेवा सम्पन्न भयो। आगामी जाँचको तालिका हेर्नुहोस्।','AI service completed. View the follow-up schedule.'],
- heat_watch:['AI पछि १८–२४ दिनमा उल्टी (हिट) का लक्षण ध्यान दिनुहोस्।','Watch for signs of heat 18–24 days after AI.'],
+ service:['एआई सेवा सम्पन्न भयो। आगामी जाँचको तालिका हेर्नुहोस्।','AI service completed. View the follow-up schedule.'],
+ heat_watch:['एआई पछि १८–२४ दिनमा उल्टी (हिट) का लक्षण ध्यान दिनुहोस्।','Watch for signs of heat 18–24 days after AI.'],
  heat_check:['उल्टी देखियो वा देखिएन छान्नुहोस्।','Please report whether heat was observed.'],
  non_return:['उल्टी नफर्केको अभिलेख समीक्षा गर्नुहोस्। गर्भ पुष्टि गर्न प्राविधिकलाई सम्पर्क गर्नुहोस्।','Review the non-return record. Contact a technician to confirm pregnancy.'],
  calving_14:['अनुमानित ब्याउने मिति नजिक छ। तयारी गर्नुहोस्।','Prepare for the estimated calving date.'],

@@ -75,7 +75,7 @@ export function HeaderSyncControl(){
       const labels=Array.from(new Set(batch.commands.map(c=>changeLabel(c.kind,lang)))).join(' · ')
       return <article className="follow-up-card" key={batch.key??batch.operation}>
        <div className="row-between"><b>#{idx+1} · {labels}</b><small>{batch.offline?tr('अफलाइन','Offline'):tr('बाँकी','Queued')}</small></div>
-       <small>{batch.commands.length} {tr('परिवर्तन','change(s)')}{batch.queuedAt?` · ${new Date(batch.queuedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`:''}</small>
+       <small>{batch.commands.length} {tr('परिवर्तन','change(s)')}{batch.queuedAt?` · ${new Date(batch.queuedAt).toLocaleTimeString(lang==='ne'?'ne-NP':'en-GB',{hour:'2-digit',minute:'2-digit'})}`:''}</small>
       </article>
      })}
     </div>:<p>{tr('पठाउन बाँकी कुनै परिवर्तन छैन।','All changes are synced.')}</p>}
@@ -104,4 +104,4 @@ export function SyncBar(){
 }
 export function Heading({title,action}:{title:Word;action?:React.ReactNode}){const {t}=useApp();return <div className="page-heading"><div><span className="eyebrow">{t('brand')}</span><h1>{t(title)}</h1></div>{action}</div>}
 export function Empty(){const {t}=useApp();return <p className="empty">{t('noData')}</p>}
-export function LanguageSwitch(){const {lang,setLang}=useApp();return <div className="language-switch" aria-label="Language"><button className={lang==='ne'?'selected':''} onClick={()=>setLang('ne')}>ने</button><button className={lang==='en'?'selected':''} onClick={()=>setLang('en')}>EN</button></div>}
+export function LanguageSwitch(){const {lang,setLang}=useApp();return <div className="language-switch" aria-label={lang==='ne'?'भाषा':'Language'}><button className={lang==='ne'?'selected':''} onClick={()=>setLang('ne')}>ने</button><button className={lang==='en'?'selected':''} onClick={()=>setLang('en')}>EN</button></div>}

@@ -1,6 +1,11 @@
 interface BeforeInstallPromptEvent extends Event {
- prompt:()=>Promise<void>
+ prompt:()=>Promise<{outcome?:'accepted'|'dismissed'}|void>
  userChoice?:Promise<{outcome:'accepted'|'dismissed'}>
+}
+
+interface RupaInstallWindow extends Window {
+ __rupaBip?:BeforeInstallPromptEvent|null
+ __rupaInstalled?:boolean
 }
 
 interface RelatedApp {
@@ -20,6 +25,10 @@ function emit(){
  }
 }
 
+function getInstallWindow():RupaInstallWindow|null{
+ return typeof window==='undefined'?null:window as RupaInstallWindow
+}
+
 function matchesInstalledDisplayMode():boolean{
  if(typeof window==='undefined'||typeof window.matchMedia!=='function')return false
  return (
@@ -30,8 +39,20 @@ function matchesInstalledDisplayMode():boolean{
  )
 }
 
+function syncFromEarlyCapture():void{
+ const w=getInstallWindow()
+ if(!w)return
+ if(w.__rupaInstalled){
+  installed=true
+  deferredPrompt=null
+ }else if(!deferredPrompt&&w.__rupaBip){
+  deferredPrompt=w.__rupaBip
+ }
+}
+
 export function isStandaloneApp():boolean{
  if(typeof window==='undefined')return false
+ syncFromEarlyCapture()
  if(installed)return true
  const iosStandalone=Boolean((navigator as Navigator&{standalone?:boolean}).standalone)
  const androidTwa=typeof document!=='undefined'&&typeof document.referrer==='string'&&document.referrer.startsWith('android-app://')
@@ -47,31 +68,41 @@ async function checkInstalledRelatedApps():Promise<void>{
   if(Array.isArray(related)&&related.length>0&&!installed){
    installed=true
    deferredPrompt=null
+   const w=getInstallWindow()
+   if(w){w.__rupaBip=null;w.__rupaInstalled=true}
    emit()
   }
  }catch{/* ignore unsupported or cross-origin error */}
 }
 
 export function initPwaInstallCapture():void{
- if(typeof window==='undefined'||initialized)return
+ const w=getInstallWindow()
+ if(!w)return
+ syncFromEarlyCapture()
+ if(initialized)return
  initialized=true
- window.addEventListener('beforeinstallprompt',event=>{
+ w.addEventListener('beforeinstallprompt',event=>{
   event.preventDefault()
   deferredPrompt=event as BeforeInstallPromptEvent
+  w.__rupaBip=deferredPrompt
   emit()
  })
- window.addEventListener('appinstalled',()=>{
+ w.addEventListener('appinstalled',()=>{
   installed=true
   deferredPrompt=null
+  w.__rupaBip=null
+  w.__rupaInstalled=true
   emit()
  })
- if(typeof window.matchMedia==='function'){
+ if(typeof w.matchMedia==='function'){
   try{
-   const mq=window.matchMedia('(display-mode: standalone)')
+   const mq=w.matchMedia('(display-mode: standalone)')
    const onModeChange=()=>{
     if(matchesInstalledDisplayMode()){
      installed=true
      deferredPrompt=null
+     w.__rupaBip=null
+     w.__rupaInstalled=true
     }
     emit()
    }
@@ -82,6 +113,7 @@ export function initPwaInstallCapture():void{
 }
 
 export function hasNativeInstallPrompt():boolean{
+ syncFromEarlyCapture()
  return Boolean(deferredPrompt)&&!isStandaloneApp()
 }
 
@@ -91,17 +123,47 @@ export function subscribePwaInstall(listener:()=>void):()=>void{
  return ()=>{listeners.delete(listener)}
 }
 
+export function waitForNativeInstallPrompt(timeoutMs=2500):Promise<boolean>{
+ if(hasNativeInstallPrompt())return Promise.resolve(true)
+ if(isStandaloneApp()||typeof window==='undefined')return Promise.resolve(false)
+ initPwaInstallCapture()
+ return new Promise(resolve=>{
+  let settled=false
+  const finish=(ready:boolean)=>{
+   if(settled)return
+   settled=true
+   window.clearTimeout(timer)
+   listeners.delete(onChange)
+   resolve(ready)
+  }
+  const onChange=()=>{
+   if(hasNativeInstallPrompt())finish(true)
+   else if(isStandaloneApp())finish(false)
+  }
+  const timer=window.setTimeout(()=>finish(hasNativeInstallPrompt()),timeoutMs)
+  listeners.add(onChange)
+ })
+}
+
 export async function triggerNativeInstallPrompt():Promise<'accepted'|'dismissed'|'unavailable'>{
+ syncFromEarlyCapture()
  if(!deferredPrompt)return 'unavailable'
+ const w=getInstallWindow()
  const promptEvent=deferredPrompt
+ deferredPrompt=null
+ if(w)w.__rupaBip=null
  try{
-  await promptEvent.prompt()
-  const choice=promptEvent.userChoice?await promptEvent.userChoice:null
-  deferredPrompt=null
-  if(choice?.outcome==='accepted')installed=true
+  const result=await promptEvent.prompt()
+  const directOutcome=result&&typeof result==='object'&&'outcome' in result?result.outcome:undefined
+  const choice=directOutcome?{outcome:directOutcome}:(promptEvent.userChoice?await promptEvent.userChoice:null)
+  if(choice?.outcome==='accepted'){
+   installed=true
+   if(w)w.__rupaInstalled=true
+  }
   emit()
   return choice?.outcome==='accepted'?'accepted':'dismissed'
  }catch{
+  emit()
   return 'unavailable'
  }
 }
@@ -115,4 +177,8 @@ export function detectInstallPlatform():InstallPlatform{
  if(/Android/i.test(ua))return 'android'
  if(/Windows/i.test(ua))return 'windows'
  return 'desktop'
+}
+
+if(typeof window!=='undefined'){
+ initPwaInstallCapture()
 }

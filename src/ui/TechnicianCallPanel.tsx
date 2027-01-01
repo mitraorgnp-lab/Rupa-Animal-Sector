@@ -43,7 +43,7 @@ import {TechnicianAlertControls} from './TechnicianWardAlerts'
 import {useLocalToday} from './useLocalToday'
 
 export const LOCATION_PROBLEM_REASONS:[string,string][]=[
- ['GPS सिग्नल कमजोर / गोठभित्र','Weak GPS signal / indoors'],
+ ['जीपीएस सिग्नल कमजोर / गोठभित्र','Weak GPS signal / indoors'],
  ['किसानले अर्कै ठाउँबाट अनुरोध गर्नुभएको','Farmer submitted request from another spot'],
  ['पशु अर्कै स्थानमा उपचार गरियो','Animal treated at a different spot'],
  ['घर फर्किसकेपछि सम्पन्न चिन्ह लगाइयो','Marked completed after leaving farm']
@@ -100,7 +100,7 @@ export function FarmerRequestHistory({farmerId,embedded=false}:{farmerId:string;
      :rejected
      ?tr('अस्वीकृत','Rejected')
      :tr('जाँचमा','Pending review')
-    const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+    const timeStr=new Date(req.requestedAt).toLocaleTimeString(lang==='ne'?'ne-NP':'en-GB',{hour:'2-digit',minute:'2-digit'})
     return <article className="follow-up-card request-card request-card-compact" key={req.id}>
      <div className="req-compact-head">
       <b className="req-compact-title">{t(req.serviceType)}{req.animalSpecies?` · ${(()=>{const matched=req.animalTag?farmer?.animalDetails?.find(a=>a.tag===req.animalTag):undefined;return matched?animalDisplayLabel(matched,lang):requestSpeciesLabel(req.animalSpecies,lang)})()}`:''}{req.animalTag?` · ${req.animalTag}`:''}</b>
@@ -488,7 +488,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   })
   if(!result.ok){
    setResubmitError(result.reason==='mock_location_detected'
-    ?tr('नक्कली GPS भेटियो। कृपया वास्तविक GPS प्रयोग गर्नुहोस्।','Mock GPS detected. Please use a real GPS reading.')
+    ?tr('नक्कली जीपीएस भेटियो। कृपया वास्तविक जीपीएस प्रयोग गर्नुहोस्।','Mock GPS detected. Please use a real GPS reading.')
     :tr('पुनः पठाउन सकिएन। विवरण जाँच गरी पुनः प्रयास गर्नुहोस्।','Could not resubmit. Check the details and try again.'))
    return
   }
@@ -610,7 +610,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
     const missingRpc=errCode==='PGRST202'||errCode==='42883'||/Could not find the function|does not exist/i.test(errMsg)
     if(missingRpc){
      notify(tr(
-      'डाटाबेस अपडेट बाँकी छ: Supabase SQL Editor मा supabase/request-acceptance-lock.sql चलाउनुहोस्।',
+      'डाटाबेस अपडेट बाँकी छ: कृपया अनुरोध स्वीकार डाटाबेस सेटअप चलाउनुहोस्।',
       'Database update required: run supabase/request-acceptance-lock.sql in Supabase SQL Editor.'
      ))
      return
@@ -688,7 +688,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
   setCheckingId(null)
   if(!captured.ok&&requireAndroidApp&&!nativeActive){
    setBlockedAttempts(prev=>({...prev,[req.id]:{
-    message:tr('प्रशासनले Android एप अनिवार्य गरेको छ।','Administration requires the Rupa Android App to mark completed.')
+    message:tr('प्रशासनले एन्ड्रोइड एप अनिवार्य गरेको छ।','Administration requires the Rupa Android App to mark completed.')
    }}))
    return
   }
@@ -743,7 +743,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
    if(result.reason==='android_app_required'){
     setBlockedAttempts(prev=>({...prev,[req.id]:{
      point:point??undefined,
-     message:tr('प्रशासनले Android एप अनिवार्य गरेको छ।','Administration requires the Android App wrapper.')
+     message:tr('प्रशासनले एन्ड्रोइड एप अनिवार्य गरेको छ।','Administration requires the Android App wrapper.')
     }}))
     return
    }
@@ -1028,7 +1028,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
      <div className="row-between">
       <small>
        {fifoPos&&<span className="fifo-badge">#{fifoPos}</span>}
-       {req.requestedDate} · {new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+       {req.requestedDate} · {new Date(req.requestedAt).toLocaleTimeString(lang==='ne'?'ne-NP':'en-GB',{hour:'2-digit',minute:'2-digit'})}
       </small>
       <span className={'status '+statusClass}>{statusText}</span>
      </div>
@@ -1054,7 +1054,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
        <p className="party-row"><strong>{tr('फोन','Phone')}:</strong> {techTel&&techPhone?<a className="call-action-pill" href={techTel}><PhoneCall size={12}/> <span>{techPhone}</span></a>:<span>—</span>}</p>
        <p className="party-row"><strong>{tr('लाइसेन्स नं.','License no.')}:</strong> <span>{techUser?.licenseNumber||'—'}</span></p>
        <p className="party-row"><strong>{tr('टिपोट','Note')}:</strong> <span>{techNote||'—'}</span></p>
-       {req.completedAt&&<small>{tr('सम्पन्न समय','Completed')}: {new Date(req.completedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</small>}
+       {req.completedAt&&<small>{tr('सम्पन्न समय','Completed')}: {new Date(req.completedAt).toLocaleString(lang==='ne'?'ne-NP':'en-GB',{dateStyle:'medium',timeStyle:'short'})}</small>}
        {integrityFlags.length>0&&<p className="problem-note-line">
         <b>{tr('सुरक्षा संकेत','Alert')}:</b> {integrityFlags.map(f=>integrityFlagLabel(f,lang)).join(' · ')}
        </p>}
@@ -1184,7 +1184,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
       const showTechMap=Boolean(mapOverrides[req.id])
       const farmerTel=buildTelHref(farmer?.phone)
       const cleanNote=cleanRequestDisplayNote(req.notes,[t(req.serviceType)])
-      const timeStr=new Date(req.requestedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+      const timeStr=new Date(req.requestedAt).toLocaleTimeString(lang==='ne'?'ne-NP':'en-GB',{hour:'2-digit',minute:'2-digit'})
       return <article className={'follow-up-card request-card request-card-compact'+(pendingReview?' request-card-flagged':'')+(rejected?' request-card-rejected':'')} key={req.id}>
        <div className="req-compact-head">
         <div className="req-farmer-identity">
@@ -1266,7 +1266,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
          return <div className="completion-photo-box">
           <div className="completion-photo-head">
            <strong><Camera size={15}/> {tr('प्रमाण तस्बिर (अनिवार्य)','Proof photo (required)')}</strong>
-           {attachedPhoto&&<span className="photo-size-pill">{formatPhotoSizeKb(sizeBytes)} · WebP</span>}
+           {attachedPhoto&&<span className="photo-size-pill">{formatPhotoSizeKb(sizeBytes,lang)} · {tr('वेबपी','WebP')}</span>}
           </div>
           <p className="completion-photo-hint">
            {tr(
@@ -1342,7 +1342,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
          const earning=typeof req.earnedAmountNpr==='number'&&Number.isFinite(req.earnedAmountNpr)
           ?req.earnedAmountNpr
           :(linked&&!linked.historical&&typeof linked.rate==='number'&&Number.isFinite(linked.rate)?linked.rate:null)
-         return earning!==null?<span className="log-earning-badge">{tr('कमाई','Earning')}: रु. {earning.toFixed(2)}</span>:null
+         return earning!==null?<span className="log-earning-badge">{tr('कमाई','Earning')}: {tr('रु.','NPR')} {earning.toFixed(2)}</span>:null
         })()}
         {req.completionProblemNote&&<p className="problem-note-line"><b>{tr('टिपोट','Note')}:</b> {req.completionProblemNote}</p>}
         {req.completionPhoto&&resubmitReqId!==req.id&&<div className="completion-photo-preview"><ServicePhoto value={req.completionPhoto}/></div>}
@@ -1369,7 +1369,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
          <div className="completion-photo-box">
           <div className="completion-photo-head">
            <strong><Camera size={14}/> {tr('प्रमाण तस्बिर (किसान, नागरिकता र पशु)','Proof photo (farmer, citizenship & animal)')}</strong>
-           {(resubmitPhoto||req.completionPhoto)&&resubmitPhoto.startsWith('data:image/')&&<span className="photo-size-pill">{formatPhotoSizeKb(estimateDataUrlBytes(resubmitPhoto))} · WebP</span>}
+           {(resubmitPhoto||req.completionPhoto)&&resubmitPhoto.startsWith('data:image/')&&<span className="photo-size-pill">{formatPhotoSizeKb(estimateDataUrlBytes(resubmitPhoto),lang)} · {tr('वेबपी','WebP')}</span>}
           </div>
           <div className="inline-actions req-compact-actions" style={{margin:0}}>
            <label className="secondary compact file-button">
@@ -1397,7 +1397,7 @@ export function TechnicianCallsQueue({mode}:{mode:'technician'|'admin';onOpenSer
          </div>
          <div className="inline-actions req-compact-actions">
           <button type="button" className="secondary compact" disabled={resubmitGpsBusy} onClick={()=>void captureResubmitGps()}>
-           <MapPin size={14}/> {resubmitGpsBusy?tr('GPS लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ GPS (ऐच्छिक)','Fresh GPS (optional)')}
+           <MapPin size={14}/> {resubmitGpsBusy?tr('जीपीएस लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ जीपीएस: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ जीपीएस (ऐच्छिक)','Fresh GPS (optional)')}
           </button>
          </div>
          {resubmitError&&<p className="field-error" role="alert">{resubmitError}</p>}
@@ -1439,7 +1439,7 @@ export function LocationSecurityAlertsPanel(){
  const alerts=(state.locationAlerts||[]).slice().sort((a,b)=>b.detectedAt.localeCompare(a.detectedAt))
  if(!alerts.length)return null
  return <section className="panel security-panel">
-  <h2><ShieldBan size={20}/> {tr('नक्कली GPS / सुरक्षा चेतावनी','Mock GPS / security alerts')} <span className="status rejected">{alerts.length}</span></h2>
+  <h2><ShieldBan size={20}/> {tr('नक्कली जीपीएस / सुरक्षा चेतावनी','Mock GPS / security alerts')} <span className="status rejected">{alerts.length}</span></h2>
   <div className="follow-up-list">
    {alerts.map(alert=>{
     const tech=state.users.find(u=>u.id===alert.technicianUserId)
@@ -1447,7 +1447,7 @@ export function LocationSecurityAlertsPanel(){
     return <article className="security-alert-box" key={alert.id}>
      <div className="row-between">
       <b>{displayName(tech,lang)} → {displayName(farmer,lang)}</b>
-      <small>{new Date(alert.detectedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}</small>
+      <small>{new Date(alert.detectedAt).toLocaleString(lang==='ne'?'ne-NP':'en-GB',{dateStyle:'medium',timeStyle:'short'})}</small>
      </div>
      <p>{alert.flags.map(f=>integrityFlagLabel(f,lang)).join(' · ')}</p>
     </article>

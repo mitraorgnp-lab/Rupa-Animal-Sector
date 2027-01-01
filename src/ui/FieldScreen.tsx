@@ -122,7 +122,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
    })
    if(!result.ok){
     setResubmitError(result.reason==='mock_location_detected'
-     ?tr('नक्कली GPS भेटियो। कृपया वास्तविक GPS प्रयोग गर्नुहोस्।','Mock GPS detected. Please use a real GPS reading.')
+     ?tr('नक्कली जीपीएस भेटियो। कृपया वास्तविक जीपीएस प्रयोग गर्नुहोस्।','Mock GPS detected. Please use a real GPS reading.')
      :tr('पुनः पठाउन सकिएन। विवरण जाँच गरी पुनः प्रयास गर्नुहोस्।','Could not resubmit. Check the details and try again.'))
     return
    }
@@ -248,7 +248,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
   const lines=rowsToCsvLines(approvedExport.approvedRows.length?approvedExport.approvedRows:approvedExport.summaryRows)
   downloadCsv(`rupa-approved-${approvedExport.range.slug}-${lang}.csv`,lines)
   notify(tr(
-   `${approvedExport.range.labelNe} को सम्पन्न स्वीकृत CSV निर्यात भयो।`,
+   `${approvedExport.range.labelNe} को सम्पन्न स्वीकृत सीएसभी निर्यात भयो।`,
    `Exported completed approved CSV for ${approvedExport.range.labelEn}.`
   ))
  }
@@ -326,10 +326,10 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
      </span>
      <div className="inline-actions">
       <button type="button" className="primary compact" disabled={exporting||!approvedExport.totalCount} onClick={()=>void exportApprovedExcel()}>
-       <Download size={16}/> {exporting?tr('निर्यात हुँदैछ…','Exporting…'):tr('स्वीकृत एक्सेल (.xlsx)','Export Excel (.xlsx)')}
+       <Download size={16}/> {exporting?tr('निर्यात हुँदैछ…','Exporting…'):tr('स्वीकृत एक्सेल','Export Excel (.xlsx)')}
       </button>
       <button type="button" className="secondary compact" disabled={!approvedExport.totalCount} onClick={exportApprovedCsv}>
-       <FileSpreadsheet size={16}/> CSV
+       <FileSpreadsheet size={16}/> {tr('सीएसभी','CSV')}
       </button>
      </div>
     </div>
@@ -366,7 +366,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
      </div>
      <h3>{farmerName(l.farmerId)}</h3>
      <p><CalendarDays size={16}/> {formatBilingualDate(l.date,lang)}{l.animalTag?` · ${l.animalTag}`:''}</p>
-     {l.status==='approved'&&!l.historical&&typeof l.rate==='number'&&Number.isFinite(l.rate)&&<span className="log-earning-badge">{tr('कमाई','Earning')}: रु. {l.rate.toFixed(2)}</span>}
+     {l.status==='approved'&&!l.historical&&typeof l.rate==='number'&&Number.isFinite(l.rate)&&<span className="log-earning-badge">{tr('कमाई','Earning')}: {tr('रु.','NPR')} {l.rate.toFixed(2)}</span>}
      {l.notes&&<p>{l.notes}</p>}
      <AiDateSummary log={l} lang={lang}/>
      {l.status==='rejected'&&<>
@@ -392,7 +392,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
        <div className="completion-photo-box">
         <div className="completion-photo-head">
          <strong><Camera size={14}/> {tr('प्रमाण तस्बिर (किसान, नागरिकता र पशु)','Proof photo (farmer, citizenship & animal)')}</strong>
-         {resubmitPhoto.startsWith('data:image/')&&<span className="photo-size-pill">{formatPhotoSizeKb(estimateDataUrlBytes(resubmitPhoto))} · WebP</span>}
+         {resubmitPhoto.startsWith('data:image/')&&<span className="photo-size-pill">{formatPhotoSizeKb(estimateDataUrlBytes(resubmitPhoto),lang)} · {tr('वेबपी','WebP')}</span>}
         </div>
         <div className="inline-actions" style={{margin:0}}>
          <label className="secondary compact file-button">
@@ -420,7 +420,7 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
        </div>
        <div className="inline-actions">
         <button type="button" className="secondary compact" disabled={resubmitGpsBusy} onClick={()=>void captureResubmitGps()}>
-         <MapPin size={15}/> {resubmitGpsBusy?tr('GPS लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ GPS लिनुहोस् (ऐच्छिक)','Capture fresh GPS (optional)')}
+         <MapPin size={15}/> {resubmitGpsBusy?tr('जीपीएस लिइँदैछ…','Capturing GPS…'):resubmitPoint?tr(`नयाँ जीपीएस: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`,`Fresh GPS: ${resubmitPoint.lat.toFixed(4)}, ${resubmitPoint.lng.toFixed(4)}`):tr('नयाँ जीपीएस लिनुहोस् (ऐच्छिक)','Capture fresh GPS (optional)')}
         </button>
        </div>
        {resubmitError&&<p className="field-error" role="alert">{resubmitError}</p>}
@@ -609,19 +609,19 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
     <div className="payment-balance-bar">
      <div className="balance-chip balance-remaining">
       <small>{tr('भुक्तानी बाँकी','Payment remaining')}</small>
-      <strong>रु. {paymentBalance.remainingNpr.toFixed(2)}</strong>
+      <strong>{tr('रु.','NPR')} {paymentBalance.remainingNpr.toFixed(2)}</strong>
      </div>
      {paymentBalance.pendingPayableNpr>0&&<div className="balance-chip">
       <small>{tr('तोकिएको (बाँकी)','To be paid')}</small>
-      <strong>रु. {paymentBalance.pendingPayableNpr.toFixed(2)}</strong>
+      <strong>{tr('रु.','NPR')} {paymentBalance.pendingPayableNpr.toFixed(2)}</strong>
      </div>}
      <div className="balance-chip">
       <small>{tr('जम्मा स्वीकृत कमाई','Total earned')}</small>
-      <strong>रु. {paymentBalance.totalEarnedNpr.toFixed(2)}</strong>
+      <strong>{tr('रु.','NPR')} {paymentBalance.totalEarnedNpr.toFixed(2)}</strong>
      </div>
      <div className="balance-chip balance-paid">
       <small>{tr('भुक्तानी प्राप्त','Total paid')}</small>
-      <strong>रु. {paymentBalance.totalPaidNpr.toFixed(2)}</strong>
+      <strong>{tr('रु.','NPR')} {paymentBalance.totalPaidNpr.toFixed(2)}</strong>
      </div>
     </div>
     {paymentBalance.lastPaidDate&&<p className="chart-caption">
@@ -629,11 +629,11 @@ export function FieldScreen({page,onLogout,install,onNavigate}:{page:Page;onLogo
     </p>}
     {ownBatches.length>0?<div className="table-scroll">
      <table>
-      <thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{tr('भुक्तानी मिति','Payment date')}</th><th>{t('total')} NPR</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th></tr></thead>
+      <thead><tr><th>{tr('अवधि / विवरण','Period / details')}</th><th>{tr('भुक्तानी मिति','Payment date')}</th><th>{tr('जम्मा (रु.)','Total (NPR)')}</th><th>{tr('कैफियत','Remarks')}</th><th>{t('status')}</th></tr></thead>
       <tbody>{ownBatches.map(b=><tr key={b.id}>
        <td>{b.periodLabel}</td>
        <td>{b.paidDate?formatBilingualDate(b.paidDate,lang):'—'}</td>
-       <td>रु. {Number(b.totalAmountNpr).toFixed(2)}</td>
+       <td>{tr('रु.','NPR')} {Number(b.totalAmountNpr).toFixed(2)}</td>
        <td>{b.paymentNote||'—'}</td>
        <td><span className={'status '+(b.status==='paid'?'approved':'pending')}>{b.status==='paid'?tr('भुक्तानी भयो','Paid'):tr('भुक्तानी बाँकी','To be paid')}</span></td>
       </tr>)}</tbody>

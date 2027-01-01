@@ -269,7 +269,7 @@ export function buildTechnicianApprovedExport(input:{
   {'विवरण':'लाइसेन्स नं.','मान':technician?.licenseNumber||'—'},
   {'विवरण':'तोकिएको वडा','मान':technician?.wards?.length?technician.wards.map(w=>toNepaliDigits(String(w))).join(', '):'—'},
   {'विवरण':'महिना (वि.सं.)','मान':`${range.labelNe} (${toNepaliDigits(range.startBs)} – ${toNepaliDigits(range.endBs)})`},
-  {'विवरण':'अंग्रेजी अवधि (AD)','मान':`${range.startAd} – ${range.endAd}`},
+  {'विवरण':'अंग्रेजी अवधि (ई.सं.)','मान':`${toNepaliDigits(range.startAd)} – ${toNepaliDigits(range.endAd)}`},
   {'विवरण':'जम्मा सम्पन्न स्वीकृत सेवा','मान':approvedLogs.length},
   {'विवरण':'जम्मा स्वीकृत भत्ता (रु.)','मान':Number(totalNpr.toFixed(2))}
  ]:[
@@ -290,7 +290,7 @@ export function buildTechnicianApprovedExport(input:{
   return ne?{
    'क्र.सं.':idx+1,
    'मिति (वि.सं.)':formatBsCell(log.date,'ne'),
-   'मिति (AD)':log.date,
+   'मिति (ई.सं.)':log.date,
    'किसान':nameOf(f,'ne'),
    'वडा':f?.ward??'—',
    'टोल':f?.tole||'—',

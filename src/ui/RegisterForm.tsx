@@ -175,8 +175,8 @@ export function RegisterForm({
      required
      disabled={busy}
      placeholder={isTechnician
-      ?tr('name@example.com','name@example.com')
-      :tr('e.g. ram_gurung or ram@gmail.com','जस्तै: ram_gurung वा ram@gmail.com')}
+      ?tr('name@example.com','आफ्नो इमेल ठेगाना लेख्नुहोस्')
+      :tr('e.g. ram_gurung or ram@gmail.com','प्रयोगकर्ता नाम वा इमेल लेख्नुहोस्')}
      value={values.email}
      aria-invalid={Boolean(emailError)}
      aria-describedby={emailError?'reg-email-error':undefined}
@@ -209,7 +209,7 @@ export function RegisterForm({
      maxLength={25}
      required
      disabled={busy}
-     placeholder={tr('10-digit mobile number (e.g. 98XXXXXXXX)','१० अङ्कको मोबाइल नम्बर (जस्तै ९८XXXXXXXX)')}
+     placeholder={tr('10-digit mobile number (e.g. 98XXXXXXXX)','१० अङ्कको मोबाइल नम्बर (जस्तै ९८१२३४५६७८)')}
      value={values.phone}
      aria-invalid={Boolean(phoneError)}
      aria-describedby={phoneError?'reg-phone-error':undefined}
@@ -329,7 +329,7 @@ export function RegisterForm({
      maxLength={80}
      required
      disabled={busy}
-     placeholder={tr('Enter your veterinary / AI license number','आफ्नो पशु सेवा / AI लाइसेन्स नम्बर लेख्नुहोस्')}
+     placeholder={tr('Enter your veterinary / AI license number','आफ्नो पशु सेवा / एआई लाइसेन्स नम्बर लेख्नुहोस्')}
      value={values.licenseNumber}
      aria-invalid={Boolean(errors.licenseNumber)}
      aria-describedby={errors.licenseNumber?'reg-license-error':undefined}
